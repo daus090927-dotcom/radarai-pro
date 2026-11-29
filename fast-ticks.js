@@ -1,10 +1,9 @@
 /**
- * RadarAI 60 FPS + MT5 M1 Zoom & Countdown Engine
- * 100% Real Binance Market Data (@trade + @bookTicker)
+ * RadarAI 60 FPS + Extended History (1000 Candles) + Mobile Layout Fix
  */
 (function () {
-  if (window.__radarMt5EngineLoaded) return;
-  window.__radarMt5EngineLoaded = true;
+  if (window.__radarProFixLoaded) return;
+  window.__radarProFixLoaded = true;
 
   let activeWs = null;
   let activeSymbol = null;
@@ -14,10 +13,62 @@
   let frameScheduled = false;
   let latestPrice = null;
   let latestIsRealTrade = false;
-  let prevDisplayedPrice = null;
   let autoZoomDoneForSymbol = null;
 
-  // 1. Cari kanvas grafik lilin utama (abaikan sub-grafik RSI/MACD yang lebih kecil)
+  // 1. Perpanjang riwayat lilin dari ~100 menjadi 1.000 lilin agar panjang saat digeser ke belakang
+  const origFetch = window.fetch.bind(window);
+  window.fetch = function (input, init) {
+    try {
+      const url = typeof input === 'string' ? input : (input && input.url) || '';
+      if (url.includes('klines')) {
+        const upgradedUrl = url.includes('limit=')
+          ? url.replace(/limit=\d+/, 'limit=1000')
+          : url + (url.includes('?') ? '&limit=1000' : '?limit=1000');
+
+        if (typeof input === 'string') {
+          input = upgradedUrl;
+        } else if (input instanceof Request) {
+          input = new Request(upgradedUrl, input);
+        }
+      }
+    } catch (_) {}
+    return origFetch(input, init);
+  };
+
+  // 2. Perbaiki tampilan HP yang bertabrakan (OHLC vs Timer & Tombol Ke Live)
+  function injectMobileFixStyles() {
+    if (document.getElementById('radar-mobile-fix-css')) return;
+    const style = document.createElement('style');
+    style.id = 'radar-mobile-fix-css';
+    style.textContent = `
+      @media (max-width: 768px) {
+        canvas {
+          touch-action: pan-x pan-y !important;
+        }
+        /* Rapikan badge OHLC dan tombol kanan atas grafik di layar HP */
+        [class*="ohlc" i], [id*="ohlc" i] {
+          font-size: 9.5px !important;
+          padding: 3px 6px !important;
+          max-width: 56% !important;
+          white-space: nowrap !important;
+          overflow: hidden !important;
+          text-overflow: ellipsis !important;
+        }
+        #radar-mt5-zoom-btn {
+          top: auto !important;
+          bottom: 34px !important;
+          left: 8px !important;
+          right: auto !important;
+          font-size: 10px !important;
+          padding: 3px 7px !important;
+        }
+      }
+    `;
+    document.head.appendChild(style);
+  }
+  injectMobileFixStyles();
+
+  // 3. Cari kanvas grafik lilin utama
   function getMainChartCanvas() {
     const canvases = Array.from(document.querySelectorAll('canvas'));
     let best = null;
@@ -25,7 +76,7 @@
     for (const c of canvases) {
       const r = c.getBoundingClientRect();
       const area = r.width * r.height;
-      if (r.width > 300 && r.height > 150 && area > maxArea) {
+      if (r.width > 240 && r.height > 140 && area > maxArea) {
         maxArea = area;
         best = c;
       }
@@ -33,17 +84,19 @@
     return best;
   }
 
-  // 2. Zoom rapat ala MT5 M1 berpusat di sisi kanan (lilin terbaru)
-  function triggerMt5Zoom(steps = 9) {
+  // 4. Zoom rapat ala MT5 (lebih dalam di HP agar label Engulfing tidak menumpuk)
+  function triggerMt5Zoom(steps) {
     const canvas = getMainChartCanvas();
     if (!canvas) return;
+    const isMobile = window.innerWidth <= 768;
+    const totalSteps = steps || (isMobile ? 14 : 8);
     const rect = canvas.getBoundingClientRect();
     const clientX = rect.left + rect.width * 0.88;
     const clientY = rect.top + rect.height * 0.5;
 
     let count = 0;
     const zoomInterval = setInterval(() => {
-      if (count >= steps) {
+      if (count >= totalSteps) {
         clearInterval(zoomInterval);
         return;
       }
@@ -61,29 +114,7 @@
     }, 35);
   }
 
-  // 3. Deteksi durasi timeframe aktif (1m, 5m, 15m, 1H, 4H, 1D) untuk timer detik lilin
-  function getActiveTimeframeSeconds() {
-    const buttons = document.querySelectorAll('button, span, div');
-    for (const el of buttons) {
-      if (el.children.length > 0) continue;
-      const txt = el.textContent.trim();
-      if (/^(1m|5m|15m|1H|4H|1D)$/.test(txt)) {
-        const bg = window.getComputedStyle(el).backgroundColor;
-        if (bg && bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent' && !bg.includes('15, 23, 42')) {
-          if (txt === '1m') return 60;
-          if (txt === '5m') return 300;
-          if (txt === '15m') return 900;
-          if (txt === '1H') return 3600;
-          if (txt === '4H') return 14400;
-          if (txt === '1D') return 86400;
-        }
-      }
-    }
-    return 60;
-  }
-
-  // 4. Pasang HUD ala MetaTrader 5 (Tombol Zoom MT5 + Kotak Harga Berkedip & Timer Detik)
-  function ensureMt5Hud() {
+  function ensureZoomButton() {
     const canvas = getMainChartCanvas();
     if (!canvas || !canvas.parentElement) return;
     const parent = canvas.parentElement;
@@ -96,85 +127,24 @@
       btn.id = 'radar-mt5-zoom-btn';
       btn.type = 'button';
       btn.textContent = '🔍 Zoom MT5';
-      btn.title = 'Perbesar skala vertikal lilin seperti MetaTrader 5 M1';
       Object.assign(btn.style, {
         position: 'absolute',
         top: '10px',
-        right: '96px',
+        right: '175px',
         zIndex: '25',
-        background: 'rgba(15, 23, 42, 0.85)',
+        background: 'rgba(15, 23, 42, 0.88)',
         color: '#38bdf8',
         border: '1px solid rgba(56, 189, 248, 0.45)',
         borderRadius: '6px',
-        padding: '3px 9px',
+        padding: '4px 9px',
         fontSize: '11px',
         fontWeight: '600',
-        cursor: 'pointer',
-        backdropFilter: 'blur(6px)'
+        cursor: 'pointer'
       });
       btn.addEventListener('click', () => triggerMt5Zoom(8));
       parent.appendChild(btn);
     }
-
-    if (!document.getElementById('radar-mt5-ticker-hud')) {
-      const hud = document.createElement('div');
-      hud.id = 'radar-mt5-ticker-hud';
-      Object.assign(hud.style, {
-        position: 'absolute',
-        right: '8px',
-        bottom: '28px',
-        zIndex: '24',
-        pointerEvents: 'none',
-        background: 'rgba(15, 23, 42, 0.9)',
-        border: '1px solid rgba(148, 163, 184, 0.35)',
-        borderRadius: '6px',
-        padding: '4px 8px',
-        fontFamily: 'monospace',
-        fontSize: '11px',
-        lineHeight: '1.35',
-        textAlign: 'right',
-        boxShadow: '0 4px 12px rgba(0,0,0,0.4)'
-      });
-      hud.innerHTML = `
-        <div id="radar-mt5-price" style="font-weight:700;color:#e2e8f0;">--</div>
-        <div id="radar-mt5-timer" style="color:#94a3b8;font-size:10px;">⏱ 00:00</div>
-      `;
-      parent.appendChild(hud);
-    }
   }
-
-  function updateMt5Hud(price) {
-    ensureMt5Hud();
-    const priceEl = document.getElementById('radar-mt5-price');
-    if (priceEl && typeof price === 'number') {
-      const decimals = price >= 1000 ? 2 : price >= 1 ? 4 : 6;
-      priceEl.textContent = '$' + price.toLocaleString('en-US', {
-        minimumFractionDigits: decimals,
-        maximumFractionDigits: decimals
-      });
-      if (prevDisplayedPrice !== null && price !== prevDisplayedPrice) {
-        const isUp = price > prevDisplayedPrice;
-        priceEl.style.color = isUp ? '#10b981' : '#f43f5e';
-        priceEl.parentElement.style.borderColor = isUp
-          ? 'rgba(16, 185, 129, 0.7)'
-          : 'rgba(244, 63, 94, 0.7)';
-      }
-      prevDisplayedPrice = price;
-    }
-  }
-
-  // Perbarui hitung mundur detik lilin setiap 250ms
-  setInterval(() => {
-    ensureMt5Hud();
-    const timerEl = document.getElementById('radar-mt5-timer');
-    if (!timerEl) return;
-    const tfSec = getActiveTimeframeSeconds();
-    const nowSec = Math.floor(Date.now() / 1000);
-    const rem = tfSec - (nowSec % tfSec);
-    const mins = String(Math.floor(rem / 60)).padStart(2, '0');
-    const secs = String(rem % 60).padStart(2, '0');
-    timerEl.textContent = `⏱ ${mins}:${secs}`;
-  }, 250);
 
   function markBadgeActive() {
     const nodes = document.querySelectorAll('span, div, small');
@@ -186,10 +156,9 @@
     }
   }
 
-  // 5. Dorong setiap transaksi ke mesin grafik RadarAI pada 60 FPS
+  // 5. Aliran 60 FPS (@trade + @bookTicker) ke mesin grafik RadarAI
   function scheduleChartPush() {
-    if (latestPrice !== null) updateMt5Hud(latestPrice);
-
+    ensureZoomButton();
     if (frameScheduled || !activeWs || activeWs.readyState !== 1 || !lastKlinePacket || latestPrice === null) {
       return;
     }
@@ -233,10 +202,9 @@
 
     if (autoZoomDoneForSymbol !== clean) {
       autoZoomDoneForSymbol = clean;
-      setTimeout(() => triggerMt5Zoom(9), 700);
+      setTimeout(() => triggerMt5Zoom(), 850);
     }
 
-    // Jalur transaksi nyata per milidetik (@trade)
     tradeSocket = new WebSocket(`wss://stream.binance.com:9443/ws/${clean}@trade`);
     tradeSocket.onmessage = function (ev) {
       try {
@@ -249,7 +217,6 @@
       } catch (_) {}
     };
 
-    // Jalur antrean beli/jual tertinggi (@bookTicker)
     tickerSocket = new WebSocket(`wss://stream.binance.com:9443/ws/${clean}@bookTicker`);
     tickerSocket.onmessage = function (ev) {
       try {
@@ -275,7 +242,6 @@
   function stopMillisecondFeeds() {
     activeSymbol = null;
     latestPrice = null;
-    prevDisplayedPrice = null;
     if (tradeSocket) { try { tradeSocket.close(); } catch (_) {} tradeSocket = null; }
     if (tickerSocket) { try { tickerSocket.close(); } catch (_) {} tickerSocket = null; }
   }
