@@ -1,10 +1,10 @@
 /**
- * RadarAI 60 FPS Live Stream Accelerator
- * Menyuntikkan aliran transaksi @trade & @bookTicker langsung ke mesin grafik RadarAI
+ * RadarAI 60 FPS + MT5 M1 Zoom & Countdown Engine
+ * 100% Real Binance Market Data (@trade + @bookTicker)
  */
 (function () {
-  if (window.__radar60FpsActive) return;
-  window.__radar60FpsActive = true;
+  if (window.__radarMt5EngineLoaded) return;
+  window.__radarMt5EngineLoaded = true;
 
   let activeWs = null;
   let activeSymbol = null;
@@ -14,6 +14,167 @@
   let frameScheduled = false;
   let latestPrice = null;
   let latestIsRealTrade = false;
+  let prevDisplayedPrice = null;
+  let autoZoomDoneForSymbol = null;
+
+  // 1. Cari kanvas grafik lilin utama (abaikan sub-grafik RSI/MACD yang lebih kecil)
+  function getMainChartCanvas() {
+    const canvases = Array.from(document.querySelectorAll('canvas'));
+    let best = null;
+    let maxArea = 0;
+    for (const c of canvases) {
+      const r = c.getBoundingClientRect();
+      const area = r.width * r.height;
+      if (r.width > 300 && r.height > 150 && area > maxArea) {
+        maxArea = area;
+        best = c;
+      }
+    }
+    return best;
+  }
+
+  // 2. Zoom rapat ala MT5 M1 berpusat di sisi kanan (lilin terbaru)
+  function triggerMt5Zoom(steps = 9) {
+    const canvas = getMainChartCanvas();
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    const clientX = rect.left + rect.width * 0.88;
+    const clientY = rect.top + rect.height * 0.5;
+
+    let count = 0;
+    const zoomInterval = setInterval(() => {
+      if (count >= steps) {
+        clearInterval(zoomInterval);
+        return;
+      }
+      count++;
+      canvas.dispatchEvent(
+        new WheelEvent('wheel', {
+          deltaY: -120,
+          deltaMode: 0,
+          clientX,
+          clientY,
+          bubbles: true,
+          cancelable: true
+        })
+      );
+    }, 35);
+  }
+
+  // 3. Deteksi durasi timeframe aktif (1m, 5m, 15m, 1H, 4H, 1D) untuk timer detik lilin
+  function getActiveTimeframeSeconds() {
+    const buttons = document.querySelectorAll('button, span, div');
+    for (const el of buttons) {
+      if (el.children.length > 0) continue;
+      const txt = el.textContent.trim();
+      if (/^(1m|5m|15m|1H|4H|1D)$/.test(txt)) {
+        const bg = window.getComputedStyle(el).backgroundColor;
+        if (bg && bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent' && !bg.includes('15, 23, 42')) {
+          if (txt === '1m') return 60;
+          if (txt === '5m') return 300;
+          if (txt === '15m') return 900;
+          if (txt === '1H') return 3600;
+          if (txt === '4H') return 14400;
+          if (txt === '1D') return 86400;
+        }
+      }
+    }
+    return 60;
+  }
+
+  // 4. Pasang HUD ala MetaTrader 5 (Tombol Zoom MT5 + Kotak Harga Berkedip & Timer Detik)
+  function ensureMt5Hud() {
+    const canvas = getMainChartCanvas();
+    if (!canvas || !canvas.parentElement) return;
+    const parent = canvas.parentElement;
+    if (window.getComputedStyle(parent).position === 'static') {
+      parent.style.position = 'relative';
+    }
+
+    if (!document.getElementById('radar-mt5-zoom-btn')) {
+      const btn = document.createElement('button');
+      btn.id = 'radar-mt5-zoom-btn';
+      btn.type = 'button';
+      btn.textContent = '🔍 Zoom MT5';
+      btn.title = 'Perbesar skala vertikal lilin seperti MetaTrader 5 M1';
+      Object.assign(btn.style, {
+        position: 'absolute',
+        top: '10px',
+        right: '96px',
+        zIndex: '25',
+        background: 'rgba(15, 23, 42, 0.85)',
+        color: '#38bdf8',
+        border: '1px solid rgba(56, 189, 248, 0.45)',
+        borderRadius: '6px',
+        padding: '3px 9px',
+        fontSize: '11px',
+        fontWeight: '600',
+        cursor: 'pointer',
+        backdropFilter: 'blur(6px)'
+      });
+      btn.addEventListener('click', () => triggerMt5Zoom(8));
+      parent.appendChild(btn);
+    }
+
+    if (!document.getElementById('radar-mt5-ticker-hud')) {
+      const hud = document.createElement('div');
+      hud.id = 'radar-mt5-ticker-hud';
+      Object.assign(hud.style, {
+        position: 'absolute',
+        right: '8px',
+        bottom: '28px',
+        zIndex: '24',
+        pointerEvents: 'none',
+        background: 'rgba(15, 23, 42, 0.9)',
+        border: '1px solid rgba(148, 163, 184, 0.35)',
+        borderRadius: '6px',
+        padding: '4px 8px',
+        fontFamily: 'monospace',
+        fontSize: '11px',
+        lineHeight: '1.35',
+        textAlign: 'right',
+        boxShadow: '0 4px 12px rgba(0,0,0,0.4)'
+      });
+      hud.innerHTML = `
+        <div id="radar-mt5-price" style="font-weight:700;color:#e2e8f0;">--</div>
+        <div id="radar-mt5-timer" style="color:#94a3b8;font-size:10px;">⏱ 00:00</div>
+      `;
+      parent.appendChild(hud);
+    }
+  }
+
+  function updateMt5Hud(price) {
+    ensureMt5Hud();
+    const priceEl = document.getElementById('radar-mt5-price');
+    if (priceEl && typeof price === 'number') {
+      const decimals = price >= 1000 ? 2 : price >= 1 ? 4 : 6;
+      priceEl.textContent = '$' + price.toLocaleString('en-US', {
+        minimumFractionDigits: decimals,
+        maximumFractionDigits: decimals
+      });
+      if (prevDisplayedPrice !== null && price !== prevDisplayedPrice) {
+        const isUp = price > prevDisplayedPrice;
+        priceEl.style.color = isUp ? '#10b981' : '#f43f5e';
+        priceEl.parentElement.style.borderColor = isUp
+          ? 'rgba(16, 185, 129, 0.7)'
+          : 'rgba(244, 63, 94, 0.7)';
+      }
+      prevDisplayedPrice = price;
+    }
+  }
+
+  // Perbarui hitung mundur detik lilin setiap 250ms
+  setInterval(() => {
+    ensureMt5Hud();
+    const timerEl = document.getElementById('radar-mt5-timer');
+    if (!timerEl) return;
+    const tfSec = getActiveTimeframeSeconds();
+    const nowSec = Math.floor(Date.now() / 1000);
+    const rem = tfSec - (nowSec % tfSec);
+    const mins = String(Math.floor(rem / 60)).padStart(2, '0');
+    const secs = String(rem % 60).padStart(2, '0');
+    timerEl.textContent = `⏱ ${mins}:${secs}`;
+  }, 250);
 
   function markBadgeActive() {
     const nodes = document.querySelectorAll('span, div, small');
@@ -25,7 +186,10 @@
     }
   }
 
+  // 5. Dorong setiap transaksi ke mesin grafik RadarAI pada 60 FPS
   function scheduleChartPush() {
+    if (latestPrice !== null) updateMt5Hud(latestPrice);
+
     if (frameScheduled || !activeWs || activeWs.readyState !== 1 || !lastKlinePacket || latestPrice === null) {
       return;
     }
@@ -44,12 +208,9 @@
         if (latestPrice > prevHigh) k.h = String(latestPrice);
         if (latestPrice < prevLow) k.l = String(latestPrice);
       } else {
-        // Getaran halus antrean bid/ask di dalam batas High/Low lilin aktif
         const clamped = Math.min(prevHigh, Math.max(prevLow, latestPrice));
         k.c = String(clamped);
       }
-
-      // Pastikan lilin selalu dianggap sedang berjalan agar tidak menggandakan batang lilin
       k.x = false;
 
       const outData = lastKlinePacket.wrapped
@@ -70,7 +231,12 @@
     stopMillisecondFeeds();
     activeSymbol = clean;
 
-    // 1. Aliran transaksi nyata per milidetik (@trade)
+    if (autoZoomDoneForSymbol !== clean) {
+      autoZoomDoneForSymbol = clean;
+      setTimeout(() => triggerMt5Zoom(9), 700);
+    }
+
+    // Jalur transaksi nyata per milidetik (@trade)
     tradeSocket = new WebSocket(`wss://stream.binance.com:9443/ws/${clean}@trade`);
     tradeSocket.onmessage = function (ev) {
       try {
@@ -83,7 +249,7 @@
       } catch (_) {}
     };
 
-    // 2. Aliran antrean beli/jual tertinggi (@bookTicker) agar garis harga bergetar mulus
+    // Jalur antrean beli/jual tertinggi (@bookTicker)
     tickerSocket = new WebSocket(`wss://stream.binance.com:9443/ws/${clean}@bookTicker`);
     tickerSocket.onmessage = function (ev) {
       try {
@@ -109,11 +275,11 @@
   function stopMillisecondFeeds() {
     activeSymbol = null;
     latestPrice = null;
+    prevDisplayedPrice = null;
     if (tradeSocket) { try { tradeSocket.close(); } catch (_) {} tradeSocket = null; }
     if (tickerSocket) { try { tickerSocket.close(); } catch (_) {} tickerSocket = null; }
   }
 
-  // Kaitkan ke WebSocket Binance yang dibuka oleh app.js
   const NativeWS = window.WebSocket;
   window.WebSocket = function (url, protocols) {
     const ws = protocols ? new NativeWS(url, protocols) : new NativeWS(url);
@@ -126,7 +292,6 @@
         startMillisecondFeeds(match[1]);
 
         ws.addEventListener('message', function (event) {
-          // Abaikan event sintetis buatan kita sendiri agar tidak berputar berulang
           if (!event.isTrusted) return;
           try {
             const parsed = JSON.parse(event.data);
