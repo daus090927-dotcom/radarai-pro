@@ -1,19 +1,20 @@
 {
+  "id": "/",
   "name": "RadarAI — Analisis Saham & Kripto",
   "short_name": "RadarAI",
-  "description": "Asisten analisis saham dan kripto dengan kalender proyeksi, bahasa manusia, simulasi untung-rugi, dan akademi belajar.",
+  "description": "Asisten analisis saham dan kripto berbahasa Indonesia dengan skenario pasar, simulasi untung-rugi, dan akademi belajar.",
+  "lang": "id",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
   "background_color": "#07090e",
   "theme_color": "#07090e",
+  "categories": ["finance", "education"],
   "icons": [
-    {
-      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%2300d2ff'/%3E%3Cstop offset='100%25' stop-color='%237c4dff'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='512' height='512' rx='112' fill='%2307090e'/%3E%3Crect x='24' y='24' width='464' height='464' rx='96' fill='url(%23g)' opacity='0.2'/%3E%3Ctext x='50%25' y='56%25' dominant-baseline='middle' text-anchor='middle' font-size='260'%3E⚡%3C/text%3E%3C/svg%3E",
-      "sizes": "512x512",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
-    }
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }
