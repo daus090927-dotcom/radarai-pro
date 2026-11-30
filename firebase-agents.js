@@ -534,8 +534,8 @@ function updateAIWorkforce(assetInfo, analysis, candles = []) {
       color: analysis.ema9 > analysis.ema21 ? "#00e676" : "#ff3d57",
       msg:
         analysis.ema9 > analysis.ema21
-          ? `Garis tren cepat di atas tren lambat. Dorongan naik aktif menuju ${analysis.riseWindow}.`
-          : `Harga masih di bawah rata-rata tren. Tunggu pantulan aman sekitar ${analysis.riseWindow}.`
+          ? `Garis tren cepat di atas tren lambat. Dorongan naik aktif menuju ${analysis.riseLevel}.`
+          : `Harga masih di bawah rata-rata tren. Tunggu pantulan aman sekitar ${analysis.riseLevel}.`
     },
     {
       role: "🐋 Detektif Volume (Arus Uang)",
@@ -549,7 +549,7 @@ function updateAIWorkforce(assetInfo, analysis, candles = []) {
       color: parseFloat(analysis.rsi) > 70 ? "#ffd54f" : "#00e676",
       msg:
         parseFloat(analysis.rsi) > 70
-          ? `Harga sudah terlalu panas (jenuh beli). Rawan turun koreksi mulai ${analysis.dropWindow}.`
+          ? `Harga sudah terlalu panas (jenuh beli). Rawan turun koreksi bila harga turun ke ${analysis.dropLevel}.`
           : parseFloat(analysis.rsi) < 35
           ? `Harga sudah diskon dalam (jenuh jual). Area pantulan dekat lantai aman.`
           : `Tenaga pasar seimbang. Batas rugi aman di -${analysis.slPercent}%.`
@@ -674,16 +674,16 @@ function buildLocalFallbackReply(questionText, topic, curPrice) {
 
   if (topic === "beli") {
     return a.score >= 65
-      ? `Menurut data hari ini ${nama}, ${aset} lagi bagus untuk dicicil beli karena skor peluangnya ${a.score}%. Waktu naiknya diperkirakan aktif di ${a.riseWindow}.`
-      : `Saran aku sabar dulu ${nama}, skor ${aset} masih ${a.score}%. Lebih aman tunggu pantulan di sekitar ${a.riseWindow} biar tidak nyangkut.`;
+      ? `Menurut data hari ini ${nama}, ${aset} lagi bagus untuk dicicil beli karena skor peluangnya ${a.score}%. Waktu naiknya diperkirakan aktif menuju ${a.riseLevel}.`
+      : `Saran aku sabar dulu ${nama}, skor ${aset} masih ${a.score}%. Lebih aman tunggu pantulan di sekitar ${a.riseLevel} biar tidak nyangkut.`;
   }
   if (topic === "target") {
-    return `Untuk ${aset}, pasang target ambil untung di kisaran +${a.tpPercent}% dan pasang batas aman rugi di -${a.slPercent}%. Waspada rawan turun mulai ${a.dropWindow}.`;
+    return `Untuk ${aset}, pasang target ambil untung di kisaran +${a.tpPercent}% dan pasang batas aman rugi di -${a.slPercent}%. Waspada rawan turun bila harga turun ke ${a.dropLevel}.`;
   }
   if (q.includes("modal") || q.includes("uang") || q.includes("ribu") || q.includes("juta")) {
     return `Kalau mau masuk ke ${aset} (harga ${curPrice}), masuk bertahap 30%–50% dulu ya ${nama}, dengan target untung +${a.tpPercent}% dan batas rugi ketat -${a.slPercent}%.`;
   }
-  return `Untuk ${aset} di harga ${curPrice}, skor peluangnya ${a.score}% (${a.status}) dengan RSI ${a.rsi}. Saran terbaik: ${a.score >= 65 ? "pantau peluang beli bertahap menuju target +" + a.tpPercent + "%" : "tunggu konfirmasi pantulan di sekitar " + a.riseWindow}.`;
+  return `Untuk ${aset} di harga ${curPrice}, skor peluangnya ${a.score}% (${a.status}) dengan RSI ${a.rsi}. Saran terbaik: ${a.score >= 65 ? "pantau peluang beli bertahap menuju target +" + a.tpPercent + "%" : "tunggu konfirmasi pantulan di sekitar " + a.riseLevel}.`;
 }
 
 function deliverAssistantReply(answer, isGeminiLive = false) {
