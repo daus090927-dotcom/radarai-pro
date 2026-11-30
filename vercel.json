@@ -1,8 +1,7 @@
 {
-  "crons": [
-    {
-      "path": "/api/cron-radar",
-      "schedule": "0 2 * * *"
-    }
+  "regions": ["sin1"],
+  "crons": [{ "path": "/api/cron-radar", "schedule": "0 2 * * *" }],
+  "headers": [
+    { "source": "/sw.js", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] }
   ]
 }
