@@ -1,170 +1,153 @@
 // =========================================================
-// ANALYZER.JS — Mesin Indikator Teknikal, Kalender & Bahasa Manusia
+// ANALYZER.JS — Mesin indikator teknikal & penjelasan bahasa manusia (v2)
+// Perubahan: RSI Wilder (sama dgn TradingView), support/resistance asli
+// (tidak dikarang), "jendela waktu" diganti skenario jujur, guard data.
 // =========================================================
 
-// 1. Hitung Exponential Moving Average (EMA)
 function calculateEMA(closes, period) {
-  if (closes.length < period) return closes[closes.length - 1] || 0;
+  if (!closes.length) return 0;
+  if (closes.length < period) return closes[closes.length - 1];
   const k = 2 / (period + 1);
   let ema = closes.slice(0, period).reduce((a, b) => a + b, 0) / period;
-  for (let i = period; i < closes.length; i++) {
-    ema = closes[i] * k + ema * (1 - k);
-  }
+  for (let i = period; i < closes.length; i++) ema = closes[i] * k + ema * (1 - k);
   return ema;
 }
 
-// 2. Hitung Relative Strength Index (RSI 14)
+// RSI dengan smoothing Wilder
 function calculateRSI(closes, period = 14) {
   if (closes.length <= period) return 50;
-  let gains = 0;
-  let losses = 0;
-
-  for (let i = closes.length - period; i < closes.length; i++) {
-    const diff = closes[i] - closes[i - 1];
-    if (diff >= 0) gains += diff;
-    else losses -= diff;
+  let gain = 0;
+  let loss = 0;
+  for (let i = 1; i <= period; i++) {
+    const d = closes[i] - closes[i - 1];
+    if (d >= 0) gain += d;
+    else loss -= d;
   }
-
-  if (losses === 0) return 100;
-  const rs = (gains / period) / (losses / period);
-  return 100 - 100 / (1 + rs);
+  let avgG = gain / period;
+  let avgL = loss / period;
+  for (let i = period + 1; i < closes.length; i++) {
+    const d = closes[i] - closes[i - 1];
+    avgG = (avgG * (period - 1) + (d > 0 ? d : 0)) / period;
+    avgL = (avgL * (period - 1) + (d < 0 ? -d : 0)) / period;
+  }
+  if (avgL === 0) return avgG === 0 ? 50 : 100;
+  return 100 - 100 / (1 + avgG / avgL);
 }
 
-// 3. Deteksi Otomatis Lantai Penahan (Support) & Atap Penahan (Resistance)
+// Support/Resistance dari harga NYATA 24 candle terakhir
 function detectSupportResistance(candles) {
   const recent = candles.slice(-24);
-  const currentClose = recent[recent.length - 1].close;
+  const cur = recent[recent.length - 1].close;
+  const support = Math.min(...recent.map((c) => c.low));
+  const resistance = Math.max(...recent.map((c) => c.high));
 
-  const lows = recent.map((c) => c.low);
-  const highs = recent.map((c) => c.high);
-
-  let support = Math.min(...lows);
-  let resistance = Math.max(...highs);
-
-  // Pastikan jarak target realistis (minimal 2% dari harga sekarang)
-  if ((resistance - currentClose) / currentClose < 0.02) {
-    resistance = currentClose * 1.045;
-  }
-  if ((currentClose - support) / currentClose < 0.015) {
-    support = currentClose * 0.975;
-  }
-
-  const tpPercent = Math.min(15, Math.max(2.5, ((resistance - currentClose) / currentClose) * 100));
-  const slPercent = Math.min(6, Math.max(1.5, ((currentClose - support) / currentClose) * 100));
+  const upside = ((resistance - cur) / cur) * 100;
+  const downside = ((cur - support) / cur) * 100;
 
   return {
     support,
     resistance,
-    tpPercent: parseFloat(tpPercent.toFixed(1)),
-    slPercent: parseFloat(slPercent.toFixed(1))
+    // Persentase hanya dibatasi untuk kalkulator risiko, level tetap asli
+    tpPercent: parseFloat(Math.min(15, Math.max(1, upside)).toFixed(1)),
+    slPercent: parseFloat(Math.min(6, Math.max(1, downside)).toFixed(1))
   };
 }
 
-// 4. Kalender Hari & Tanggal Otomatis (Lewati Sabtu/Minggu untuk Saham)
+function formatDateIndo(date) {
+  return date.toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "short", year: "numeric" });
+}
+
+// Tanggal "mulai dipantau": hari ini, atau Senin berikutnya jika saham & akhir pekan
 function getProjectedDateIndo(daysToAdd, isStock) {
   const date = new Date();
   let added = 0;
-
   while (added < daysToAdd) {
     date.setDate(date.getDate() + 1);
-    const dayOfWeek = date.getDay(); // 0 = Minggu, 6 = Sabtu
-    if (isStock && (dayOfWeek === 0 || dayOfWeek === 6)) {
-      continue; // Lewati hari libur bursa saham
-    }
+    if (isStock && (date.getDay() === 0 || date.getDay() === 6)) continue;
     added++;
   }
-
-  // Jika daysToAdd === 0 dan hari ini libur saham, geser ke Senin
-  if (daysToAdd === 0 && isStock) {
-    while (date.getDay() === 0 || date.getDay() === 6) {
-      date.setDate(date.getDate() + 1);
-    }
-  }
-
-  return date.toLocaleDateString("id-ID", {
-    weekday: "long",
-    day: "numeric",
-    month: "short",
-    year: "numeric"
-  });
+  if (isStock) while (date.getDay() === 0 || date.getDay() === 6) date.setDate(date.getDate() + 1);
+  return formatDateIndo(date);
 }
 
-// 5. Fungsi Utama Penggabung Skor & Penerjemah Bahasa Manusia
+function fmtPrice(n, isStock) {
+  const v = Number(n);
+  if (!Number.isFinite(v)) return "-";
+  const maxD = isStock && v >= 100 ? 0 : v >= 100 ? 2 : v >= 1 ? 3 : 6;
+  return v.toLocaleString(isStock ? "id-ID" : "en-US", { minimumFractionDigits: 0, maximumFractionDigits: maxD });
+}
+
 function runMarketAnalysis(candles, assetInfo, userName) {
+  if (!Array.isArray(candles) || candles.length < 22) {
+    return {
+      score: 50, status: "DATA KURANG", rsi: "50.0", ema9: 0, ema21: 0, support: 0, resistance: 0,
+      tpPercent: 3, slPercent: 2, riseWindow: "-", dropWindow: "-", riseLevel: "-", dropLevel: "-",
+      humanText: `Halo <strong>${userName}</strong>, data grafik ${assetInfo.name} belum cukup untuk dianalisis. Coba timeframe lain.`,
+      proText: "[DATA KURANG] Minimal 22 candle diperlukan."
+    };
+  }
+
   const closes = candles.map((c) => c.close);
-  const volumes = candles.map((c) => c.volume);
-  const currentPrice = closes[closes.length - 1];
+  const volumes = candles.map((c) => c.volume || 0);
+  const price = closes[closes.length - 1];
 
   const ema9 = calculateEMA(closes, 9);
   const ema21 = calculateEMA(closes, 21);
   const rsi = calculateRSI(closes, 14);
   const sr = detectSupportResistance(candles);
 
-  // Rata-rata volume 10 lilin terakhir vs lilin terbaru
-  const avgVol = volumes.slice(-11, -1).reduce((a, b) => a + b, 0) / 10;
-  const lastVol = volumes[volumes.length - 1];
-  const volumeSurge = lastVol > avgVol * 1.15;
+  const prevVols = volumes.slice(-11, -1);
+  const avgVol = prevVols.reduce((a, b) => a + b, 0) / (prevVols.length || 1);
+  const volumeSurge = avgVol > 0 && volumes[volumes.length - 1] > avgVol * 1.15;
 
-  // Hitung Skor Probabilitas Naik (0 - 100)
+  // Skor heuristik 0–100 (alat edukasi, bukan prediksi)
   let score = 50;
-  if (ema9 > ema21) score += 14;
-  else score -= 12;
-
-  if (currentPrice > ema21) score += 8;
-  else score -= 8;
-
-  if (rsi < 35) score += 16; // Jenuh jual -> peluang pantulan naik
-  else if (rsi >= 45 && rsi <= 65) score += 8; // Momentum naik sehat
-  else if (rsi > 72) score -= 18; // Jenuh beli -> rawan koreksi turun
-
-  if (volumeSurge) score += (ema9 >= ema21 ? 10 : -10);
-
+  score += ema9 > ema21 ? 14 : -12;
+  score += price > ema21 ? 8 : -8;
+  if (rsi < 35) score += 16;
+  else if (rsi >= 45 && rsi <= 65) score += 8;
+  else if (rsi > 72) score -= 18;
+  if (volumeSurge) score += ema9 >= ema21 ? 10 : -10;
   score = Math.min(89, Math.max(22, Math.round(score)));
 
-  // Tentukan Jadwal Hari & Tanggal Naik / Rawan Turun
-  const tglMulai = getProjectedDateIndo(0, assetInfo.isStock);
-  const tglPuncak = getProjectedDateIndo(1, assetInfo.isStock);
-  const tglKoreksi = getProjectedDateIndo(3, assetInfo.isStock);
+  const fmt = (n) => fmtPrice(n, assetInfo.isStock);
+  const today = getProjectedDateIndo(0, assetInfo.isStock);
+  const sup = fmt(sr.support);
+  const res = fmt(sr.resistance);
 
-  let status = "SIDEWAYS";
-  let riseWindow = "";
-  let dropWindow = "";
-  let humanText = "";
-  let proText = "";
+  let status, riseWindow, dropWindow, humanText, proText;
+  let riseLevel = `area resistance ${res}`;
+  let dropLevel = `area support ${sup}`;
 
   if (score >= 65) {
     status = "BULLISH";
-    riseWindow = `${tglMulai} – ${tglPuncak}`;
-    dropWindow = `Mulai ${tglKoreksi}`;
-    humanText = `Halo <strong>${userName}</strong>, ${assetInfo.name} berpeluang <strong>NAIK</strong> pada <strong>${riseWindow}</strong> karena pembeli mulai ramai masuk dari area lantai penahan. Namun waspada rawan koreksi turun sekitar <strong>${tglKoreksi}</strong> saat menyentuh atap penahan.`;
-    proText = `[BULLISH | Skor ${score}%] EMA-9 (${ema9.toFixed(2)}) > EMA-21 (${ema21.toFixed(2)}), RSI(14): ${rsi.toFixed(1)}. Proyeksi ekspansi menuju Resistance ${sr.resistance.toFixed(2)} pada ${riseWindow}; potensi profit-taking ${tglKoreksi}.`;
+    riseWindow = `Skenario naik: bertahan di atas ${sup} → uji ${res}`;
+    dropWindow = `Waspada koreksi bila turun di bawah ${sup}`;
+    humanText = `Halo <strong>${userName}</strong>, per ${today} ${assetInfo.name} sedang condong <strong>NAIK</strong>: tren jangka pendek di atas tren menengah dan tenaga pasar sehat. Selama harga bertahan di atas lantai <strong>${sup}</strong>, ada ruang menuju atap <strong>${res}</strong>. Kalau lantai itu jebol, skenario naik batal. Ini analisis edukasi, bukan jaminan.`;
+    proText = `[BULLISH | Skor ${score}%] EMA9 ${fmt(ema9)} > EMA21 ${fmt(ema21)}, RSI(14) ${rsi.toFixed(1)}${volumeSurge ? ", volume di atas rata-rata" : ""}. Support ${sup}, Resistance ${res}. Invalidasi: close di bawah support.`;
   } else if (score <= 40) {
     status = "BEARISH";
-    riseWindow = `Menunggu pantulan setelah ${tglKoreksi}`;
-    dropWindow = `${tglMulai} – ${tglPuncak}`;
-    humanText = `Halo <strong>${userName}</strong>, waspada untuk ${assetInfo.name}. Indikator menunjukkan harga <strong>RAWAN TURUN</strong> pada <strong>${dropWindow}</strong> karena banyak pemilik aset sedang menjual. Tunggu harga tenang di lantai penahan sekitar <strong>${tglKoreksi}</strong> sebelum melirik masuk.`;
-    proText = `[BEARISH | Skor ${score}%] Tekanan jual dominan (EMA-9 < EMA-21, RSI: ${rsi.toFixed(1)}). Potensi retest Support ${sr.support.toFixed(2)} pada ${dropWindow}.`;
+    riseLevel = `area EMA21 ${fmt(ema21)}`;
+    riseWindow = `Belum ada sinyal balik; tunggu harga merebut kembali ${fmt(ema21)}`;
+    dropWindow = `Skenario turun: tekanan jual → uji ${sup}`;
+    humanText = `Halo <strong>${userName}</strong>, per ${today} ${assetInfo.name} sedang <strong>TERTEKAN</strong>: penjual lebih dominan. Harga rawan menguji lantai <strong>${sup}</strong>. Lebih aman menunggu harga tenang atau ada tanda berbalik sebelum melirik masuk.`;
+    proText = `[BEARISH | Skor ${score}%] EMA9 ${fmt(ema9)} < EMA21 ${fmt(ema21)}, RSI(14) ${rsi.toFixed(1)}. Potensi retest support ${sup}. Sinyal balik: close di atas EMA21.`;
   } else {
     status = "SIDEWAYS";
-    riseWindow = `Potensi uji naik ${tglPuncak}`;
-    dropWindow = `Batas aman bawah hingga ${tglKoreksi}`;
-    humanText = `Halo <strong>${userName}</strong>, pergerakan ${assetInfo.name} hari ini (${tglMulai}) masih <strong>MENDATAR</strong>. Pembeli dan penjual sama kuat. Sebaiknya tunggu konfirmasi arah baru sekitar <strong>${tglPuncak}</strong> supaya modalmu lebih aman.`;
-    proText = `[KONSOLIDASI | Skor ${score}%] RSI(14) netral di ${rsi.toFixed(1)}, spread EMA-9 & EMA-21 menyempit. Tunggu breakout dari rentang ${sr.support.toFixed(2)} – ${sr.resistance.toFixed(2)}.`;
+    riseWindow = `Naik bila tembus ${res}`;
+    dropWindow = `Turun bila jebol ${sup}`;
+    humanText = `Halo <strong>${userName}</strong>, per ${today} ${assetInfo.name} masih <strong>MENDATAR</strong>. Pembeli dan penjual seimbang di antara <strong>${sup}</strong> dan <strong>${res}</strong>. Sabar menunggu salah satu batas ditembus supaya modalmu lebih aman.`;
+    proText = `[KONSOLIDASI | Skor ${score}%] RSI(14) ${rsi.toFixed(1)} netral, EMA9/21 menyempit. Rentang ${sup} – ${res}. Tunggu breakout dengan konfirmasi volume.`;
   }
 
   return {
-    score,
-    status,
+    score, status,
     rsi: rsi.toFixed(1),
-    ema9,
-    ema21,
+    ema9, ema21,
     support: sr.support,
     resistance: sr.resistance,
     tpPercent: sr.tpPercent,
     slPercent: sr.slPercent,
-    riseWindow,
-    dropWindow,
-    humanText,
-    proText
+    riseWindow, dropWindow, riseLevel, dropLevel, humanText, proText
   };
 }
