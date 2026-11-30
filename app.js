@@ -2039,7 +2039,7 @@ function setChartVisualMode(mode) {
       const areaPoints = state.lastCandles.slice(-45).map((c) => ({ time: c.time, value: c.close }));
       liveAreaSeries.setData(areaPoints);
       lastLineTickTime = areaPoints[areaPoints.length - 1].time;
-      chart.timeScale().fitContent();
+      showRecentBars();
     }
 
     if (!state.isStock && (state.timeframe === "4h" || state.timeframe === "1d")) {
@@ -2060,7 +2060,7 @@ function setChartVisualMode(mode) {
     }
     restoreUserDrawingsForSymbol();
     renderActivePriceAlerts();
-    chart.timeScale().fitContent();
+    showRecentBars();
   }
 }
 
@@ -2151,7 +2151,7 @@ async function compareWithAsset(rawTarget) {
       }
     } else {
       const res = await fetch(
-        `https://data-api.binance.vision/api/v3/klines?symbol=${formattedSym}&interval=${state.timeframe}&limit=90`
+        `https://data-api.binance.vision/api/v3/klines?symbol=${formattedSym}&interval=${state.timeframe}&limit=1000`
       );
       if (res.ok) {
         const rawArr = await res.json();
@@ -2701,7 +2701,7 @@ function renderIndicatorsAndSignals(candles) {
     const rsiSeriesData = computeRSI14Series(candles, 14);
     if (rsiSeriesData.length > 0) {
       rsiLineSeries.setData(rsiSeriesData);
-      rsiChart.timeScale().fitContent();
+      syncSubChartRange(rsiChart);
       const lastRsi = rsiSeriesData[rsiSeriesData.length - 1].value;
       const rsiText = document.getElementById("rsiSubStatusText");
       if (rsiText) {
@@ -2721,7 +2721,7 @@ function renderIndicatorsAndSignals(candles) {
     macdHistSeries.setData(macdData.histogram);
     macdLineSeries.setData(macdData.macdLine);
     macdSignalSeries.setData(macdData.signalLine);
-    macdChart.timeScale().fitContent();
+    syncSubChartRange(macdChart);
 
     const lastM = macdData.macdLine[macdData.macdLine.length - 1]?.value || 0;
     const lastS = macdData.signalLine[macdData.signalLine.length - 1]?.value || 0;
@@ -3128,7 +3128,7 @@ async function loadRealStockData(rawSymbol, timeframe = "1d") {
   }
 
   const yfInterval = stockTf === "15m" ? "15m" : stockTf === "1h" || stockTf === "4h" ? "60m" : "1d";
-  const yfRange = stockTf === "15m" ? "5d" : stockTf === "1h" || stockTf === "4h" ? "1mo" : "3mo";
+  const yfRange = stockTf === "15m" ? "60d" : stockTf === "1h" || stockTf === "4h" ? "6mo" : "2y";
   const yfUrl = `https://query2.finance.yahoo.com/v8/finance/chart/${yahooTicker}?interval=${yfInterval}&range=${yfRange}`;
   const localProxies = [
     `https://corsproxy.io/?url=${encodeURIComponent(yfUrl)}`,
@@ -3168,8 +3168,8 @@ async function loadRealStockData(rawSymbol, timeframe = "1d") {
 
       if (candles.length >= 5) {
         const liveP = result.meta?.regularMarketPrice || candles[candles.length - 1].close;
-        stockCache[cacheKey] = { candles: candles.slice(-85), livePrice: liveP };
-        applyChartData(candles.slice(-85), sourceLabel, liveP);
+        stockCache[cacheKey] = { candles: candles.slice(-1500), livePrice: liveP };
+        applyChartData(candles.slice(-1500), sourceLabel, liveP);
         return;
       }
     } catch (e) {}
@@ -3214,9 +3214,9 @@ async function loadMarketData() {
   }
 
   const binanceMirrors = [
-    `https://data-api.binance.vision/api/v3/klines?symbol=${state.symbol}&interval=${state.timeframe}&limit=90`,
-    `https://api1.binance.com/api/v3/klines?symbol=${state.symbol}&interval=${state.timeframe}&limit=90`,
-    `https://api4.binance.com/api/v3/klines?symbol=${state.symbol}&interval=${state.timeframe}&limit=90`
+    `https://data-api.binance.vision/api/v3/klines?symbol=${state.symbol}&interval=${state.timeframe}&limit=1000`,
+    `https://api1.binance.com/api/v3/klines?symbol=${state.symbol}&interval=${state.timeframe}&limit=1000`,
+    `https://api4.binance.com/api/v3/klines?symbol=${state.symbol}&interval=${state.timeframe}&limit=1000`
   ];
 
   for (const url of binanceMirrors) {
@@ -3326,7 +3326,7 @@ function applyChartData(candles, sourceLabel, liveMarketPrice = null) {
     renderActivePriceAlerts();
   }
 
-  chart.timeScale().fitContent();
+  showRecentBars();
 
   const latest = candles[candles.length - 1];
   const displayPrice = liveMarketPrice || latest.close;
@@ -3957,9 +3957,7 @@ function switchMobileTab(tabName, btnEl) {
   }
   if (tabName === "chart" && chart) {
     setTimeout(() => {
-      chart.timeScale().fitContent();
-      if (rsiChart) rsiChart.timeScale().fitContent();
-      if (macdChart) macdChart.timeScale().fitContent();
+      showRecentBars();
     }, 60);
   }
 }
@@ -3974,6 +3972,8 @@ function toggleFullscreenChart() {
 let binanceWs = null;
 let fallbackPollingInterval = null;
 let lastIndicatorRefreshMs = 0;
+let _fullRenderTimer = null;
+let _lastPortfolioUiMs = 0;
 
 function stopBinanceWebSocket() {
   if (binanceWs) {
@@ -4052,7 +4052,7 @@ function applyRealTimeKlineUpdate(incomingCandle, isCandleClosed = false) {
     state.lastCandles[lastIdx] = incomingCandle;
   } else if (incomingCandle.time > prevLast.time) {
     state.lastCandles.push(incomingCandle);
-    if (state.lastCandles.length > 130) {
+    if (state.lastCandles.length > 6000) {
       state.lastCandles.shift();
     }
     isNewCandleSpawned = true;
@@ -4093,15 +4093,20 @@ function applyRealTimeKlineUpdate(incomingCandle, isCandleClosed = false) {
   updateLiquidationMagnetZones(incomingCandle.close);
 
   const nowMs = Date.now();
-  if (isNewCandleSpawned || isCandleClosed || nowMs - lastIndicatorRefreshMs > 3000) {
+  if (isNewCandleSpawned || isCandleClosed) {
+    // Lilin baru/tutup: hitung penuh, tapi ditunda & digabung agar gerakan grafik tidak tersendat
     lastIndicatorRefreshMs = nowMs;
-    renderIndicatorsAndSignals(state.lastCandles);
-    if (state.showFibo && state.chartMode !== "line") {
-      drawFibonacciLevels(state.lastCandles);
-    }
-    if (isNewCandleSpawned && state.showMonteCarlo && state.chartMode !== "line") {
-      runMonteCarloSimulation(state.lastCandles);
-    }
+    const snapshot = state.lastCandles;
+    clearTimeout(_fullRenderTimer);
+    _fullRenderTimer = setTimeout(() => {
+      renderIndicatorsAndSignals(snapshot);
+      if (state.showFibo && state.chartMode !== "line") drawFibonacciLevels(snapshot);
+      if (isNewCandleSpawned && state.showMonteCarlo && state.chartMode !== "line") runMonteCarloSimulation(snapshot);
+    }, 60);
+  } else if (nowMs - lastIndicatorRefreshMs > 1500) {
+    // Tick biasa: cukup perbarui TITIK TERAKHIR tiap indikator (ringan, tidak kirim ulang ribuan titik)
+    lastIndicatorRefreshMs = nowMs;
+    renderIndicatorsLive(state.lastCandles);
   }
 
   const priceEl = document.getElementById("livePrice");
@@ -4118,7 +4123,8 @@ function applyRealTimeKlineUpdate(incomingCandle, isCandleClosed = false) {
     }, 350);
   }
 
-  if (typeof updatePaperPortfolioUI === "function") {
+  if (typeof updatePaperPortfolioUI === "function" && nowMs - _lastPortfolioUiMs > 500) {
+    _lastPortfolioUiMs = nowMs;
     updatePaperPortfolioUI();
     applyPortfolioPrivacyMask();
   }
@@ -4284,6 +4290,7 @@ switchMobileTab = function (tabName, btnEl) {
 window.addEventListener("DOMContentLoaded", () => {
   showLegalDisclaimerIfNeeded();
   initChart();
+  attachHistoryLoader();
   if (typeof initFirebaseService === "function") {
     initFirebaseService();
   }
@@ -4292,4 +4299,185 @@ window.addEventListener("DOMContentLoaded", () => {
   startLiveChartStream();
   initCompanionAssistant();
   setTimeout(scanTrendingForNotifications, 5000);
+});
+
+// =========================================================
+// RIWAYAT LILIN PANJANG (seperti TradingView)
+// - Awalnya dimuat 1000 lilin, yang tampil ~120 lilin terakhir.
+// - Geser grafik ke kiri: lilin yang lebih lama dimuat otomatis
+//   (kripto/Binance, sampai riwayat koin itu habis).
+// =========================================================
+function showRecentBars(bars) {
+  if (typeof chart === "undefined" || !chart || !state.lastCandles || !state.lastCandles.length) return;
+  const n = state.lastCandles.length;
+  const want = bars || (window.innerWidth < 768 ? 60 : 120);
+  chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, n - want), to: n + 6 });
+}
+
+function syncSubChartRange(sub) {
+  try {
+    const r = chart.timeScale().getVisibleLogicalRange();
+    if (r && sub) sub.timeScale().setVisibleLogicalRange(r);
+  } catch (e) {}
+}
+
+const _historyExhausted = new Set();
+let _historyLoading = false;
+
+function attachHistoryLoader() {
+  if (typeof chart === "undefined" || !chart) return;
+  chart.timeScale().subscribeVisibleLogicalRangeChange(async (range) => {
+    if (!range || _historyLoading || state.isStock) return;
+    if (!state.lastCandles || state.lastCandles.length === 0 || state.lastCandles.length > 6000) return;
+    if (range.from > 25) return; // belum dekat ujung kiri
+    if (typeof proState !== "undefined" && proState.replayActive) return;
+
+    const key = `${state.symbol}_${state.timeframe}`;
+    if (_historyExhausted.has(key)) return;
+
+    _historyLoading = true;
+    try {
+      const firstTime = state.lastCandles[0].time;
+      const res = await fetch(
+        `https://data-api.binance.vision/api/v3/klines?symbol=${state.symbol}&interval=${state.timeframe}&limit=1000&endTime=${firstTime * 1000 - 1}`
+      );
+      if (!res.ok) return;
+      const raw = await res.json();
+      if (key !== `${state.symbol}_${state.timeframe}`) return; // pengguna sudah ganti aset/timeframe
+      if (!Array.isArray(raw) || raw.length === 0) {
+        _historyExhausted.add(key);
+        return;
+      }
+      if (raw.length < 1000) _historyExhausted.add(key);
+
+      const older = raw.map((d) => ({
+        time: Math.floor(d[0] / 1000),
+        open: parseFloat(d[1]),
+        high: parseFloat(d[2]),
+        low: parseFloat(d[3]),
+        close: parseFloat(d[4]),
+        volume: parseFloat(d[5])
+      }));
+
+      const before = chart.timeScale().getVisibleLogicalRange();
+      applyChartData([...older, ...state.lastCandles], "Live Binance");
+      if (before) {
+        chart.timeScale().setVisibleLogicalRange({ from: before.from + older.length, to: before.to + older.length });
+      }
+    } catch (e) {
+    } finally {
+      _historyLoading = false;
+    }
+  });
+}
+
+
+// =========================================================
+// PEMBARUAN INDIKATOR RINGAN (hanya titik terakhir)
+// Dipakai tiap ~1,5 detik saat harga bergerak. Memakai 300 lilin
+// terakhir sebagai bahan hitung (cukup akurat untuk EMA/RSI/MACD),
+// lalu series.update() satu titik — bukan setData() ribuan titik.
+// =========================================================
+function renderIndicatorsLive(candles) {
+  if (!candles || candles.length < 30) return;
+  const tail = candles.slice(-300);
+  const last = (arr) => (arr && arr.length ? arr[arr.length - 1] : null);
+  const up = (series, pt) => {
+    if (series && pt) {
+      try { series.update(pt); } catch (e) {}
+    }
+  };
+
+  if (state.showIndicators) {
+    up(ema9Series, last(computeEMASeries(tail, 9)));
+    up(ema21Series, last(computeEMASeries(tail, 21)));
+  }
+
+  if (state.showBB && tail.length >= 20 && bbUpperSeries && bbMiddleSeries && bbLowerSeries) {
+    const bb = computeBollingerBands(tail, 20, 2);
+    up(bbUpperSeries, last(bb.upper));
+    up(bbMiddleSeries, last(bb.middle));
+    up(bbLowerSeries, last(bb.lower));
+  }
+
+  if (rsiChart && rsiLineSeries) {
+    const pt = last(computeRSI14Series(tail, 14));
+    up(rsiLineSeries, pt);
+    const rsiText = document.getElementById("rsiSubStatusText");
+    if (rsiText && pt) {
+      const v = pt.value;
+      rsiText.textContent =
+        v >= 70 ? `🔥 ${v.toFixed(1)} (Jenuh Beli)` : v <= 30 ? `💎 ${v.toFixed(1)} (Area Diskon)` : `⚖️ ${v.toFixed(1)} (Sehat)`;
+      rsiText.style.color = v >= 70 ? "#ff8a80" : v <= 30 ? "#00e676" : "#d8b4fe";
+    }
+  }
+
+  if (macdChart && macdLineSeries && macdSignalSeries && macdHistSeries) {
+    const m = computeMACD(tail, 12, 26, 9);
+    up(macdLineSeries, last(m.macdLine));
+    up(macdSignalSeries, last(m.signalLine));
+    up(macdHistSeries, last(m.histogram));
+  }
+}
+
+
+// =========================================================
+// KEMBALI DARI LATAR BELAKANG: isi lilin yang terlewat + sambung ulang live
+// Lilin dibuat oleh bursa, bukan oleh aplikasi. Saat aplikasi/tab ditinggal,
+// HP menghentikan koneksi live. Begitu dibuka lagi, kita ambil lilin yang
+// terlewat dan menyambung ulang WebSocket (cara kerja aplikasi trading lain).
+// =========================================================
+let _backfilling = false;
+
+async function backfillAfterBackground() {
+  if (_backfilling || state.isStock || !state.lastCandles || state.lastCandles.length === 0) return;
+  _backfilling = true;
+  const sym = state.symbol;
+  const tf = state.timeframe;
+  try {
+    const last = state.lastCandles[state.lastCandles.length - 1];
+    const res = await fetch(
+      `https://data-api.binance.vision/api/v3/klines?symbol=${sym}&interval=${tf}&startTime=${last.time * 1000}&limit=1000`
+    );
+    if (res.ok) {
+      const raw = await res.json();
+      if (sym === state.symbol && tf === state.timeframe && Array.isArray(raw) && raw.length > 0) {
+        const fresh = raw.map((d) => ({
+          time: Math.floor(d[0] / 1000),
+          open: parseFloat(d[1]),
+          high: parseFloat(d[2]),
+          low: parseFloat(d[3]),
+          close: parseFloat(d[4]),
+          volume: parseFloat(d[5])
+        }));
+        const newer = fresh.filter((c) => c.time > last.time).length;
+
+        if (newer <= 2) {
+          fresh.forEach((c) => applyRealTimeKlineUpdate(c, false));
+        } else {
+          const oldLen = state.lastCandles.length;
+          const before = chart.timeScale().getVisibleLogicalRange();
+          applyChartData([...state.lastCandles.slice(0, -1), ...fresh], "Live Binance");
+          if (before) {
+            const shift = before.to >= oldLen - 1 ? state.lastCandles.length - oldLen : 0;
+            chart.timeScale().setVisibleLogicalRange({ from: before.from + shift, to: before.to + shift });
+          }
+        }
+      }
+    }
+    if (typeof binanceWs === "undefined" || !binanceWs || binanceWs.readyState !== WebSocket.OPEN) {
+      connectBinanceWebSocket(sym, tf);
+    }
+  } catch (e) {
+  } finally {
+    _backfilling = false;
+  }
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) backfillAfterBackground();
+});
+window.addEventListener("online", backfillAfterBackground);
+window.addEventListener("pageshow", (e) => {
+  if (e.persisted) backfillAfterBackground();
 });
