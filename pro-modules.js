@@ -570,7 +570,7 @@ function stopBarReplayMode() {
     candleSeries.setData(
       proState.replayFullCandles.map(({ time, open, high, low, close }) => ({ time, open, high, low, close }))
     );
-    if (typeof chart !== "undefined" && chart) chart.timeScale().fitContent();
+    if (typeof chart !== "undefined" && chart) { if (typeof showRecentBars === "function") showRecentBars(); else chart.timeScale().fitContent(); }
   }
 }
 
