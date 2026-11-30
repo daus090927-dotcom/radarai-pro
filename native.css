@@ -1,0 +1,417 @@
+/* =========================================================
+   RadarAI — native.css (Candlestick Logo + Top Bar Login Mobile)
+   ========================================================= */
+
+:root {
+  color-scheme: dark;
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --nav-h: 62px;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  overscroll-behavior-y: none;
+  -webkit-font-smoothing: antialiased;
+  touch-action: manipulation;
+}
+
+button,
+.nav-btn,
+.asset-pill,
+.tf-btn,
+.trend-item,
+.lvl-tab {
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: manipulation;
+  transition: transform 0.14s var(--ease), background 0.18s ease, border-color 0.18s ease;
+}
+
+button:active,
+.trend-item:active,
+.asset-pill:active {
+  transform: scale(0.96);
+}
+
+.app-layout {
+  padding-top: calc(12px + var(--safe-t));
+}
+
+.bg-orb {
+  display: none;
+}
+
+/* ---------- Logo Kotak Lilin Berjejer ---------- */
+.brand-logo {
+  background: linear-gradient(145deg, #0c1629, #15243d) !important;
+  border: 1px solid rgba(0, 210, 255, 0.45) !important;
+  box-shadow: 0 4px 14px rgba(0, 210, 255, 0.18) !important;
+  display: grid !important;
+  place-items: center !important;
+  padding: 5px !important;
+}
+
+.brand-logo svg {
+  width: 24px !important;
+  height: 24px !important;
+  display: block !important;
+}
+
+/* ---------- Hilangkan Kartu Login yang Nyempil di Tengah ---------- */
+.mobile-account-card {
+  display: none !important;
+}
+
+/* ---------- Seragamkan Kecerahan Semua Kartu ---------- */
+.glass-panel,
+#chartWrapper,
+#rsiChartWrapper,
+#macdChartWrapper,
+.right-panel > div[style],
+.main-stage > div[style] {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  background: #111726 !important;
+  border: 1px solid rgba(148, 163, 184, 0.14) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 6px 20px rgba(0, 0, 0, 0.25) !important;
+  border-radius: 16px !important;
+  filter: none !important;
+}
+
+#indicatorControlBar {
+  background: transparent !important;
+  border: none !important;
+  padding: 0 0 8px !important;
+  gap: 8px !important;
+}
+
+#indicatorControlBar > div:first-child {
+  flex-wrap: nowrap !important;
+  overflow-x: auto;
+  gap: 6px !important;
+  scrollbar-width: none;
+}
+
+#indicatorControlBar > div:first-child::-webkit-scrollbar {
+  display: none;
+}
+
+#indicatorControlBar > div:first-child > div {
+  flex: 0 0 auto;
+  flex-wrap: nowrap !important;
+}
+
+#indicatorControlBar.ui-collapsed > div:nth-child(n + 2) {
+  display: none !important;
+}
+
+#indicatorControlBar button {
+  white-space: nowrap;
+  flex: 0 0 auto;
+  border-radius: 8px !important;
+  font-size: 11px !important;
+  filter: none !important;
+}
+
+.ui-tools-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: 0 0 auto;
+  padding: 4px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(0, 210, 255, 0.35);
+  background: rgba(0, 210, 255, 0.14);
+  color: #00d2ff;
+  font: 700 11px var(--font-sans);
+  cursor: pointer;
+}
+
+.ui-tools-btn[aria-expanded="true"] {
+  background: #00d2ff;
+  color: #06121e;
+}
+
+.native-watchlist-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  padding-top: 6px;
+  border-top: 1px solid rgba(148, 163, 184, 0.1);
+  scrollbar-width: none;
+}
+
+.native-watchlist-bar::-webkit-scrollbar {
+  display: none;
+}
+
+.trader-streak-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 99px;
+  background: rgba(251, 191, 36, 0.14);
+  border: 1px solid rgba(251, 191, 36, 0.32);
+  color: #fbbf24;
+  font: 700 11px var(--font-sans);
+}
+
+/* ---------- Mobile Top App Bar (Logo Lilin Kiri + Login Google Kanan Atas) ---------- */
+#mobileNativeTopBar {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  #mobileNativeTopBar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    position: sticky;
+    top: 0;
+    z-index: 960;
+    padding: calc(8px + var(--safe-t)) 12px 8px;
+    background: rgba(9, 13, 22, 0.96);
+    border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+  }
+
+  .app-layout {
+    padding: 10px 10px calc(var(--nav-h) + var(--safe-b) + 16px) 10px;
+  }
+
+  .nav-shell {
+    border-radius: 0 !important;
+    border: none !important;
+    border-top: 1px solid rgba(148, 163, 184, 0.16) !important;
+    background: rgba(11, 16, 27, 0.96) !important;
+    padding: 2px 6px var(--safe-b) !important;
+  }
+
+  .nav-links {
+    height: var(--nav-h);
+  }
+
+  .nav-btn {
+    position: relative;
+    min-height: 50px;
+    border-radius: 14px;
+    font-size: 10.5px;
+    gap: 3px;
+  }
+
+  .nav-btn.active {
+    background: transparent !important;
+    color: var(--accent-cyan) !important;
+  }
+
+  .nav-btn.active::before {
+    content: "";
+    position: absolute;
+    top: 3px;
+    left: 50%;
+    width: 28px;
+    height: 3.5px;
+    margin-left: -14px;
+    border-radius: 99px;
+    background: var(--accent-cyan);
+    box-shadow: 0 0 10px rgba(0, 210, 255, 0.65);
+  }
+
+  .nav-btn .nav-icon {
+    font-size: 20px;
+  }
+
+  .search-asset-form {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+
+  .search-asset-form input,
+  .input-group input {
+    font-size: 16px;
+    min-height: 44px;
+  }
+
+  .mono-price {
+    font-size: clamp(24px, 7.5vw, 30px);
+  }
+
+  .timeframe-group {
+    width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .timeframe-group::-webkit-scrollbar {
+    display: none;
+  }
+
+  .tf-btn {
+    flex: 1 0 auto;
+    min-height: 38px;
+  }
+
+  .modal-backdrop {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .modal-window {
+    max-width: none;
+    max-height: 92dvh;
+    border-radius: 24px 24px 0 0 !important;
+    padding: 16px 14px calc(16px + var(--safe-b));
+  }
+
+  .modal-window::before {
+    content: "";
+    align-self: center;
+    width: 40px;
+    height: 4px;
+    margin: -4px 0 10px;
+    border-radius: 99px;
+    background: rgba(148, 163, 184, 0.45);
+  }
+
+  body #ohlcLiveHud {
+    max-width: calc(100% - 16px) !important;
+    font-size: 10px !important;
+    top: 6px !important;
+    left: 8px !important;
+  }
+
+  body #chartQuickRightHud {
+    top: auto !important;
+    bottom: 32px !important;
+    right: 62px !important;
+  }
+}
+
+@media (max-width: 767px) {
+  body.mobile-tab-ai #chartWrapper,
+  body.mobile-tab-ai #rsiChartWrapper,
+  body.mobile-tab-ai #macdChartWrapper,
+  body.mobile-tab-trending #chartWrapper,
+  body.mobile-tab-trending #rsiChartWrapper,
+  body.mobile-tab-trending #macdChartWrapper,
+  body.mobile-tab-academy #chartWrapper,
+  body.mobile-tab-academy #rsiChartWrapper,
+  body.mobile-tab-academy #macdChartWrapper {
+    display: none !important;
+  }
+}
+
+body #chartWrapper.fullscreen-mode {
+  position: fixed !important;
+  inset: calc(var(--safe-t) + 6px) 6px 6px 6px !important;
+  z-index: 1100 !important;
+  margin: 0 !important;
+  overflow: auto !important;
+}
+
+/* =========================================
+   TABLET (768px – 1099px) — Login Tetap di Pojok Kiri Bawah
+   ========================================= */
+@media (min-width: 768px) and (max-width: 1099px) {
+  .app-layout {
+    grid-template-columns: 92px minmax(0, 1fr);
+    height: 100dvh;
+    overflow-y: auto;
+    align-content: start;
+  }
+
+  .nav-shell {
+    grid-row: 1 / span 2;
+    position: sticky;
+    top: 0;
+    height: calc(100dvh - 24px - var(--safe-t));
+    padding: 12px 6px;
+  }
+
+  .brand-box {
+    justify-content: center;
+    padding-bottom: 10px;
+  }
+
+  .brand-box > div:last-child {
+    display: none !important;
+  }
+
+  .desktop-only-profile {
+    display: flex !important;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding-top: 10px;
+  }
+
+  .desktop-only-profile .user-card-mini {
+    justify-content: center;
+    padding: 0;
+  }
+
+  .desktop-only-profile .user-meta {
+    display: none !important;
+  }
+
+  .desktop-only-profile .google-btn,
+  .desktop-only-profile .logout-btn {
+    font-size: 10px !important;
+    padding: 6px 4px !important;
+    line-height: 1.2 !important;
+  }
+
+  .nav-btn {
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+    padding: 10px 2px;
+    font-size: 10.5px;
+    text-align: center;
+  }
+
+  .main-stage,
+  .right-panel {
+    grid-column: 2;
+    height: auto;
+    overflow: visible;
+  }
+}
+
+.ui-ios-hint {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: calc(var(--nav-h) + var(--safe-b) + 12px);
+  z-index: 1050;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 11px 14px;
+  border-radius: 14px;
+  background: #172033;
+  border: 1px solid rgba(0, 210, 255, 0.35);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.ui-ios-hint button {
+  border: 0;
+  background: rgba(0, 210, 255, 0.16);
+  color: #00d2ff;
+  border-radius: 8px;
+  font-weight: 700;
+  padding: 6px 10px;
+  cursor: pointer;
+}
