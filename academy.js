@@ -1,90 +1,161 @@
 // =========================================================
-// ACADEMY.JS — Kurikulum Pemula-Pro, Kuis Grafik & Saldo Virtual
+// ACADEMY.JS — Kurikulum Lengkap 8 Level (Saham & Kripto) + Saldo Virtual
 // =========================================================
 
 const ACADEMY_MODULES = [
   {
     level: 1,
-    badge: "Pemula Nol",
-    title: "Mengenal Pasar & Aturan Uang Dingin",
+    badge: "Pelajaran 1 • Dasar",
+    title: "Mengenal Saham, Kripto & Aturan Uang Dingin",
     duration: "2 Menit Baca",
     summary:
-      "Saham adalah bukti kepemilikan perusahaan (seperti BBCA atau TLKM), sedangkan Kripto adalah aset digital global (seperti Bitcoin) yang diperdagangkan 24 jam nonstop. Harga naik saat pembeli lebih banyak daripada penjual, dan turun saat orang ramai-ramai menjual.",
-    tip: "Aturan Emas: Selalu gunakan 'Uang Dingin' (uang yang tidak dipakai untuk kebutuhan makan, kuliah, atau cicilan bulan ini) agar pikiran tetap tenang.",
+      "Saham adalah bukti kepemilikan perusahaan nyata (seperti BBCA atau TLKM) yang diperdagangkan di jam bursa Senin–Jumat. Kripto adalah aset digital global (seperti Bitcoin) yang aktif 24 jam nonstop. Harga naik saat pembeli lebih agresif dari penjual.",
+    tip: "Aturan Emas: Gunakan 'Uang Dingin' (uang di luar kebutuhan makan, kuliah, atau cicilan) agar keputusanmu tetap logis dan tidak panik saat harga berfluktuasi.",
     quizQuestion:
-      "Jika sebuah koin kripto sedang viral di media sosial dan harganya sudah naik +45% dalam sehari, langkah apa yang paling aman bagi pemula?",
+      "Sebuah koin/saham sedang viral di media sosial dan sudah naik +40% dalam sehari. Langkah paling aman bagi pemula adalah?",
     svgType: "fomo",
     options: [
-      { text: "Langsung masukkan semua modal karena takut ketinggalan (FOMO)", correct: false },
-      { text: "Tunggu harga koreksi turun dulu ke area lantai penahan sebelum masuk", correct: true }
+      { text: "Langsung masuk seluruh modal karena takut ketinggalan (FOMO)", correct: false },
+      { text: "Tunggu harga koreksi sehat ke area lantai penahan sebelum masuk bertahap", correct: true }
     ],
     explanation:
-      "Tepat! Membeli saat harga sudah melonjak terlalu tinggi sangat rawan terkena penurunan mendadak karena trader lama mulai menjual untuk ambil untung."
+      "Tepat! Membeli di pucuk lonjakan sangat rawan terkena aksi ambil untung (profit taking) dari trader yang sudah beli di harga bawah."
   },
   {
     level: 2,
-    badge: "Dasar Grafik",
-    title: "Membaca Lilin Harga & Lantai/Atap Penahan",
+    badge: "Pelajaran 2 • Lilin Harga",
+    title: "Anatomi Lilin (Candlestick) & Lantai/Atap Penahan",
     duration: "3 Menit Baca",
     summary:
-      "Setiap batang lilin (Candlestick) menunjukkan pertarungan pembeli dan penjual. Lilin Hijau artinya harga ditutup lebih tinggi (pembeli menang). Lilin Merah artinya harga ditutup lebih rendah (penjual menang). Garis merah putus-putus di aplikasi ini adalah Lantai Penahan (Support), dan garis hijau adalah Atap Penahan (Resistance).",
-    tip: "Cara Baca Cepat: Cari peluang beli saat harga memantul dari Lantai Penahan, dan bersiap ambil untung saat mendekati Atap Penahan.",
+      "Baik analisis saham maupun kripto sama-sama memakai grafik lilin (Candlestick). Badan lilin menunjukkan harga buka & tutup, sedangkan garis tipis di atas/bawah adalah ekor harga tertinggi & terendah. Garis merah putus-putus di RadarAI adalah Lantai Penahan (Support) dan garis hijau adalah Atap Penahan (Resistance).",
+    tip: "Cara Baca Cepat: Cari peluang beli saat lilin hijau muncul memantul dari Lantai Penahan, dan siapkan target jual saat mendekati Atap Penahan.",
     quizQuestion:
-      "Perhatikan ilustrasi grafik di atas: Harga baru saja turun menyentuh garis Lantai Penahan (Support), lalu muncul lilin hijau tebal dengan volume ramai. Apa artinya?",
+      "Harga saham BBCA turun menyentuh garis Lantai Penahan (Support), lalu muncul lilin hijau tebal. Apa artinya?",
     svgType: "bounce",
     options: [
-      { text: "Pembeli mulai masuk menahan harga — potensi memantul naik", correct: true },
-      { text: "Harga pasti langsung jatuh ke nol", correct: false }
+      { text: "Pembeli mulai menahan harga karena dianggap sudah murah — potensi memantul", correct: true },
+      { text: "Harga pasti langsung jatuh tanpa perlawanan", correct: false }
     ],
     explanation:
-      "Benar! Pantulan lilin hijau di area Lantai Penahan menandakan pembeli menganggap harga sudah cukup murah dan mulai memborong kembali."
+      "Benar! Pantulan lilin hijau di area Lantai Penahan menandakan permintaan beli kembali menguat."
   },
   {
     level: 3,
-    badge: "Anti Boncos",
-    title: "Mengatur Batas Rugi (Stop Loss) & Modal",
+    badge: "Pelajaran 3 • Saham vs Kripto",
+    title: "Cara Membaca Lilin Saham IHSG vs Kripto 24 Jam",
     duration: "3 Menit Baca",
     summary:
-      "Tidak ada analisis di dunia yang 100% selalu benar karena berita global bisa berubah mendadak. Trader profesional bertahan bukan karena tidak pernah salah, melainkan karena mereka selalu membatasi kerugian kecil (misal -2.5%) dan membiarkan keuntungan tumbuh lebih besar (misal +6% sampai +10%).",
-    tip: "Gunakan fitur Simulasi Untung & Rugi di panel kanan: pastikan skor kelayakan menunjukkan potensi untung minimal 2x lebih besar dari batas rugi.",
+      "Di pasar Kripto, lilin baru terbentuk setiap menit/jam selama 24 jam penuh. Di pasar Saham Indonesia (IHSG), lilin hanya bergerak pada hari bursa (Senin–Jumat, 09.00–16.00 WIB) dan sering memunculkan celah harga (Gap) saat pembukaan pagi akibat berita semalam.",
+    tip: "Untuk saham IHSG, gunakan timeframe 1H atau 1D (Harian) agar arah tren terlihat bersih tanpa terganggu jeda istirahat siang bursa.",
     quizQuestion:
-      "Kamu punya modal Rp 1.000.000. Skenario mana yang paling sehat secara manajemen risiko?",
-    svgType: "rr",
+      "Mengapa grafik lilin saham BBRI atau TLKM tidak bergerak pada hari Sabtu dan Minggu?",
+    svgType: "session",
     options: [
-      { text: "Target untung +Rp 20.000, tapi siap menanggung rugi -Rp 150.000", correct: false },
-      { text: "Target untung +Rp 75.000, dengan batas rugi maksimal -Rp 25.000", correct: true }
+      { text: "Karena aplikasi sedang error", correct: false },
+      { text: "Karena bursa saham libur akhir pekan dan baru buka kembali Senin pukul 09.00 WIB", correct: true }
     ],
     explanation:
-      "Sempurna! Dengan rasio untung 3x lebih besar dari risiko rugi, cukup benar 4 kali dari 10 transaksi saja saldo totalmu sudah untung."
+      "Betul! Berbeda dengan kripto yang 24/7, perdagangan saham mengikuti jam operasional resmi Bursa Efek Indonesia."
   },
   {
     level: 4,
-    badge: "Tingkat Pro",
-    title: "Menggabungkan Skor AI, RSI & Tren 1–3 Hari",
+    badge: "Pelajaran 4 • Pola Lilin",
+    title: "Mengenali Pola Lilin Pembalikan (Hammer & Engulfing)",
     duration: "4 Menit Baca",
     summary:
-      "Untuk proyeksi 1–3 hari ke depan (Swing Trading), gabungkan 3 sinyal utama: (1) Tren garis EMA-9 berada di atas EMA-21, (2) Skor RSI belum terlalu mahal (di bawah 70), dan (3) Volume transaksi meningkat saat harga naik.",
-    tip: "Aktifkan sakelar 'Mode Pro' pada kartu Asisten Utama kapan saja untuk melihat angka detail RSI dan EMA di balik bahasa manusia.",
+      "Dua pola lilin paling akurat untuk mencari titik balik naik adalah: (1) Hammer: lilin berekor bawah panjang seperti palu yang menandakan penjual gagal menekan harga lebih dalam, dan (2) Bullish Engulfing: lilin hijau besar yang menelan penuh badan lilin merah sebelumnya.",
+    tip: "Perhatikan label 'Hammer' dan 'Engulfing' yang otomatis muncul di grafik RadarAI saat kedua pola ini terbentuk.",
     quizQuestion:
-      "Jika Asisten AI menunjukkan Skor Peluang Naik 78%, tren EMA menguat, dan RSI berada di angka 52, apa arti kondisi pasar tersebut?",
-    svgType: "pro",
+      "Setelah tren turun beberapa hari, muncul lilin hijau besar yang badannya menutup seluruh badan lilin merah sebelumnya. Pola apa ini?",
+    svgType: "pattern",
     options: [
-      { text: "Momentum naik masih sehat dan punya ruang lanjut menguat 1–3 hari", correct: true },
-      { text: "Harga sudah terlalu mahal (jenuh beli) dan harus segera dijual", correct: false }
+      { text: "Bullish Engulfing — sinyal kuat pembeli mengambil alih kendali", correct: true },
+      { text: "Tanda pasar mendatar tanpa arah", correct: false }
     ],
     explanation:
-      "Mantap! Angka RSI 52 menandakan tenaga kenaikan baru mulai berjalan dan belum memasuki area jenuh beli (di atas 70)."
+      "Mantap! Bullish Engulfing menunjukkan perubahan tenaga dari tekanan jual menjadi dorongan beli yang dominan."
+  },
+  {
+    level: 5,
+    badge: "Pelajaran 5 • Volume & Bandar",
+    title: "Membaca Volume Transaksi & Jejak Arus Besar",
+    duration: "3 Menit Baca",
+    summary:
+      "Batang vertikal di bagian bawah grafik adalah Volume (jumlah transaksi). Kenaikan harga lilin hijau yang disertai batang volume tinggi menandakan kenaikan didukung uang besar (valid), bukan sekadar pantulan palsu.",
+    tip: "Waspadai kenaikan harga jika batang volumenya sangat kecil—kenaikan seperti itu rawan turun kembali (Fakeout).",
+    quizQuestion:
+      "Harga menembus Atap Penahan (Resistance) disertai batang volume yang melonjak 2x lipat dari rata-rata. Apa maknanya?",
+    svgType: "volume",
+    options: [
+      { text: "Penembusan (Breakout) valid karena didukung aliran modal besar", correct: true },
+      { text: "Sinyal harus segera panik menjual semua aset", correct: false }
+    ],
+    explanation:
+      "Tepat! Volume adalah bahan bakar harga. Breakout dengan volume besar punya peluang lanjut naik jauh lebih tinggi."
+  },
+  {
+    level: 6,
+    badge: "Pelajaran 6 • Fundamental Saham",
+    title: "Menilai Murah/Mahal Saham (PER, PBV & Dividen)",
+    duration: "4 Menit Baca",
+    summary:
+      "Khusus saham, gabungkan grafik lilin dengan kesehatan perusahaan: PER (Price to Earnings) di bawah 15x menandakan harga saham masih terjangkau dibanding labanya, PBV di bawah 2x berarti harga dekat nilai aset bersih, dan ROE di atas 15% menunjukkan perusahaan pandai mencetak untung.",
+    tip: "Pilih saham di RadarAI (seperti BBCA atau BBRI), lalu gulir ke bawah grafik untuk melihat kartu Valuasi & Fundamental otomatis.",
+    quizQuestion:
+      "Dua perusahaan bank sama-sama untung besar. Saham A punya PER 10x dan ROE 19%, sedangkan Saham B punya PER 45x. Mana yang valuasinya lebih sehat?",
+    svgType: "fundamental",
+    options: [
+      { text: "Saham A karena harganya lebih murah dibanding kemampuan mencetak labanya", correct: true },
+      { text: "Saham B karena angka PER semakin besar semakin murah", correct: false }
+    ],
+    explanation:
+      "Benar! PER rendah disertai ROE tinggi adalah ciri saham berkualitas dengan harga masuk akal (undervalued)."
+  },
+  {
+    level: 7,
+    badge: "Pelajaran 7 • Indikator Pro",
+    title: "Menggabungkan Garis EMA, RSI & MACD",
+    duration: "4 Menit Baca",
+    summary:
+      "Gunakan kombinasi 3 indikator di RadarAI: (1) Garis EMA-9 memotong ke atas EMA-21 menandakan tren naik mulai berjalan, (2) RSI di rentang 40–65 berarti tenaga masih sehat (di atas 70 sudah terlalu mahal/jenuh beli), dan (3) Garis biru MACD di atas garis oranye mengonfirmasi momentum positif.",
+    tip: "Aktifkan sakelar 'Mode Pro' pada kartu Asisten Utama kapan saja untuk melihat angka detail indikator di balik bahasa manusia.",
+    quizQuestion:
+      "Jika skor RSI berada di angka 82 (di atas garis merah 70), kondisi pasar sedang berada di fase apa?",
+    svgType: "pro",
+    options: [
+      { text: "Jenuh Beli (Overbought) — harga sudah terlalu tinggi dan rawan koreksi turun", correct: true },
+      { text: "Area diskon paling murah untuk langsung borong", correct: false }
+    ],
+    explanation:
+      "Sempurna! Saat RSI di atas 70–80, sebaiknya tahan diri dari membeli di pucuk dan tunggu koreksi normal."
+  },
+  {
+    level: 8,
+    badge: "Pelajaran 8 • Anti Boncos",
+    title: "Manajemen Modal, Stop Loss & Psikologi Trading",
+    duration: "3 Menit Baca",
+    summary:
+      "Tidak ada analisis yang 100% selalu benar. Trader bertahan lama karena membatasi rugi kecil (misal -2.5%) dan menargetkan untung minimal 2x lipat lebih besar (+6% sampai +10%), serta tidak pernah 'balas dendam' (Revenge Trading) saat baru saja rugi.",
+    tip: "Gunakan fitur Kalkulator Ukuran Lot/Koin Aman dan Akun Latihan Virtual Rp 10 Juta sebelum memakai uang asli.",
+    quizQuestion:
+      "Dengan modal Rp 1.000.000, pengaturan manajemen risiko mana yang paling profesional?",
+    svgType: "rr",
+    options: [
+      { text: "Target untung +Rp 25.000, tapi membiarkan rugi sampai -Rp 200.000", correct: false },
+      { text: "Target untung +Rp 75.000, dengan batas rugi ketat maksimal -Rp 25.000", correct: true }
+    ],
+    explanation:
+      "Luar biasa! Dengan rasio untung 3x lipat dari risiko rugi, menang 4 kali dari 10 transaksi saja saldomu tetap tumbuh positif."
   }
 ];
 
 let academyState = {
   activeLevel: 1,
   completedLevels: [],
-  virtualBalance: 10000000, // Rp 10.000.000 modal latihan gratis
+  virtualBalance: 10000000,
   positions: []
 };
 
-// Muat progres belajar & saldo virtual dari penyimpanan lokal / cloud
 function initAcademyAndWallet() {
   const saved = localStorage.getItem("radarai_academy_wallet");
   if (saved) {
@@ -98,7 +169,6 @@ function initAcademyAndWallet() {
   renderAcademyModalContent();
   updateMiniAcademyCard();
 
-  // Perbarui keuntungan/kerugian posisi latihan setiap 3 detik sesuai harga grafik terbaru
   setInterval(renderWalletUI, 3000);
 }
 
@@ -179,11 +249,9 @@ function resetVirtualWallet() {
 }
 
 function getSimulatedCurrentPrice(pos) {
-  // Jika aset yang sedang dibuka di grafik sama dengan posisi latihan, gunakan harga live terbaru
   if (pos.symbol === state.symbol && state.lastCandles.length > 0) {
     return state.lastCandles[state.lastCandles.length - 1].close;
   }
-  // Jika aset lain, beri fluktuasi kecil realistis berdasarkan waktu berjalan
   const elapsedSec = (Date.now() - pos.id) / 1000;
   const wave = Math.sin(elapsedSec / 8) * 0.012 + 0.004;
   return pos.entryPrice * (1 + wave);
@@ -212,7 +280,7 @@ function renderWalletUI() {
         <div class="vpos-item">
           <div class="vpos-top">
             <div>
-              <strong>${pos.symbol.replace("USDT", "")}</strong>
+              <strong>${pos.symbol.replace("USDT", "").replace(".JK", "")}</strong>
               <span class="vpos-modal">Modal Rp ${pos.modal.toLocaleString("id-ID")}</span>
             </div>
             <span class="vpos-pnl ${isProfit ? "pos" : "neg"}">
@@ -230,7 +298,7 @@ function renderWalletUI() {
 }
 
 // =========================================================
-// MODAL AKADEMI INTERAKTIF & KUIS TEBAK ARAH GRAFIK
+// MODAL AKADEMI INTERAKTIF & KUIS GRAFIK (8 PELAJARAN)
 // =========================================================
 function openAcademyModal(level = 1) {
   academyState.activeLevel = level;
@@ -252,20 +320,79 @@ function selectAcademyLevel(lvl) {
 }
 
 function getQuizChartSVG(type) {
-  if (type === "bounce") {
-    return `
+  const svgMap = {
+    bounce: `
       <svg viewBox="0 0 260 95" class="quiz-svg">
-        <line x1="10" y1="75" x2="250" y2="75" stroke="#ff3d57" stroke-dasharray="4 4" stroke-width="1.5"/>
-        <text x="14" y="88" fill="#ff3d57" font-size="9" font-family="monospace">Lantai Penahan (Support)</text>
-        <rect x="35" y="25" width="12" height="22" fill="#ff3d57" rx="2"/>
-        <rect x="65" y="40" width="12" height="24" fill="#ff3d57" rx="2"/>
-        <rect x="95" y="54" width="12" height="20" fill="#ff3d57" rx="2"/>
+        <line x1="10" y1="75" x2="250" y2="75" stroke="#ff4d6d" stroke-dasharray="4 4" stroke-width="1.5"/>
+        <text x="14" y="88" fill="#ff4d6d" font-size="9" font-family="monospace">Lantai Penahan (Support)</text>
+        <rect x="35" y="25" width="12" height="22" fill="#ff4d6d" rx="2"/>
+        <rect x="65" y="40" width="12" height="24" fill="#ff4d6d" rx="2"/>
+        <rect x="95" y="54" width="12" height="20" fill="#ff4d6d" rx="2"/>
         <rect x="125" y="46" width="12" height="26" fill="#00e676" rx="2"/>
         <rect x="155" y="30" width="12" height="22" fill="#00e676" rx="2"/>
-        <text x="182" y="42" fill="#00d2ff" font-size="11" font-weight="bold">Arah Berikutnya?</text>
-      </svg>`;
-  }
-  return `
+        <text x="180" y="42" fill="#00d2ff" font-size="10.5" font-weight="bold">Pantul Naik?</text>
+      </svg>`,
+    session: `
+      <svg viewBox="0 0 260 95" class="quiz-svg">
+        <rect x="18" y="18" width="95" height="58" rx="6" fill="rgba(0,210,255,0.12)" stroke="#00d2ff"/>
+        <text x="28" y="42" fill="#00d2ff" font-size="10" font-weight="bold">🇮🇩 Saham IHSG</text>
+        <text x="28" y="58" fill="#cbd5e1" font-size="9">Sen–Jum 09:00–16:00</text>
+        <rect x="135" y="18" width="108" height="58" rx="6" fill="rgba(0,230,118,0.12)" stroke="#00e676"/>
+        <text x="145" y="42" fill="#00e676" font-size="10" font-weight="bold">🌐 Kripto Global</text>
+        <text x="145" y="58" fill="#cbd5e1" font-size="9">24 Jam Nonstop (7 Hari)</text>
+      </svg>`,
+    pattern: `
+      <svg viewBox="0 0 260 95" class="quiz-svg">
+        <line x1="65" y1="22" x2="65" y2="75" stroke="#ff4d6d" stroke-width="2"/>
+        <rect x="58" y="34" width="14" height="24" fill="#ff4d6d" rx="2"/>
+        <line x1="95" y1="16" x2="95" y2="82" stroke="#00e676" stroke-width="2"/>
+        <rect x="87" y="25" width="16" height="44" fill="#00e676" rx="2"/>
+        <text x="118" y="45" fill="#00e676" font-size="10.5" font-weight="bold">Bullish Engulfing</text>
+        <text x="118" y="60" fill="#94a3b8" font-size="9">Lilin hijau menelan lilin merah</text>
+      </svg>`,
+    volume: `
+      <svg viewBox="0 0 260 95" class="quiz-svg">
+        <rect x="30" y="65" width="14" height="22" fill="rgba(148,163,184,0.4)" rx="2"/>
+        <rect x="60" y="60" width="14" height="27" fill="rgba(148,163,184,0.4)" rx="2"/>
+        <rect x="90" y="68" width="14" height="19" fill="rgba(255,77,109,0.5)" rx="2"/>
+        <rect x="120" y="22" width="16" height="65" fill="#00e676" rx="2"/>
+        <text x="146" y="46" fill="#00e676" font-size="10.5" font-weight="bold">Lonjakan Volume 2x!</text>
+        <text x="146" y="61" fill="#cbd5e1" font-size="9">Arus beli besar terkonfirmasi</text>
+      </svg>`,
+    fundamental: `
+      <svg viewBox="0 0 260 95" class="quiz-svg">
+        <rect x="15" y="18" width="72" height="58" rx="8" fill="rgba(0,230,118,0.12)" stroke="#00e676"/>
+        <text x="27" y="42" fill="#00e676" font-size="10" font-weight="bold">PER &lt; 15x</text>
+        <text x="27" y="58" fill="#cbd5e1" font-size="9">Harga Murah</text>
+        <rect x="95" y="18" width="72" height="58" rx="8" fill="rgba(0,210,255,0.12)" stroke="#00d2ff"/>
+        <text x="106" y="42" fill="#00d2ff" font-size="10" font-weight="bold">PBV &lt; 2x</text>
+        <text x="106" y="58" fill="#cbd5e1" font-size="9">Nilai Wajar</text>
+        <rect x="175" y="18" width="72" height="58" rx="8" fill="rgba(251,191,36,0.12)" stroke="#fbbf24"/>
+        <text x="184" y="42" fill="#fbbf24" font-size="10" font-weight="bold">ROE &gt; 15%</text>
+        <text x="184" y="58" fill="#cbd5e1" font-size="9">Laba Kuat</text>
+      </svg>`,
+    pro: `
+      <svg viewBox="0 0 260 95" class="quiz-svg">
+        <line x1="10" y1="22" x2="250" y2="22" stroke="#ff4d6d" stroke-dasharray="4 4" stroke-width="1.5"/>
+        <text x="14" y="15" fill="#ff4d6d" font-size="9" font-family="monospace">Batas Jenuh Beli (RSI 70)</text>
+        <polyline fill="none" stroke="#c084fc" stroke-width="2.5" points="20,72 65,64 115,52 165,35 215,16"/>
+        <circle cx="215" cy="16" r="4.5" fill="#ff4d6d"/>
+        <text x="145" y="65" fill="#fbbf24" font-size="10" font-weight="bold">RSI 82 = Terlalu Panas</text>
+      </svg>`,
+    rr: `
+      <svg viewBox="0 0 260 95" class="quiz-svg">
+        <rect x="35" y="18" width="45" height="62" fill="rgba(0,230,118,0.25)" stroke="#00e676" rx="4"/>
+        <text x="41" y="52" fill="#00e676" font-size="10" font-weight="bold">+7.5%</text>
+        <rect x="105" y="58" width="45" height="22" fill="rgba(255,77,109,0.25)" stroke="#ff4d6d" rx="4"/>
+        <text x="112" y="73" fill="#ff4d6d" font-size="10" font-weight="bold">-2.5%</text>
+        <text x="165" y="46" fill="#00d2ff" font-size="10.5" font-weight="bold">Rasio 3 : 1</text>
+        <text x="165" y="61" fill="#cbd5e1" font-size="9">Untung 3x lipat risiko</text>
+      </svg>`
+  };
+
+  return (
+    svgMap[type] ||
+    `
     <svg viewBox="0 0 260 95" class="quiz-svg">
       <line x1="10" y1="20" x2="250" y2="20" stroke="#00e676" stroke-dasharray="4 4" stroke-width="1.5"/>
       <text x="14" y="14" fill="#00e676" font-size="9" font-family="monospace">Atap Penahan (Resistance)</text>
@@ -273,8 +400,9 @@ function getQuizChartSVG(type) {
       <rect x="65" y="42" width="12" height="20" fill="#00e676" rx="2"/>
       <rect x="95" y="28" width="12" height="20" fill="#00e676" rx="2"/>
       <rect x="125" y="22" width="12" height="16" fill="#00e676" rx="2"/>
-      <text x="155" y="52" fill="#ffd54f" font-size="11" font-weight="bold">Langkah Terbaik?</text>
-    </svg>`;
+      <text x="155" y="52" fill="#fbbf24" font-size="11" font-weight="bold">Hindari FOMO Pucuk</text>
+    </svg>`
+  );
 }
 
 function renderAcademyModalContent() {
@@ -288,12 +416,13 @@ function renderAcademyModalContent() {
     const active = m.level === mod.level;
     return `
       <button class="lvl-tab ${active ? "active" : ""}" onclick="selectAcademyLevel(${m.level})">
-        ${done ? "✅" : "📘"} Level ${m.level}
+        ${done ? "✅" : "📘"} Lv.${m.level}
       </button>
     `;
   }).join("");
 
   const isCompleted = academyState.completedLevels.includes(mod.level);
+  const nextLevel = mod.level < ACADEMY_MODULES.length ? mod.level + 1 : 1;
 
   bodyEl.innerHTML = `
     <div class="lesson-meta">
@@ -305,7 +434,7 @@ function renderAcademyModalContent() {
     <div class="lesson-tip">💡 ${mod.tip}</div>
 
     <div class="quiz-box">
-      <h4>🎯 Kuis Tebak Arah & Keputusan</h4>
+      <h4>🎯 Kuis Uji Pemahaman</h4>
       ${getQuizChartSVG(mod.svgType)}
       <p class="quiz-q">${mod.quizQuestion}</p>
       <div class="quiz-options">
@@ -324,10 +453,15 @@ function renderAcademyModalContent() {
       </div>
     </div>
 
-    <div class="lesson-footer">
-      <button class="primary-btn" onclick="practiceOnLiveChart(${mod.level})">
-        📈 Praktikkan Langsung di Grafik Asli →
+    <div class="lesson-footer" style="display:flex;gap:8px;flex-wrap:wrap;">
+      <button class="primary-btn" style="flex:1;" onclick="practiceOnLiveChart(${mod.level})">
+        📈 Praktik di Grafik
       </button>
+      ${
+        mod.level < ACADEMY_MODULES.length
+          ? `<button class="google-btn" style="flex:1;" onclick="selectAcademyLevel(${nextLevel})">Lanjut Level ${nextLevel} →</button>`
+          : ""
+      }
     </div>
   `;
 }
@@ -349,14 +483,17 @@ function answerAcademyQuiz(level, optionIndex) {
     renderAcademyModalContent();
   } else {
     fbBox.className = "quiz-feedback wrong";
-    fbBox.innerHTML = `⚠️ <strong>Kurang Tepat:</strong> Coba baca kembali tips di atas dan pilih opsi yang lebih melindungi modal!`;
+    fbBox.innerHTML = `⚠️ <strong>Kurang Tepat:</strong> Coba baca kembali tips di atas dan pilih jawaban yang lebih aman!`;
   }
 }
 
 function practiceOnLiveChart(level) {
   closeAcademyModal();
   switchMobileTab("chart");
-  // Buka timeframe 4H agar garis Lantai & Atap Penahan terlihat jelas
+  if (level === 3 || level === 6) {
+    const bbcaBtn = document.querySelector('.asset-pill[data-symbol="BBCA.JK"]');
+    if (bbcaBtn) selectAsset(bbcaBtn);
+  }
   const tf4hBtn = document.querySelector('.tf-btn[data-tf="4h"]');
   if (tf4hBtn) selectTimeframe(tf4hBtn);
 }
