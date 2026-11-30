@@ -1,124 +1,131 @@
 // =========================================================
-// API/CRON-RADAR.JS — Pemindai Pasar Otomatis 24 Jam
-// Mengirim notifikasi push ke HP/PC via ntfy.sh saat ada
-// lonjakan momentum harga meskipun aplikasi ditutup total.
+// API/CRON-RADAR.JS — Pemindai pasar terjadwal + notifikasi ntfy.sh
+// Perbaikan: wajib CRON_SECRET untuk scan, topic dari env (anti-spam),
+// % perubahan saham dihitung benar, request paralel + timeout.
 // =========================================================
 
+const testCooldown = new Map();
+const TOPIC_RE = /^[A-Za-z0-9_-]{8,64}$/;
+
+async function ntfy(topic, title, body, priority = "high", tags = "chart_with_upwards_trend") {
+  await fetch(`https://ntfy.sh/${encodeURIComponent(topic)}`, {
+    method: "POST",
+    headers: { Title: title, Priority: priority, Tags: tags },
+    body,
+    signal: AbortSignal.timeout(8000)
+  });
+}
+
 export default async function handler(req, res) {
-  res.setHeader("Access-Control-Allow-Origin", "*");
+  const query = req.query || {};
+  const isTest = query.test === "1";
+  const userName = process.env.USER_NAME || "Trader";
 
-  const topic =
-    (req.query && req.query.topic) ||
-    process.env.NTFY_TOPIC ||
-    "radarai-daus-alert";
+  // ---- Mode tes (dari tombol di aplikasi) ----
+  if (isTest) {
+    const ip = String(req.headers["x-forwarded-for"] || "guest").split(",")[0].trim();
+    const last = testCooldown.get(ip) || 0;
+    if (Date.now() - last < 60 * 1000) {
+      return res.status(429).json({ ok: false, error: "Tunggu 1 menit sebelum tes lagi." });
+    }
+    testCooldown.set(ip, Date.now());
 
-  const isTestMode = req.query && req.query.test === "1";
+    const topic = query.topic && TOPIC_RE.test(String(query.topic)) ? String(query.topic) : process.env.NTFY_TOPIC;
+    if (!topic) return res.status(400).json({ ok: false, error: "Topic tidak valid / belum diatur." });
+
+    try {
+      await ntfy(
+        topic,
+        "RadarAI: Tes alarm berhasil",
+        "Alarm RadarAI sudah terhubung ke perangkatmu.",
+        "default",
+        "white_check_mark"
+      );
+      return res.status(200).json({ ok: true, mode: "test" });
+    } catch (e) {
+      return res.status(502).json({ ok: false, error: "Gagal menghubungi ntfy.sh" });
+    }
+  }
+
+  // ---- Mode scan: hanya boleh dipanggil Vercel Cron ----
+  const secret = process.env.CRON_SECRET;
+  if (!secret || req.headers.authorization !== `Bearer ${secret}`) {
+    return res.status(401).json({ error: "Unauthorized" });
+  }
+
+  const topic = process.env.NTFY_TOPIC;
+  if (!topic) return res.status(500).json({ error: "NTFY_TOPIC belum diatur di Environment Variables." });
 
   try {
-    // Jika pengguna menekan tombol "Tes Alarm ke HP"
-    if (isTestMode) {
-      await fetch(`https://ntfy.sh/${encodeURIComponent(topic)}`, {
-        method: "POST",
-        headers: {
-          Title: "RadarAI: Tes Alarm Layar Kunci Berhasil!",
-          Priority: "high",
-          Tags: "chart_with_upwards_trend,zap"
-        },
-        body: "Halo Daus! Alarm 24 jam RadarAI sudah terhubung ke HP kamu. Sinyal breakout akan langsung masuk ke layar kunci."
-      });
+    const alerts = [];
 
-      return res.status(200).json({
-        ok: true,
-        mode: "test",
-        topic,
-        message: "Notifikasi tes berhasil dikirim ke ntfy.sh"
-      });
-    }
-
-    // 1. Pindai Kripto Utama via Binance Public API
-    const watchCoins = [
+    const coins = [
       { symbol: "BTCUSDT", label: "Bitcoin (BTC)" },
       { symbol: "ETHUSDT", label: "Ethereum (ETH)" },
       { symbol: "SOLUSDT", label: "Solana (SOL)" },
-      { symbol: "BNBUSDT", label: "BNB Coin (BNB)" }
+      { symbol: "BNBUSDT", label: "BNB (BNB)" }
+    ];
+    const stocks = [
+      { symbol: "BBCA.JK", label: "BBCA" },
+      { symbol: "BBRI.JK", label: "BBRI" },
+      { symbol: "TLKM.JK", label: "TLKM" }
     ];
 
-    const alerts = [];
-
-    for (const coin of watchCoins) {
+    const coinJobs = coins.map(async (coin) => {
       try {
-        const r = await fetch(
-          `https://data-api.binance.vision/api/v3/ticker/24hr?symbol=${coin.symbol}`
-        );
-        if (!r.ok) continue;
+        const r = await fetch(`https://data-api.binance.vision/api/v3/ticker/24hr?symbol=${coin.symbol}`, {
+          signal: AbortSignal.timeout(8000)
+        });
+        if (!r.ok) return;
         const d = await r.json();
         const pct = parseFloat(d.priceChangePercent);
         const price = parseFloat(d.lastPrice);
-
-        if (pct >= 3.0) {
-          alerts.push(
-            `🚀 ${coin.label} naik +${pct.toFixed(2)}% ($${price.toLocaleString("en-US", { maximumFractionDigits: 2 })}) — Momentum beli menguat!`
-          );
-        } else if (pct <= -4.0) {
-          alerts.push(
-            `🏷️ ${coin.label} diskon ${pct.toFixed(2)}% ($${price.toLocaleString("en-US", { maximumFractionDigits: 2 })}) — Pantau area lantai beli!`
-          );
-        }
-      } catch (e) {}
-    }
-
-    // 2. Pindai Saham Blue Chip IHSG via Yahoo Finance
-    const watchStocks = [
-      { symbol: "BBCA.JK", label: "Saham BBCA" },
-      { symbol: "BBRI.JK", label: "Saham BBRI" },
-      { symbol: "TLKM.JK", label: "Saham TLKM" }
-    ];
-
-    for (const st of watchStocks) {
-      try {
-        const yfUrl = `https://query2.finance.yahoo.com/v8/finance/chart/${st.symbol}?interval=1d&range=5d`;
-        const r = await fetch(yfUrl, {
-          headers: { "User-Agent": "Mozilla/5.0" }
-        });
-        if (!r.ok) continue;
-        const json = await r.json();
-        const meta = json?.chart?.result?.[0]?.meta;
-        if (meta && meta.regularMarketPrice && meta.chartPreviousClose) {
-          const cur = meta.regularMarketPrice;
-          const prev = meta.chartPreviousClose;
-          const pct = ((cur - prev) / prev) * 100;
-          if (Math.abs(pct) >= 2.0) {
-            alerts.push(
-              `🇮🇩 ${st.label}: ${pct >= 0 ? "+" : ""}${pct.toFixed(2)}% (Rp ${Math.round(cur).toLocaleString("id-ID")})`
-            );
-          }
-        }
-      } catch (e) {}
-    }
-
-   // 3. Kirim Notifikasi Layar Kunci jika ada sinyal aktif
-    if (alerts.length > 0) {
-      const userName = (req.query && req.query.name) || process.env.USER_NAME || "Daus";
-      const messageBody = `Halo ${userName}! Ada pergerakan penting di pasar sekarang:\n\n` + alerts.join("\n");
-      await fetch(`https://ntfy.sh/${encodeURIComponent(topic)}`, {
-        method: "POST",
-        headers: {
-          Title: `RadarAI: Halo ${userName}, Cek Pasar Sekarang!`,
-          Priority: "high",
-          Tags: "rotating_light,chart_with_upwards_trend"
-        },
-        body: messageBody
-      });
-    }
-
-    return res.status(200).json({
-      ok: true,
-      scannedAt: new Date().toISOString(),
-      topic,
-      alertsSent: alerts.length,
-      alerts
+        const p = price.toLocaleString("en-US", { maximumFractionDigits: 2 });
+        if (pct >= 3) alerts.push(`🚀 ${coin.label} +${pct.toFixed(2)}% ($${p}) — momentum menguat`);
+        else if (pct <= -4) alerts.push(`🏷️ ${coin.label} ${pct.toFixed(2)}% ($${p}) — pantau area support`);
+      } catch (_) {}
     });
+
+    const stockJobs = stocks.map(async (st) => {
+      try {
+        const r = await fetch(
+          `https://query2.finance.yahoo.com/v8/finance/chart/${st.symbol}?interval=1d&range=5d`,
+          { headers: { "User-Agent": "Mozilla/5.0" }, signal: AbortSignal.timeout(8000) }
+        );
+        if (!r.ok) return;
+        const j = await r.json();
+        const result = j?.chart?.result?.[0];
+        const meta = result?.meta;
+        const closes = (result?.indicators?.quote?.[0]?.close || []).filter((v) => v != null);
+        if (!meta?.regularMarketPrice || closes.length < 2) return;
+
+        const offset = Number(meta.gmtoffset || 0);
+        const day = (t) => Math.floor((t + offset) / 86400);
+        const lastBarTs = result.timestamp[result.timestamp.length - 1];
+        const todayBarExists = meta.regularMarketTime && day(lastBarTs) === day(meta.regularMarketTime);
+        const prev = todayBarExists ? closes[closes.length - 2] : closes[closes.length - 1];
+        const cur = meta.regularMarketPrice;
+        const pct = ((cur - prev) / prev) * 100;
+        if (Math.abs(pct) >= 2) {
+          alerts.push(`🇮🇩 ${st.label}: ${pct >= 0 ? "+" : ""}${pct.toFixed(2)}% (Rp ${Math.round(cur).toLocaleString("id-ID")})`);
+        }
+      } catch (_) {}
+    });
+
+    await Promise.all([...coinJobs, ...stockJobs]);
+
+    if (alerts.length > 0) {
+      await ntfy(
+        topic,
+        `RadarAI: Halo ${userName}, ada pergerakan pasar`,
+        `Pergerakan penting saat ini:\n\n${alerts.join("\n")}\n\nBukan saran investasi.`,
+        "high",
+        "rotating_light,chart_with_upwards_trend"
+      );
+    }
+
+    return res.status(200).json({ ok: true, scannedAt: new Date().toISOString(), alertsSent: alerts.length });
   } catch (err) {
-    return res.status(500).json({ error: err.message });
+    return res.status(500).json({ error: "Scan gagal" });
   }
 }
