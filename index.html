@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#07090e" />
+  <meta name="theme-color" content="#0a0912" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>RadarAI — Analisis Saham, Emas & Kripto Real-Time</title>
@@ -11,12 +11,8 @@
   <!-- SEO & Tampilan Kartu Pencarian Google -->
   <meta name="description" content="RadarAI — Asisten analisis grafik candlestick saham IHSG, emas dunia, dan kripto real-time dengan bahasa manusia, kalkulator batas rugi, dan akademi belajar trading." />
   <meta name="keywords" content="RadarAI, analisis saham, grafik kripto real-time, belajar trading pemula, analisa emas antam, indikator RSI EMA" />
-  <meta name="author" content="" />
   <meta name="application-name" content="RadarAI" />
   <link rel="canonical" href="https://radarai-pro.vercel.app/" />
-
-  <!-- Tempel tag verifikasi Google Search Console di baris bawah ini nanti -->
-  <!-- <meta name="google-site-verification" content="KODE_VERIFIKASI_DARI_GOOGLE" /> -->
 
   <!-- Open Graph (Tampilan Preview Saat Link Dibagikan ke WA / TikTok / IG) -->
   <meta property="og:type" content="website" />
@@ -24,7 +20,7 @@
   <meta property="og:title" content="RadarAI — Analisis Saham, Emas & Kripto Real-Time" />
   <meta property="og:description" content="Baca grafik lilin saham & kripto pakai bahasa manusia, lengkap dengan AI Analyst, kalkulator risiko aman, dan akademi belajar." />
   <meta property="og:url" content="https://radarai-pro.vercel.app/" />
-  <meta property="og:image" content="https://radarai-pro.vercel.app/icons/icon-512.png" />
+  <meta property="og:image" content="https://radarai-pro.vercel.app/favicon.jpg" />
 
   <!-- Schema JSON-LD Agar Google Mengenali RadarAI Sebagai Aplikasi -->
   <script type="application/ld+json">
@@ -44,7 +40,8 @@
     }
   }
   </script>
-<!-- Ikon Aplikasi (Favicon) & Nama Situs di Pencarian Google -->
+
+  <!-- Ikon Aplikasi (Favicon) & Nama Situs di Pencarian Google -->
   <link rel="icon" type="image/jpeg" sizes="512x512" href="/favicon.jpg" />
   <link rel="shortcut icon" type="image/jpeg" href="/favicon.jpg" />
   <link rel="apple-touch-icon" href="/favicon.jpg" />
@@ -63,7 +60,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <script src="https://unpkg.com/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"></script>
-  
+
   <!-- Firebase Compat SDK -->
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
@@ -78,8 +75,17 @@
   <div class="app-layout">
     <!-- KOLOM 1: NAVIGASI ADAPTIF & PROFIL GOOGLE -->
     <nav class="nav-shell glass-panel">
-      <div class="brand-box">
-        <div class="brand-logo">⚡</div>
+      <div class="brand-box" onclick="handleSidebarNav('chart', document.querySelector('.nav-btn[data-target=\'chart\']'))">
+        <div class="brand-logo" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M6 18V10"/>
+            <path d="M12 18V6"/>
+            <path d="M18 18v-5"/>
+            <circle cx="6" cy="7" r="1.5" fill="currentColor" stroke="none"/>
+            <circle cx="12" cy="3.5" r="1.5" fill="currentColor" stroke="none"/>
+            <circle cx="18" cy="10" r="1.5" fill="currentColor" stroke="none"/>
+          </svg>
+        </div>
         <div>
           <h1 class="brand-title">RadarAI</h1>
           <span class="brand-sub">Live Market Engine</span>
@@ -87,20 +93,41 @@
       </div>
 
       <div class="nav-links">
-        <button class="nav-btn active" data-target="chart" onclick="switchMobileTab('chart', this)">
-          <span class="nav-icon">📈</span>
+        <button class="nav-btn active" data-target="chart" onclick="handleSidebarNav('chart', this)">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/>
+              <polyline points="16 7 22 7 22 13"/>
+            </svg>
+          </span>
           <span class="nav-text">Grafik</span>
         </button>
-        <button class="nav-btn" data-target="ai" onclick="switchMobileTab('ai', this)">
-          <span class="nav-icon">🤖</span>
+
+        <button class="nav-btn" data-target="ai" onclick="handleSidebarNav('ai', this)">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 3l1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3Z"/>
+            </svg>
+          </span>
           <span class="nav-text">Asisten AI</span>
         </button>
-        <button class="nav-btn" data-target="trending" onclick="switchMobileTab('trending', this)">
-          <span class="nav-icon">🔥</span>
+
+        <button class="nav-btn" data-target="trending" onclick="handleSidebarNav('trending', this)">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>
+            </svg>
+          </span>
           <span class="nav-text">Trending</span>
         </button>
-        <button class="nav-btn" data-target="academy" onclick="switchMobileTab('academy', this)">
-          <span class="nav-icon">🎓</span>
+
+        <button class="nav-btn" data-target="academy" onclick="handleSidebarNav('academy', this)">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M22 10v6M2 10l10-5 10 5-10 5z"/>
+              <path d="M6 12v5c3 3 9 3 12 0v-5"/>
+            </svg>
+          </span>
           <span class="nav-text">Akademi</span>
         </button>
       </div>
@@ -327,7 +354,7 @@
   <script src="app.js"></script>
   <script src="pro-modules.js"></script>
   <script src="ui-pro.js"></script>
-  
+
   <script>
     let deferredInstallPrompt = null;
 
@@ -358,6 +385,60 @@
       }
       deferredInstallPrompt = null;
     }
+
+    /* =====================================================================
+       Navigasi Sidebar Aktif di PC/Tablet & Pertahankan Ikon SVG Minimalis
+       ===================================================================== */
+    const CLEAN_BRAND_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18V10"/><path d="M12 18V6"/><path d="M18 18v-5"/><circle cx="6" cy="7" r="1.5" fill="currentColor" stroke="none"/><circle cx="12" cy="3.5" r="1.5" fill="currentColor" stroke="none"/><circle cx="18" cy="10" r="1.5" fill="currentColor" stroke="none"/></svg>';
+    const CLEAN_NAV_SVGS = {
+      chart: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>',
+      ai: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3Z"/></svg>',
+      trending: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>',
+      academy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>'
+    };
+
+    function enforceCleanIcons() {
+      document.querySelectorAll(".brand-logo").forEach((el) => {
+        if (!el.querySelector("svg[data-radar-clean]")) {
+          el.innerHTML = CLEAN_BRAND_SVG.replace("<svg ", '<svg data-radar-clean="1" ');
+        }
+      });
+      document.querySelectorAll(".nav-btn").forEach((btn) => {
+        const key = btn.dataset.target || "chart";
+        const iconSpan = btn.querySelector(".nav-icon");
+        if (iconSpan && CLEAN_NAV_SVGS[key] && !iconSpan.querySelector("svg")) {
+          iconSpan.innerHTML = CLEAN_NAV_SVGS[key];
+        }
+      });
+    }
+
+    function handleSidebarNav(target, btnEl) {
+      if (typeof switchMobileTab === "function") {
+        switchMobileTab(target, btnEl);
+      }
+
+      document.querySelectorAll(".nav-btn").forEach((b) => b.classList.remove("active"));
+      if (btnEl) btnEl.classList.add("active");
+
+      if (window.innerWidth >= 768) {
+        const targetEl = document.querySelector(`[data-section="${target}"]`);
+        if (targetEl) {
+          targetEl.scrollIntoView({ behavior: "smooth", block: "center" });
+          targetEl.classList.add("card-focus-glow");
+          setTimeout(() => targetEl.classList.remove("card-focus-glow"), 1600);
+        }
+        if (target === "ai") {
+          const aiInput = document.getElementById("aiPromptInput");
+          if (aiInput) setTimeout(() => aiInput.focus({ preventScroll: true }), 350);
+        }
+      }
+    }
+
+    window.addEventListener("DOMContentLoaded", enforceCleanIcons);
+    window.addEventListener("load", () => {
+      enforceCleanIcons();
+      setTimeout(enforceCleanIcons, 500);
+    });
   </script>
 </body>
 </html>

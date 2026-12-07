@@ -1,7 +1,6 @@
 /* ==========================================================================
    RadarAI — native.css
-   PC & Tablet : Glassmorphism Lavender-Slate Dashboard (Gambar 3)
-   HP (Mobile) : Royal Violet-Obsidian Native Mobile App (Gambar 4)
+   Unified Royal-Violet Obsidian Fintech UI (HP, Tablet & PC)
    ========================================================================== */
 
 :root {
@@ -11,22 +10,18 @@
   --nav-h: 64px;
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
 
-  /* Palet Dashboard PC & Tablet */
-  --dash-bg: #0a0912;
-  --dash-glass: rgba(21, 19, 36, 0.78);
-  --dash-border: rgba(196, 181, 253, 0.14);
-  --lavender-pill: #c4b5fd;
-  --lavender-text: #131126;
-  --lavender-soft: rgba(196, 181, 253, 0.14);
-
-  /* Palet Mobile App HP */
-  --mob-bg: #06060e;
+  /* Palet Utama Royal-Violet Obsidian */
+  --bg-obsidian: #06060e;
+  --bg-card-top: #141229;
+  --bg-card-bot: #0b0a17;
+  --bg-pill-dark: #181530;
   --violet-vivid: #7c3aed;
-  --indigo-deep: #4338ca;
-
-  /* Aksen Pasar */
-  --emerald-up: #34d399;
-  --rose-down: #fb7185;
+  --indigo-vivid: #4f46e5;
+  --violet-soft: rgba(124, 58, 237, 0.18);
+  --border-violet: rgba(139, 92, 246, 0.22);
+  --border-glow: rgba(167, 139, 250, 0.45);
+  --emerald-bull: #10b981;
+  --rose-bear: #f43f5e;
 }
 
 html {
@@ -36,6 +31,10 @@ html {
 }
 
 body {
+  background-color: var(--bg-obsidian) !important;
+  background-image:
+    radial-gradient(circle at 22% -5%, rgba(124, 58, 237, 0.28), transparent 44%),
+    radial-gradient(circle at 85% 85%, rgba(79, 70, 229, 0.16), transparent 42%) !important;
   overscroll-behavior-y: none;
   -webkit-font-smoothing: antialiased;
   touch-action: manipulation;
@@ -64,20 +63,20 @@ button:active,
   display: none !important;
 }
 
-/* ---------- Logo Minimalis Lavender-Glass (Menggantikan Kotak Neon) ---------- */
+/* ---------- Logo Kotak Ungu-Indigo Minimalis ---------- */
 .brand-box {
   cursor: pointer;
 }
 
 .brand-logo {
-  background: linear-gradient(145deg, rgba(196, 181, 253, 0.22), rgba(124, 58, 237, 0.25)) !important;
-  border: 1px solid rgba(196, 181, 253, 0.42) !important;
-  box-shadow: 0 6px 18px rgba(124, 58, 237, 0.22) !important;
-  color: #ede9fe !important;
+  background: linear-gradient(145deg, #4f46e5, #7c3aed) !important;
+  border: 1px solid rgba(221, 214, 254, 0.45) !important;
+  box-shadow: 0 6px 20px rgba(124, 58, 237, 0.36) !important;
+  color: #ffffff !important;
   display: grid !important;
   place-items: center !important;
   padding: 6px !important;
-  border-radius: 13px !important;
+  border-radius: 14px !important;
   width: 38px !important;
   height: 38px !important;
 }
@@ -88,10 +87,130 @@ button:active,
   display: block !important;
 }
 
-/* ---------- Ikon SVG Bersih di Tombol Menu Sidebar ---------- */
+/* ---------- Kartu Gelap Violet-Obsidian Seragam di Semua Layar ---------- */
+.glass-panel,
+#chartWrapper,
+#rsiChartWrapper,
+#macdChartWrapper,
+.right-panel > div[style],
+.main-stage > div[style] {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  background: linear-gradient(170deg, var(--bg-card-top) 0%, var(--bg-card-bot) 100%) !important;
+  border: 1px solid var(--border-violet) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 14px 32px rgba(2, 2, 10, 0.65) !important;
+  border-radius: 22px !important;
+  filter: none !important;
+}
+
+/* ---------- Kartu Hero Harga Utama (Gradasi Ungu-Indigo Khas Referensi) ---------- */
+.market-header,
+.main-stage > .glass-panel:first-child {
+  background: linear-gradient(135deg, #4f46e5 0%, #3b0764 52%, #131126 100%) !important;
+  border: 1px solid var(--border-glow) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 18px 42px rgba(79, 70, 229, 0.32) !important;
+}
+
+.mono-price {
+  color: #ffffff !important;
+  letter-spacing: -0.03em;
+}
+
+/* ---------- Tombol Koin & Timeframe Kapsul Ungu Menyala ---------- */
+.asset-pill,
+.tf-btn {
+  border-radius: 999px !important;
+  background: rgba(16, 14, 32, 0.88) !important;
+  border: 1px solid rgba(139, 92, 246, 0.24) !important;
+  color: #cbd5e1 !important;
+  font-weight: 600 !important;
+}
+
+.asset-pill:hover,
+.tf-btn:hover {
+  background: rgba(124, 58, 237, 0.22) !important;
+  border-color: var(--border-glow) !important;
+  color: #ffffff !important;
+}
+
+.asset-pill.active,
+.tf-btn.active {
+  background: linear-gradient(135deg, var(--violet-vivid), var(--indigo-vivid)) !important;
+  border-color: rgba(221, 214, 254, 0.68) !important;
+  color: #ffffff !important;
+  font-weight: 700 !important;
+  box-shadow: 0 4px 18px rgba(124, 58, 237, 0.52) !important;
+}
+
+/* ---------- Input Pencarian & Tombol Aksi Putih Bersih ("View More" Style) ---------- */
+.search-asset-form input,
+.input-group input {
+  border-radius: 999px !important;
+  background: rgba(8, 7, 18, 0.82) !important;
+  border: 1px solid rgba(167, 139, 250, 0.28) !important;
+  color: #ffffff !important;
+}
+
+.search-asset-form input:focus,
+.input-group input:focus {
+  border-color: #a78bfa !important;
+  box-shadow: 0 0 0 3px rgba(124, 58, 237, 0.25) !important;
+}
+
+.search-asset-form button,
+.primary-btn,
+.desktop-only-profile .google-btn {
+  border-radius: 999px !important;
+  background: #ffffff !important;
+  color: #0f0d1f !important;
+  font-weight: 800 !important;
+  border: none !important;
+  box-shadow: 0 6px 18px rgba(255, 255, 255, 0.18) !important;
+}
+
+.search-asset-form button:hover,
+.primary-btn:hover,
+.desktop-only-profile .google-btn:hover {
+  background: #ede9fe !important;
+}
+
+.desktop-only-profile .logout-btn {
+  border-radius: 999px !important;
+  background: rgba(244, 63, 94, 0.14) !important;
+  border: 1px solid rgba(244, 63, 94, 0.35) !important;
+  color: #fda4af !important;
+  font-weight: 700 !important;
+}
+
+/* ---------- Tombol Utama Simulasi Beli (Ungu Elektrik Menyala) ---------- */
+.sim-buy-btn {
+  background: linear-gradient(135deg, var(--violet-vivid), var(--indigo-vivid)) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(221, 214, 254, 0.45) !important;
+  border-radius: 999px !important;
+  font-weight: 800 !important;
+  box-shadow: 0 8px 24px rgba(124, 58, 237, 0.42) !important;
+}
+
+/* ---------- Menu Navigasi & Ikon SVG ---------- */
 .nav-btn {
   cursor: pointer !important;
   pointer-events: auto !important;
+  border-radius: 16px !important;
+  color: #94a3b8 !important;
+  font-weight: 600 !important;
+}
+
+.nav-btn:hover {
+  background: rgba(124, 58, 237, 0.16) !important;
+  color: #f8fafc !important;
+}
+
+.nav-btn.active {
+  background: linear-gradient(135deg, var(--violet-vivid), var(--indigo-vivid)) !important;
+  color: #ffffff !important;
+  font-weight: 700 !important;
+  box-shadow: 0 6px 20px rgba(124, 58, 237, 0.46) !important;
 }
 
 .nav-btn .nav-icon {
@@ -112,13 +231,12 @@ button:active,
   display: block !important;
 }
 
-/* Efek Sorot Kartu Saat Menu Sidebar Diklik di PC / Tablet */
 .card-focus-glow {
-  border-color: rgba(196, 181, 253, 0.75) !important;
-  box-shadow: 0 0 0 2px rgba(196, 181, 253, 0.32), 0 16px 36px rgba(124, 58, 237, 0.28) !important;
+  border-color: rgba(167, 139, 250, 0.85) !important;
+  box-shadow: 0 0 0 2px rgba(124, 58, 237, 0.4), 0 18px 40px rgba(124, 58, 237, 0.35) !important;
 }
 
-/* ---------- Bar Kontrol Indikator & Watchlist ---------- */
+/* ---------- Toolbar Grafik & Tombol Pendukung ---------- */
 #indicatorControlBar {
   background: transparent !important;
   border: none !important;
@@ -154,13 +272,66 @@ button:active,
   filter: none !important;
 }
 
+#indicatorControlBar button:not(.ui-tools-btn) {
+  background: var(--bg-pill-dark) !important;
+  border: 1px solid var(--border-violet) !important;
+  color: #cbd5e1 !important;
+  box-shadow: none !important;
+  font-weight: 600 !important;
+}
+
+#indicatorControlBar button.active,
+#indicatorControlBar button[aria-pressed="true"] {
+  background: linear-gradient(135deg, var(--violet-vivid), var(--indigo-vivid)) !important;
+  border-color: rgba(221, 214, 254, 0.6) !important;
+  color: #ffffff !important;
+  font-weight: 700 !important;
+}
+
+#indicatorControlBar button[id*="broker"],
+#indicatorControlBar button[id*="Broker"],
+#indicatorControlBar a {
+  background: rgba(16, 185, 129, 0.16) !important;
+  border: 1px solid rgba(16, 185, 129, 0.4) !important;
+  color: #34d399 !important;
+}
+
+.ui-tools-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: 0 0 auto;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border-glow);
+  background: var(--violet-soft);
+  color: #ede9fe;
+  font: 700 11px var(--font-sans);
+  cursor: pointer;
+}
+
+.ui-tools-btn[aria-expanded="true"] {
+  background: linear-gradient(135deg, var(--violet-vivid), var(--indigo-vivid));
+  color: #ffffff;
+}
+
+.voice-btn,
+#voiceBtn,
+.ai-controls button {
+  background: var(--violet-soft) !important;
+  border: 1px solid var(--border-glow) !important;
+  color: #ede9fe !important;
+  border-radius: 999px !important;
+  box-shadow: none !important;
+}
+
 .native-watchlist-bar {
   display: flex;
   align-items: center;
   gap: 6px;
   overflow-x: auto;
   padding-top: 8px;
-  border-top: 1px solid rgba(196, 181, 253, 0.12);
+  border-top: 1px solid rgba(167, 139, 250, 0.14);
   scrollbar-width: none;
 }
 
@@ -174,9 +345,9 @@ button:active,
   gap: 6px;
   padding: 4px 11px;
   border-radius: 999px;
-  background: rgba(52, 211, 153, 0.14);
-  border: 1px solid rgba(52, 211, 153, 0.32);
-  color: var(--emerald-up);
+  background: rgba(16, 185, 129, 0.16);
+  border: 1px solid rgba(16, 185, 129, 0.36);
+  color: #34d399;
   font: 700 11px var(--font-sans);
 }
 
@@ -189,20 +360,13 @@ body #chartWrapper.fullscreen-mode {
 }
 
 /* ==========================================================================
-   1. TAMPILAN HP / MOBILE (<= 767px) — GAYA APLIKASI CRYPTO MOBILE (GAMBAR 4)
+   1. RESPONSIF HP / MOBILE (<= 767px) — FLOATING BOTTOM DOCK
    ========================================================================== */
 #mobileNativeTopBar {
   display: none;
 }
 
 @media (max-width: 767px) {
-  body {
-    background-color: var(--mob-bg) !important;
-    background-image:
-      radial-gradient(circle at 50% -6%, rgba(124, 58, 237, 0.36), transparent 48%),
-      radial-gradient(circle at 90% 85%, rgba(67, 56, 202, 0.16), transparent 42%) !important;
-  }
-
   #mobileNativeTopBar {
     display: flex;
     align-items: center;
@@ -211,7 +375,7 @@ body #chartWrapper.fullscreen-mode {
     top: 0;
     z-index: 960;
     padding: calc(10px + var(--safe-t)) 14px 10px;
-    background: rgba(8, 7, 18, 0.88);
+    background: rgba(8, 7, 18, 0.9);
     border-bottom: 1px solid rgba(139, 92, 246, 0.22);
     backdrop-filter: blur(16px);
     -webkit-backdrop-filter: blur(16px);
@@ -219,42 +383,6 @@ body #chartWrapper.fullscreen-mode {
 
   .app-layout {
     padding: 12px 12px calc(var(--nav-h) + var(--safe-b) + 26px) 12px !important;
-  }
-
-  .glass-panel,
-  #chartWrapper,
-  #rsiChartWrapper,
-  #macdChartWrapper,
-  .right-panel > div[style],
-  .main-stage > div[style] {
-    background: linear-gradient(170deg, #151329 0%, #0d0c1a 100%) !important;
-    border: 1px solid rgba(139, 92, 246, 0.2) !important;
-    box-shadow: 0 12px 28px rgba(3, 2, 12, 0.65) !important;
-    border-radius: 22px !important;
-    backdrop-filter: none !important;
-  }
-
-  /* Kartu Utama Harga & Aset Mobile (Gradasi Ungu-Indigo Khas Gambar 4) */
-  .main-stage > .glass-panel:first-child {
-    background: linear-gradient(135deg, #4f46e5 0%, #3b0764 54%, #131126 100%) !important;
-    border: 1px solid rgba(196, 181, 253, 0.45) !important;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 16px 38px rgba(79, 70, 229, 0.35) !important;
-  }
-
-  .asset-pill,
-  .tf-btn {
-    border-radius: 999px !important;
-    background: rgba(19, 17, 36, 0.92) !important;
-    border: 1px solid rgba(139, 92, 246, 0.24) !important;
-    color: #cbd5e1 !important;
-  }
-
-  .asset-pill.active,
-  .tf-btn.active {
-    background: linear-gradient(135deg, #7c3aed, #4f46e5) !important;
-    border-color: rgba(221, 214, 254, 0.7) !important;
-    color: #ffffff !important;
-    box-shadow: 0 4px 16px rgba(124, 58, 237, 0.52) !important;
   }
 
   .search-asset-form {
@@ -266,44 +394,10 @@ body #chartWrapper.fullscreen-mode {
   .input-group input {
     font-size: 16px;
     min-height: 44px;
-    border-radius: 999px !important;
-    background: rgba(8, 7, 18, 0.8) !important;
-    border: 1px solid rgba(196, 181, 253, 0.3) !important;
-  }
-
-  .search-asset-form button,
-  .primary-btn {
-    border-radius: 999px !important;
-    background: #ffffff !important;
-    color: #131126 !important;
-    font-weight: 700 !important;
-    border: none !important;
-    box-shadow: 0 4px 14px rgba(255, 255, 255, 0.2) !important;
-  }
-
-  .ui-tools-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    flex: 0 0 auto;
-    padding: 5px 12px;
-    border-radius: 999px;
-    border: 1px solid rgba(196, 181, 253, 0.42);
-    background: rgba(124, 58, 237, 0.22);
-    color: #ede9fe;
-    font: 700 11px var(--font-sans);
-    cursor: pointer;
-  }
-
-  .ui-tools-btn[aria-expanded="true"] {
-    background: linear-gradient(135deg, #7c3aed, #4f46e5);
-    color: #ffffff;
   }
 
   .mono-price {
     font-size: clamp(26px, 8vw, 34px);
-    letter-spacing: -0.03em;
-    color: #ffffff !important;
   }
 
   .timeframe-group {
@@ -322,7 +416,6 @@ body #chartWrapper.fullscreen-mode {
     min-height: 38px;
   }
 
-  /* Floating Bottom Navigation Bar (Gambar 4) */
   .nav-shell {
     position: fixed !important;
     bottom: calc(10px + var(--safe-b)) !important;
@@ -332,11 +425,11 @@ body #chartWrapper.fullscreen-mode {
     width: auto !important;
     z-index: 980 !important;
     border-radius: 26px !important;
-    border: 1px solid rgba(196, 181, 253, 0.28) !important;
-    background: rgba(15, 13, 30, 0.94) !important;
+    border: 1px solid var(--border-glow) !important;
+    background: rgba(14, 12, 28, 0.94) !important;
     backdrop-filter: blur(18px) !important;
     -webkit-backdrop-filter: blur(18px) !important;
-    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.78) !important;
+    box-shadow: 0 14px 34px rgba(0, 0, 0, 0.8) !important;
     padding: 4px 8px !important;
   }
 
@@ -346,18 +439,10 @@ body #chartWrapper.fullscreen-mode {
   }
 
   .nav-btn {
-    position: relative;
     min-height: 50px;
     border-radius: 18px !important;
     font-size: 10.5px;
     gap: 4px;
-    color: #94a3b8 !important;
-  }
-
-  .nav-btn.active {
-    background: linear-gradient(135deg, #7c3aed, #4f46e5) !important;
-    color: #ffffff !important;
-    box-shadow: 0 4px 16px rgba(124, 58, 237, 0.48) !important;
   }
 
   .nav-btn.active::before {
@@ -374,7 +459,7 @@ body #chartWrapper.fullscreen-mode {
     max-height: 92dvh;
     border-radius: 26px 26px 0 0 !important;
     background: #121122 !important;
-    border-top: 1px solid rgba(196, 181, 253, 0.35) !important;
+    border-top: 1px solid var(--border-glow) !important;
     padding: 16px 14px calc(16px + var(--safe-b));
   }
 
@@ -385,7 +470,7 @@ body #chartWrapper.fullscreen-mode {
     height: 4px;
     margin: -4px 0 10px;
     border-radius: 99px;
-    background: rgba(196, 181, 253, 0.45);
+    background: rgba(167, 139, 250, 0.45);
   }
 
   body #ohlcLiveHud {
@@ -415,149 +500,7 @@ body #chartWrapper.fullscreen-mode {
 }
 
 /* ==========================================================================
-   2. GAYA GLASSMORPHISM DASHBOARD PC & TABLET (>= 768px) — GAMBAR 3
-   ========================================================================== */
-@media (min-width: 768px) {
-  body {
-    background-color: var(--dash-bg) !important;
-    background-image:
-      radial-gradient(circle at 14% 8%, rgba(139, 92, 246, 0.2), transparent 40%),
-      radial-gradient(circle at 84% 18%, rgba(99, 102, 241, 0.14), transparent 38%),
-      radial-gradient(circle at 55% 92%, rgba(52, 211, 153, 0.06), transparent 42%) !important;
-  }
-
-  .glass-panel,
-  #chartWrapper,
-  #rsiChartWrapper,
-  #macdChartWrapper,
-  .right-panel > div[style],
-  .main-stage > div[style] {
-    background: var(--dash-glass) !important;
-    backdrop-filter: blur(20px) !important;
-    -webkit-backdrop-filter: blur(20px) !important;
-    border: 1px solid var(--dash-border) !important;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 14px 36px rgba(4, 3, 14, 0.48) !important;
-    border-radius: 20px !important;
-  }
-
-  .nav-shell {
-    z-index: 50 !important;
-    background: rgba(16, 14, 30, 0.88) !important;
-    backdrop-filter: blur(22px) !important;
-    -webkit-backdrop-filter: blur(22px) !important;
-    border: 1px solid var(--dash-border) !important;
-    border-radius: 22px !important;
-  }
-
-  /* Tombol Menu Sidebar Pastel-Lavender (Persis Tombol "Overview" di Gambar 3) */
-  .nav-btn {
-    color: #a1a1aa !important;
-    border-radius: 14px !important;
-    font-weight: 600 !important;
-    gap: 10px !important;
-  }
-
-  .nav-btn:hover {
-    background: rgba(196, 181, 253, 0.1) !important;
-    color: #f4f4f5 !important;
-  }
-
-  .nav-btn.active {
-    background: var(--lavender-pill) !important;
-    color: var(--lavender-text) !important;
-    font-weight: 700 !important;
-    box-shadow: 0 6px 20px rgba(196, 181, 253, 0.28) !important;
-  }
-
-  .asset-pill,
-  .tf-btn {
-    border-radius: 999px !important;
-    background: rgba(26, 23, 46, 0.88) !important;
-    border: 1px solid rgba(196, 181, 253, 0.16) !important;
-    color: #cbd5e1 !important;
-  }
-
-  .asset-pill:hover,
-  .tf-btn:hover {
-    background: rgba(196, 181, 253, 0.16) !important;
-    border-color: rgba(196, 181, 253, 0.35) !important;
-  }
-
-  .asset-pill.active,
-  .tf-btn.active {
-    background: var(--lavender-pill) !important;
-    border-color: var(--lavender-pill) !important;
-    color: var(--lavender-text) !important;
-    font-weight: 700 !important;
-    box-shadow: 0 4px 14px rgba(196, 181, 253, 0.25) !important;
-  }
-
-  .search-asset-form input,
-  .input-group input {
-    border-radius: 999px !important;
-    background: rgba(12, 11, 23, 0.88) !important;
-    border: 1px solid var(--dash-border) !important;
-    color: #f8fafc !important;
-  }
-
-  .search-asset-form input:focus,
-  .input-group input:focus {
-    border-color: var(--lavender-pill) !important;
-    box-shadow: 0 0 0 3px rgba(196, 181, 253, 0.18) !important;
-  }
-
-  .search-asset-form button,
-  .primary-btn {
-    border-radius: 999px !important;
-    background: var(--lavender-pill) !important;
-    color: var(--lavender-text) !important;
-    font-weight: 700 !important;
-    border: none !important;
-    box-shadow: 0 4px 16px rgba(196, 181, 253, 0.24) !important;
-  }
-
-  .ui-tools-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    flex: 0 0 auto;
-    padding: 5px 12px;
-    border-radius: 999px;
-    border: 1px solid rgba(196, 181, 253, 0.32);
-    background: var(--lavender-soft);
-    color: #ede9fe;
-    font: 700 11px var(--font-sans);
-    cursor: pointer;
-  }
-
-  .ui-tools-btn[aria-expanded="true"] {
-    background: var(--lavender-pill);
-    color: var(--lavender-text);
-  }
-
-  .desktop-only-profile {
-    border-top: 1px solid var(--dash-border) !important;
-    padding-top: 12px !important;
-  }
-
-  .desktop-only-profile .google-btn,
-  .desktop-only-profile .logout-btn {
-    border-radius: 999px !important;
-    background: rgba(196, 181, 253, 0.14) !important;
-    border: 1px solid rgba(196, 181, 253, 0.28) !important;
-    color: #ede9fe !important;
-    font-weight: 600 !important;
-  }
-
-  .desktop-only-profile .google-btn:hover,
-  .desktop-only-profile .logout-btn:hover {
-    background: var(--lavender-pill) !important;
-    color: var(--lavender-text) !important;
-  }
-}
-
-/* ==========================================================================
-   3. SUSUNAN KHUSUS TABLET (768px – 1099px)
+   2. RESPONSIF TABLET (768px – 1099px) — RAIL KIRI VIOLET + BENTO 2 KOLOM
    ========================================================================== */
 @media (min-width: 768px) and (max-width: 1099px) {
   .app-layout {
@@ -591,6 +534,8 @@ body #chartWrapper.fullscreen-mode {
     flex-direction: column;
     align-items: center;
     gap: 6px;
+    border-top: 1px solid var(--border-violet) !important;
+    padding-top: 10px !important;
   }
 
   .desktop-only-profile .user-card-mini {
@@ -633,7 +578,7 @@ body #chartWrapper.fullscreen-mode {
 }
 
 /* ==========================================================================
-   4. SUSUNAN KHUSUS PC / DESKTOP (>= 1100px)
+   3. RESPONSIF PC / DESKTOP (>= 1100px) — FULL WORKSTATION
    ========================================================================== */
 @media (min-width: 1100px) {
   .app-layout {
@@ -647,6 +592,12 @@ body #chartWrapper.fullscreen-mode {
 
   .nav-btn {
     padding: 11px 14px;
+    gap: 10px !important;
+  }
+
+  .desktop-only-profile {
+    border-top: 1px solid var(--border-violet) !important;
+    padding-top: 12px !important;
   }
 }
 
@@ -662,82 +613,19 @@ body #chartWrapper.fullscreen-mode {
   justify-content: space-between;
   padding: 12px 14px;
   border-radius: 16px;
-  background: #16142a;
-  border: 1px solid rgba(196, 181, 253, 0.35);
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+  background: #141229;
+  border: 1px solid var(--border-glow);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
   font-size: 12px;
   line-height: 1.4;
 }
 
 .ui-ios-hint button {
   border: 0;
-  background: var(--lavender-pill);
-  color: var(--lavender-text);
+  background: #ffffff;
+  color: #0f0d1f;
   border-radius: 999px;
-  font-weight: 700;
+  font-weight: 800;
   padding: 6px 12px;
   cursor: pointer;
-}
-/* ==========================================================================
-   5. PENYERAGAMAN TOMBOL BAR GRAFIK & AKSI (OBSIDIAN-LAVENDER)
-   ========================================================================== */
-
-/* Redam tombol-tombol mencolok di bar alat atas grafik */
-#indicatorControlBar button:not(.ui-tools-btn) {
-  background: rgba(24, 21, 44, 0.92) !important;
-  border: 1px solid rgba(196, 181, 253, 0.18) !important;
-  color: #cbd5e1 !important;
-  box-shadow: none !important;
-  border-radius: 999px !important;
-  font-weight: 600 !important;
-}
-
-#indicatorControlBar button:not(.ui-tools-btn):hover {
-  background: rgba(196, 181, 253, 0.16) !important;
-  border-color: rgba(196, 181, 253, 0.38) !important;
-  color: #f8fafc !important;
-}
-
-/* Tombol indikator/mode yang sedang aktif menyala lavender lembut */
-#indicatorControlBar button.active,
-#indicatorControlBar button[aria-pressed="true"] {
-  background: #c4b5fd !important;
-  border-color: #c4b5fd !important;
-  color: #131126 !important;
-  font-weight: 700 !important;
-}
-
-/* Tombol Beli di Bursa Resmi dibuat emerald kaca yang elegan */
-#indicatorControlBar button[id*="broker"],
-#indicatorControlBar button[id*="Broker"],
-#indicatorControlBar a {
-  background: rgba(52, 211, 153, 0.14) !important;
-  border: 1px solid rgba(52, 211, 153, 0.35) !important;
-  color: #6ee7b7 !important;
-  border-radius: 999px !important;
-}
-
-/* Tombol Tanya Suara & Kontrol di Kartu Asisten AI */
-.voice-btn,
-#voiceBtn,
-.ai-controls button {
-  background: rgba(196, 181, 253, 0.14) !important;
-  border: 1px solid rgba(196, 181, 253, 0.3) !important;
-  color: #ede9fe !important;
-  border-radius: 999px !important;
-  box-shadow: none !important;
-}
-
-/* Tombol Utama Simulasi Beli (Gaya Tombol "Buy" Lavender di Referensi) */
-.sim-buy-btn {
-  background: #c4b5fd !important;
-  color: #131126 !important;
-  border: none !important;
-  border-radius: 999px !important;
-  font-weight: 800 !important;
-  box-shadow: 0 6px 20px rgba(196, 181, 253, 0.26) !important;
-}
-
-.sim-buy-btn:hover {
-  background: #ddd6fe !important;
 }
