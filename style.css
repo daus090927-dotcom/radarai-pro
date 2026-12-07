@@ -1,0 +1,944 @@
+/* =========================================================
+   RadarAI — style.css
+   Sistem Desain Terpadu (Desktop 3-Kolom, Tablet, & Mobile App)
+   ========================================================= */
+
+:root {
+  --bg-base: #090d16;
+  --glass-bg: #111726;
+  --glass-elevated: #172033;
+  --glass-border: rgba(148, 163, 184, 0.14);
+  --glass-highlight: rgba(255, 255, 255, 0.05);
+  --text-primary: #f1f5f9;
+  --text-secondary: #94a3b8;
+  --accent-green: #00e676;
+  --accent-red: #ff4d6d;
+  --accent-cyan: #00d2ff;
+  --accent-amber: #fbbf24;
+  --radius-lg: 16px;
+  --radius-md: 11px;
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "JetBrains Mono", monospace;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: var(--font-sans);
+  background: var(--bg-base);
+  color: var(--text-primary);
+  line-height: 1.45;
+  overflow-x: hidden;
+}
+
+/* ---------- Kartu Seragam (100% Sama Cerahnya) ---------- */
+.glass-panel {
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), 0 8px 24px rgba(0, 0, 0, 0.28);
+  border-radius: var(--radius-lg);
+}
+
+/* ---------- Layout Utama ---------- */
+.app-layout {
+  display: grid;
+  grid-template-columns: 235px minmax(0, 1fr) 365px;
+  gap: 14px;
+  padding: 14px;
+  max-width: 1680px;
+  margin: 0 auto;
+}
+
+/* ---------- Kolom 1: Sidebar / Bottom Nav ---------- */
+.nav-shell {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 16px 12px;
+  height: calc(100dvh - 28px);
+  position: sticky;
+  top: 14px;
+}
+
+.brand-box {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 6px 16px;
+  border-bottom: 1px solid var(--glass-border);
+}
+
+.brand-logo {
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  background: linear-gradient(135deg, var(--accent-cyan), #2563eb);
+  display: grid;
+  place-items: center;
+  font-size: 19px;
+  flex-shrink: 0;
+}
+
+.brand-title {
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.3px;
+}
+
+.brand-sub {
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.nav-links {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 16px 0 auto;
+}
+
+.nav-btn {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  padding: 11px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font: 600 13.5px var(--font-sans);
+  cursor: pointer;
+  transition: background 0.18s ease, color 0.18s ease;
+  text-align: left;
+}
+
+.nav-btn:hover {
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-primary);
+}
+
+.nav-btn.active {
+  background: rgba(0, 210, 255, 0.13);
+  border-color: rgba(0, 210, 255, 0.3);
+  color: var(--accent-cyan);
+}
+
+.nav-icon {
+  font-size: 18px;
+}
+
+/* ---------- Profil & Login Google di Sidebar ---------- */
+.user-profile-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 14px;
+  border-top: 1px solid var(--glass-border);
+}
+
+.user-card-mini {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px;
+}
+
+.avatar-circle {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #00d2ff, #00e676);
+  color: #06121e;
+  font-weight: 800;
+  font-size: 15px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.user-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.user-meta strong {
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.user-meta span {
+  font-size: 11px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.google-btn {
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: none;
+  background: #ffffff;
+  color: #0f172a;
+  font: 700 12.5px var(--font-sans);
+  cursor: pointer;
+}
+
+.logout-btn {
+  width: 100%;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 77, 109, 0.35);
+  background: rgba(255, 77, 109, 0.12);
+  color: #ff8fa3;
+  font: 600 12px var(--font-sans);
+  cursor: pointer;
+}
+
+/* ---------- Kolom 2 & 3 Scrollable Area ---------- */
+.main-stage,
+.right-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  height: calc(100dvh - 28px);
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+/* Sembunyikan kartu akun mobile saat layar desktop */
+@media (min-width: 1100px) {
+  .mobile-account-card {
+    display: none !important;
+  }
+}
+
+/* ---------- Header Pasar ---------- */
+.market-header {
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.top-bar-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.asset-selector {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.asset-selector::-webkit-scrollbar {
+  display: none;
+}
+
+.asset-pill {
+  padding: 7px 13px;
+  border-radius: 99px;
+  border: 1px solid var(--glass-border);
+  background: var(--glass-elevated);
+  color: var(--text-secondary);
+  font: 700 12px var(--font-sans);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.asset-pill.active {
+  background: rgba(0, 210, 255, 0.16);
+  border-color: var(--accent-cyan);
+  color: var(--accent-cyan);
+}
+
+.search-asset-form {
+  display: flex;
+  gap: 6px;
+  flex: 1 1 240px;
+  max-width: 340px;
+}
+
+.search-asset-form input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--glass-border);
+  background: var(--bg-base);
+  color: var(--text-primary);
+  font: 500 12.5px var(--font-sans);
+}
+
+.search-asset-form button {
+  padding: 8px 14px;
+  border-radius: 10px;
+  border: none;
+  background: var(--accent-cyan);
+  color: #06121e;
+  font: 700 12.5px var(--font-sans);
+  cursor: pointer;
+}
+
+.price-display {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.asset-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 4px;
+}
+
+.asset-title-row h2 {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.status-badge {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 99px;
+  background: rgba(0, 230, 118, 0.14);
+  color: var(--accent-green);
+}
+
+.status-badge.sim {
+  background: rgba(251, 191, 36, 0.14);
+  color: var(--accent-amber);
+}
+
+.fav-btn {
+  padding: 4px 10px;
+  border-radius: 99px;
+  border: 1px solid var(--glass-border);
+  background: var(--glass-elevated);
+  color: var(--text-primary);
+  font: 600 11.5px var(--font-sans);
+  cursor: pointer;
+}
+
+.fav-btn.active {
+  border-color: var(--accent-amber);
+  color: var(--accent-amber);
+  background: rgba(251, 191, 36, 0.14);
+}
+
+.price-numbers {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.mono-price {
+  font-family: var(--font-mono);
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.5px;
+}
+
+.change-pill {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: 700;
+  padding: 4px 9px;
+  border-radius: 8px;
+}
+
+.change-pill.positive {
+  background: rgba(0, 230, 118, 0.15);
+  color: var(--accent-green);
+}
+
+.change-pill.negative {
+  background: rgba(255, 77, 109, 0.15);
+  color: var(--accent-red);
+}
+
+.timeframe-group {
+  display: flex;
+  gap: 5px;
+}
+
+.tf-btn {
+  padding: 6px 11px;
+  border-radius: 9px;
+  border: 1px solid var(--glass-border);
+  background: var(--glass-elevated);
+  color: var(--text-secondary);
+  font: 700 12px var(--font-mono);
+  cursor: pointer;
+}
+
+.tf-btn.active {
+  background: var(--accent-cyan);
+  border-color: var(--accent-cyan);
+  color: #06121e;
+}
+
+/* ---------- Grafik & Trending ---------- */
+.chart-card {
+  padding: 12px;
+}
+
+#tv-chart {
+  width: 100%;
+  height: 380px;
+}
+
+.trending-strip {
+  padding: 14px;
+}
+
+.section-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.section-head h3 {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.hint-text {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+
+.trending-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  gap: 8px;
+}
+
+.trend-item {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--glass-elevated);
+  border: 1px solid var(--glass-border);
+  cursor: pointer;
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+
+.trend-top {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+
+.trend-price {
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+/* ---------- Kartu Panel Kanan ---------- */
+.ai-card,
+.workforce-card,
+.risk-card,
+.academy-mini,
+.mobile-account-card {
+  padding: 14px;
+}
+
+.mobile-acc-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+.mobile-acc-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.google-btn.compact,
+.primary-btn.compact {
+  width: auto;
+  padding: 7px 12px;
+  font-size: 12px;
+}
+
+.ai-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+
+.ai-badge {
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 99px;
+  background: rgba(0, 210, 255, 0.15);
+  color: var(--accent-cyan);
+}
+
+.ai-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.voice-btn,
+.reset-wallet-btn {
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--glass-border);
+  background: var(--glass-elevated);
+  color: var(--text-primary);
+  font: 600 11.5px var(--font-sans);
+  cursor: pointer;
+}
+
+.mode-switch {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.ai-message {
+  font-size: 13px;
+  line-height: 1.55;
+  color: #e2e8f0;
+  margin-bottom: 12px;
+}
+
+.date-schedule-grid,
+.rr-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.date-box,
+.rr-box {
+  padding: 9px 10px;
+  border-radius: 11px;
+  background: var(--glass-elevated);
+  border: 1px solid var(--glass-border);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.date-box span,
+.rr-box span {
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.date-box strong,
+.rr-box strong {
+  font-size: 12.5px;
+}
+
+.rr-box.profit strong {
+  color: var(--accent-green);
+}
+
+.rr-box.loss strong {
+  color: var(--accent-red);
+}
+
+.signal-meter {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.meter-label {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+}
+
+.meter-track {
+  width: 100%;
+  height: 8px;
+  border-radius: 99px;
+  background: var(--bg-base);
+  overflow: hidden;
+}
+
+.meter-fill {
+  height: 100%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, var(--accent-cyan), var(--accent-green));
+  transition: width 0.35s ease;
+}
+
+.wallet-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: var(--glass-elevated);
+  margin-bottom: 10px;
+  font-size: 12.5px;
+}
+
+.input-group {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-bottom: 10px;
+}
+
+.input-group label {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+
+.input-group input {
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--glass-border);
+  background: var(--bg-base);
+  color: var(--text-primary);
+  font: 700 14px var(--font-mono);
+}
+
+.rr-verdict {
+  font-size: 12px;
+  font-weight: 600;
+  margin-bottom: 10px;
+}
+
+.primary-btn,
+.sim-buy-btn {
+  width: 100%;
+  padding: 11px 14px;
+  border-radius: 11px;
+  border: none;
+  background: linear-gradient(90deg, var(--accent-cyan), var(--accent-green));
+  color: #06121e;
+  font: 800 13px var(--font-sans);
+  cursor: pointer;
+}
+
+.vpos-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.vpos-item {
+  padding: 9px 10px;
+  border-radius: 10px;
+  background: var(--glass-elevated);
+  border: 1px solid var(--glass-border);
+  font-size: 12px;
+}
+
+.vpos-top,
+.vpos-bottom {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+
+.vpos-bottom {
+  margin-top: 6px;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.vpos-pnl.pos {
+  color: var(--accent-green);
+  font-weight: 700;
+}
+
+.vpos-pnl.neg {
+  color: var(--accent-red);
+  font-weight: 700;
+}
+
+.close-pos-btn {
+  padding: 4px 8px;
+  border-radius: 7px;
+  border: 1px solid rgba(0, 210, 255, 0.4);
+  background: rgba(0, 210, 255, 0.14);
+  color: var(--accent-cyan);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.empty-pos-hint {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  line-height: 1.45;
+}
+
+.academy-desc {
+  font-size: 12px;
+  color: var(--text-secondary);
+  margin-bottom: 10px;
+}
+
+.disclaimer-box {
+  font-size: 11px;
+  color: var(--text-secondary);
+  line-height: 1.45;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.02);
+}
+
+/* ---------- Modal Akademi ---------- */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  background: rgba(4, 7, 14, 0.84);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.modal-window {
+  width: 100%;
+  max-width: 560px;
+  max-height: 88dvh;
+  display: flex;
+  flex-direction: column;
+  padding: 18px;
+  overflow: hidden;
+}
+
+.modal-top-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.level-tabs {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.lvl-tab {
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--glass-border);
+  background: var(--glass-elevated);
+  color: var(--text-secondary);
+  font: 700 11.5px var(--font-sans);
+  cursor: pointer;
+}
+
+.lvl-tab.active {
+  border-color: var(--accent-cyan);
+  color: var(--accent-cyan);
+  background: rgba(0, 210, 255, 0.14);
+}
+
+.close-modal-btn {
+  padding: 6px 11px;
+  border-radius: 8px;
+  border: 1px solid var(--glass-border);
+  background: var(--glass-elevated);
+  color: var(--text-primary);
+  font: 700 12px var(--font-sans);
+  cursor: pointer;
+}
+
+.modal-body-scroll {
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lesson-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.lesson-title {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.lesson-text {
+  font-size: 13.5px;
+  color: #cbd5e1;
+  line-height: 1.55;
+}
+
+.lesson-tip {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(0, 210, 255, 0.1);
+  border: 1px solid rgba(0, 210, 255, 0.25);
+  font-size: 12.5px;
+}
+
+.quiz-box {
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--glass-elevated);
+  border: 1px solid var(--glass-border);
+}
+
+.quiz-svg {
+  width: 100%;
+  max-height: 100px;
+  margin: 8px 0;
+}
+
+.quiz-q {
+  font-size: 13px;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+
+.quiz-options {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.quiz-opt-btn {
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--glass-border);
+  background: var(--bg-base);
+  color: var(--text-primary);
+  font: 600 12.5px var(--font-sans);
+  cursor: pointer;
+}
+
+.quiz-feedback {
+  margin-top: 8px;
+  padding: 9px 11px;
+  border-radius: 9px;
+  font-size: 12px;
+  background: rgba(0, 230, 118, 0.14);
+  color: var(--accent-green);
+}
+
+.quiz-feedback.wrong {
+  background: rgba(255, 77, 109, 0.14);
+  color: #ff8fa3;
+}
+
+/* ---------- Mobile Navigasi Bawah & Tab ---------- */
+@media (max-width: 767px) {
+  .app-layout {
+    display: flex;
+    flex-direction: column;
+    min-height: 100dvh;
+  }
+
+  .nav-shell {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    top: auto;
+    height: auto;
+    z-index: 950;
+    flex-direction: row;
+    padding: 0;
+  }
+
+  .nav-shell .brand-box,
+  .nav-shell .desktop-only-profile {
+    display: none !important;
+  }
+
+  .nav-links {
+    flex-direction: row;
+    justify-content: space-around;
+    width: 100%;
+    margin: 0;
+    gap: 0;
+  }
+
+  .nav-btn {
+    flex: 1;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    padding: 6px 4px;
+    text-align: center;
+    border: none;
+  }
+
+  .main-stage,
+  .right-panel {
+    height: auto;
+    overflow: visible;
+    padding-right: 0;
+  }
+
+  /* Aturan Pindah Tab di HP */
+  body.mobile-tab-chart .right-panel,
+  body.mobile-tab-chart [data-section="trending"] {
+    display: none !important;
+  }
+
+  body.mobile-tab-ai .main-stage,
+  body.mobile-tab-ai [data-section="academy"] {
+    display: none !important;
+  }
+
+  body.mobile-tab-trending .right-panel,
+  body.mobile-tab-trending [data-section="chart"] {
+    display: none !important;
+  }
+
+  body.mobile-tab-academy .main-stage,
+  body.mobile-tab-academy .right-panel > :not([data-section="academy"]):not(.mobile-account-card) {
+    display: none !important;
+  }
+}
