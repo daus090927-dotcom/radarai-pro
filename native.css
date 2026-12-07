@@ -1,357 +1,529 @@
-/* ==========================================================================
-   RADARAI ADAPTIVE FINTECH UI (HP, TABLET & PC)
-   ========================================================================== */
+/* =========================================================
+   RadarAI — native.css (Obsidian Indigo Fintech UI: HP, Tablet & PC)
+   ========================================================= */
 
 :root {
-  --bg-obsidian: #08090f;
-  --bg-surface: #111422;
-  --bg-card: #15192b;
-  --bg-card-hover: #1b2036;
-  --indigo-primary: #6366f1;
-  --indigo-glow: rgba(99, 102, 241, 0.35);
-  --violet-deep: #312e81;
-  --amber-accent: #f59e0b;
-  --emerald-up: #10b981;
-  --rose-down: #ef4444;
-  --text-main: #f8fafc;
-  --text-muted: #94a3b8;
-  --border-subtle: rgba(148, 163, 184, 0.14);
-  --border-indigo: rgba(99, 102, 241, 0.32);
-  --radius-xl: 22px;
-  --radius-lg: 16px;
-  --radius-pill: 999px;
+  color-scheme: dark;
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --nav-h: 64px;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --bg-obsidian: #080912;
+  --bg-card: #111424;
+  --bg-card-elevated: #171b30;
+  --indigo-main: #6366f1;
+  --indigo-deep: #3730a3;
+  --violet-accent: #7c3aed;
+  --amber-gold: #f59e0b;
+  --emerald-bull: #10b981;
+  --rose-bear: #ef4444;
+  --border-card: rgba(148, 163, 184, 0.14);
+  --border-indigo: rgba(99, 102, 241, 0.38);
 }
 
-* {
-  box-sizing: border-box;
+html {
+  -webkit-text-size-adjust: 100%;
   -webkit-tap-highlight-color: transparent;
 }
 
-html,
 body {
-  margin: 0;
-  padding: 0;
-  background-color: var(--bg-obsidian);
+  background-color: var(--bg-obsidian) !important;
   background-image:
-    radial-gradient(circle at 15% 10%, rgba(79, 70, 229, 0.16), transparent 38%),
-    radial-gradient(circle at 85% 80%, rgba(16, 185, 129, 0.08), transparent 40%);
-  color: var(--text-main);
-  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
-  overflow-x: hidden;
-  min-height: 100vh;
+    radial-gradient(circle at 12% 8%, rgba(79, 70, 229, 0.18), transparent 36%),
+    radial-gradient(circle at 88% 85%, rgba(124, 58, 237, 0.12), transparent 40%) !important;
+  overscroll-behavior-y: none;
+  -webkit-font-smoothing: antialiased;
+  touch-action: manipulation;
 }
 
-/* Sembunyikan orb lama agar latar lebih bersih & tajam */
+button,
+.nav-btn,
+.asset-pill,
+.tf-btn,
+.trend-item,
+.lvl-tab {
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: manipulation;
+  transition: transform 0.14s var(--ease), background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+button:active,
+.trend-item:active,
+.asset-pill:active {
+  transform: scale(0.96);
+}
+
+.app-layout {
+  padding-top: calc(12px + var(--safe-t));
+}
+
 .bg-orb {
-  opacity: 0.25 !important;
-  filter: blur(90px) !important;
+  display: none;
 }
 
-/* ==========================================================================
-   KOMPONEN KARTU, TOMBOL KAPSUL & INPUT MODERN
-   ========================================================================== */
+/* ---------- Logo Kotak Lilin Berjejer (Aksen Indigo-Violet) ---------- */
+.brand-logo {
+  background: linear-gradient(145deg, #1e1b4b, #312e81) !important;
+  border: 1px solid rgba(129, 140, 248, 0.5) !important;
+  box-shadow: 0 6px 18px rgba(99, 102, 241, 0.28) !important;
+  display: grid !important;
+  place-items: center !important;
+  padding: 5px !important;
+  border-radius: 14px !important;
+}
 
+.brand-logo svg {
+  width: 24px !important;
+  height: 24px !important;
+  display: block !important;
+}
+
+/* ---------- Hilangkan Kartu Login yang Nyempil di Tengah ---------- */
+.mobile-account-card {
+  display: none !important;
+}
+
+/* ---------- Seragamkan Kecerahan & Gaya Kartu Modern ---------- */
 .glass-panel,
-.card,
-.chart-card,
-.panel-box,
-section {
-  background: linear-gradient(165deg, rgba(23, 27, 46, 0.92), rgba(15, 18, 32, 0.96)) !important;
-  border: 1px solid var(--border-subtle) !important;
-  border-radius: var(--radius-xl) !important;
-  box-shadow: 0 14px 34px rgba(2, 4, 12, 0.55) !important;
-  backdrop-filter: blur(16px);
+#chartWrapper,
+#rsiChartWrapper,
+#macdChartWrapper,
+.right-panel > div[style],
+.main-stage > div[style] {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  background: linear-gradient(165deg, #14182b 0%, #0e1120 100%) !important;
+  border: 1px solid var(--border-card) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 28px rgba(2, 4, 14, 0.42) !important;
+  border-radius: 20px !important;
+  filter: none !important;
 }
 
-/* Kartu Hero Harga Utama (Inspirasi Gradasi Ungu-Indigo) */
-.price-hero,
-.hero-card,
-.asset-header-card {
-  background: linear-gradient(135deg, rgba(79, 70, 229, 0.34) 0%, rgba(30, 27, 75, 0.72) 55%, rgba(17, 20, 34, 0.95) 100%) !important;
+/* Kartu Utama Harga & Aset di Bagian Atas (Gradasi Ungu-Indigo ala Referensi) */
+.main-stage > .glass-panel:first-child {
+  background: linear-gradient(135deg, rgba(67, 56, 202, 0.36) 0%, rgba(30, 27, 75, 0.78) 48%, #111424 100%) !important;
   border: 1px solid var(--border-indigo) !important;
-  border-radius: var(--radius-xl) !important;
-  box-shadow: 0 18px 40px rgba(49, 46, 129, 0.28) !important;
+  box-shadow: inset 0 1px 0 rgba(199, 210, 254, 0.16), 0 14px 34px rgba(49, 46, 129, 0.3) !important;
 }
 
-/* Angka Harga & Data Pasar */
-.price-value,
-#current-price,
-[id*="price"] {
-  font-family: 'JetBrains Mono', monospace;
-  letter-spacing: -0.03em;
+/* ---------- Tombol Koin (Asset Pills) & Timeframe Kapsul Menyala ---------- */
+.asset-pill,
+.tf-btn {
+  border-radius: 999px !important;
+  background: rgba(23, 27, 48, 0.9) !important;
+  border: 1px solid rgba(148, 163, 184, 0.16) !important;
+  color: #cbd5e1 !important;
+}
+
+.asset-pill.active,
+.tf-btn.active {
+  background: linear-gradient(135deg, #6366f1, #7c3aed) !important;
+  border-color: rgba(196, 181, 253, 0.55) !important;
+  color: #ffffff !important;
+  box-shadow: 0 4px 16px rgba(99, 102, 241, 0.42) !important;
+}
+
+.search-asset-form button,
+.primary-btn {
+  border-radius: 999px !important;
+  background: linear-gradient(135deg, #6366f1, #4f46e5) !important;
+  color: #ffffff !important;
+  border: none !important;
+  box-shadow: 0 4px 14px rgba(99, 102, 241, 0.35) !important;
+}
+
+.search-asset-form input,
+.input-group input {
+  border-radius: 999px !important;
+  background: rgba(9, 11, 22, 0.85) !important;
+  border: 1px solid rgba(129, 140, 248, 0.24) !important;
+}
+
+.search-asset-form input:focus,
+.input-group input:focus {
+  border-color: #818cf8 !important;
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.22) !important;
+}
+
+/* ---------- Bar Kontrol Indikator & Alat ---------- */
+#indicatorControlBar {
+  background: transparent !important;
+  border: none !important;
+  padding: 0 0 8px !important;
+  gap: 8px !important;
+}
+
+#indicatorControlBar > div:first-child {
+  flex-wrap: nowrap !important;
+  overflow-x: auto;
+  gap: 6px !important;
+  scrollbar-width: none;
+}
+
+#indicatorControlBar > div:first-child::-webkit-scrollbar {
+  display: none;
+}
+
+#indicatorControlBar > div:first-child > div {
+  flex: 0 0 auto;
+  flex-wrap: nowrap !important;
+}
+
+#indicatorControlBar.ui-collapsed > div:nth-child(n + 2) {
+  display: none !important;
+}
+
+#indicatorControlBar button {
+  white-space: nowrap;
+  flex: 0 0 auto;
+  border-radius: 999px !important;
+  font-size: 11px !important;
+  filter: none !important;
+}
+
+.ui-tools-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: 0 0 auto;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(129, 140, 248, 0.42);
+  background: rgba(99, 102, 241, 0.16);
+  color: #a5b4fc;
+  font: 700 11px var(--font-sans);
+  cursor: pointer;
+}
+
+.ui-tools-btn[aria-expanded="true"] {
+  background: linear-gradient(135deg, #6366f1, #7c3aed);
   color: #ffffff;
 }
 
-/* Semua Tombol & Chip Aset Menjadi Kapsul (Pill) */
-button,
-.chip,
-.pill-btn,
-.tf-btn,
-.asset-btn,
-.tool-btn {
-  border-radius: var(--radius-pill) !important;
-  font-family: 'Plus Jakarta Sans', sans-serif;
-  font-weight: 600;
-  transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1);
-  border: 1px solid var(--border-subtle);
+.native-watchlist-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  padding-top: 8px;
+  border-top: 1px solid rgba(148, 163, 184, 0.12);
+  scrollbar-width: none;
 }
 
-button:hover {
-  transform: translateY(-1px);
-  border-color: var(--border-indigo);
+.native-watchlist-bar::-webkit-scrollbar {
+  display: none;
 }
 
-button:active {
-  transform: scale(0.97);
-}
-
-/* Status Tombol Aktif (Ungu Elektrik / Amber) */
-button.active,
-.tf-btn.active,
-.asset-btn.active,
-.nav-item.active {
-  background: linear-gradient(135deg, #6366f1, #4f46e5) !important;
-  color: #ffffff !important;
-  border-color: rgba(165, 180, 252, 0.5) !important;
-  box-shadow: 0 6px 20px var(--indigo-glow) !important;
-}
-
-/* Input Pencarian & Form */
-input,
-select,
-textarea {
-  background: rgba(11, 13, 24, 0.85) !important;
-  border: 1px solid var(--border-subtle) !important;
-  border-radius: var(--radius-pill) !important;
-  color: var(--text-main) !important;
-  padding: 10px 16px;
-  outline: none;
-}
-
-input:focus,
-select:focus,
-textarea:focus {
-  border-color: var(--indigo-primary) !important;
-  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.2) !important;
-}
-
-/* Scrollbar Halus untuk Deretan Tombol di HP/Tablet */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 5px;
-}
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-::-webkit-scrollbar-thumb {
-  background: rgba(99, 102, 241, 0.3);
+.trader-streak-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 11px;
   border-radius: 999px;
+  background: rgba(245, 158, 11, 0.16);
+  border: 1px solid rgba(245, 158, 11, 0.38);
+  color: #fbbf24;
+  font: 700 11px var(--font-sans);
 }
 
-/* ==========================================================================
-   1. TAMPILAN HP / MOBILE (< 768px) — FLOATING BOTTOM NAV & SWIPE PILLS
-   ========================================================================== */
+/* =========================================================
+   1. TAMPILAN HP / MOBILE (<= 767px)
+   ========================================================= */
+#mobileNativeTopBar {
+  display: none;
+}
+
 @media (max-width: 767px) {
+  #mobileNativeTopBar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    position: sticky;
+    top: 0;
+    z-index: 960;
+    padding: calc(8px + var(--safe-t)) 14px 8px;
+    background: rgba(10, 12, 24, 0.94);
+    border-bottom: 1px solid rgba(99, 102, 241, 0.22);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+  }
+
   .app-layout {
-    display: flex !important;
-    flex-direction: column !important;
-    padding: 12px 12px 96px 12px !important;
-    gap: 12px !important;
-    width: 100% !important;
+    padding: 10px 10px calc(var(--nav-h) + var(--safe-b) + 18px) 10px;
   }
 
-  /* Navigasi Berubah Menjadi Floating Bottom Bar ala Aplikasi Mobile */
   .nav-shell {
-    position: fixed !important;
-    bottom: 12px !important;
-    left: 12px !important;
-    right: 12px !important;
-    top: auto !important;
-    width: auto !important;
-    height: 66px !important;
-    z-index: 9999 !important;
-    flex-direction: row !important;
-    align-items: center !important;
-    justify-content: space-around !important;
-    padding: 6px 10px !important;
-    border-radius: var(--radius-pill) !important;
-    background: rgba(15, 18, 32, 0.92) !important;
-    border: 1px solid var(--border-indigo) !important;
-    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.75) !important;
+    border-radius: 22px 22px 0 0 !important;
+    border: none !important;
+    border-top: 1px solid rgba(99, 102, 241, 0.28) !important;
+    background: rgba(13, 16, 30, 0.97) !important;
+    box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.55) !important;
+    padding: 4px 8px var(--safe-b) !important;
   }
 
-  .nav-shell .brand-box {
+  .nav-links {
+    height: var(--nav-h);
+    gap: 4px;
+  }
+
+  .nav-btn {
+    position: relative;
+    min-height: 50px;
+    border-radius: 16px !important;
+    font-size: 10.5px;
+    gap: 3px;
+    color: #94a3b8 !important;
+  }
+
+  .nav-btn.active {
+    background: linear-gradient(135deg, rgba(99, 102, 241, 0.24), rgba(124, 58, 237, 0.2)) !important;
+    color: #c7d2fe !important;
+    border: 1px solid rgba(129, 140, 248, 0.35) !important;
+  }
+
+  .nav-btn.active::before {
+    content: "";
+    position: absolute;
+    top: 3px;
+    left: 50%;
+    width: 24px;
+    height: 3px;
+    margin-left: -12px;
+    border-radius: 99px;
+    background: #818cf8;
+    box-shadow: 0 0 10px rgba(129, 140, 248, 0.8);
+  }
+
+  .nav-btn .nav-icon {
+    font-size: 20px;
+  }
+
+  .search-asset-form {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+
+  .search-asset-form input,
+  .input-group input {
+    font-size: 16px;
+    min-height: 44px;
+  }
+
+  .mono-price {
+    font-size: clamp(25px, 7.8vw, 32px);
+    letter-spacing: -0.02em;
+  }
+
+  .timeframe-group {
+    width: 100%;
+    overflow-x: auto;
+    gap: 6px;
+    scrollbar-width: none;
+  }
+
+  .timeframe-group::-webkit-scrollbar {
+    display: none;
+  }
+
+  .tf-btn {
+    flex: 1 0 auto;
+    min-height: 38px;
+  }
+
+  .modal-backdrop {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .modal-window {
+    max-width: none;
+    max-height: 92dvh;
+    border-radius: 26px 26px 0 0 !important;
+    background: #111424 !important;
+    border-top: 1px solid var(--border-indigo) !important;
+    padding: 16px 14px calc(16px + var(--safe-b));
+  }
+
+  .modal-window::before {
+    content: "";
+    align-self: center;
+    width: 42px;
+    height: 4px;
+    margin: -4px 0 10px;
+    border-radius: 99px;
+    background: rgba(129, 140, 248, 0.45);
+  }
+
+  body #ohlcLiveHud {
+    max-width: calc(100% - 16px) !important;
+    font-size: 10px !important;
+    top: 6px !important;
+    left: 8px !important;
+  }
+
+  body #chartQuickRightHud {
+    top: auto !important;
+    bottom: 32px !important;
+    right: 62px !important;
+  }
+
+  body.mobile-tab-ai #chartWrapper,
+  body.mobile-tab-ai #rsiChartWrapper,
+  body.mobile-tab-ai #macdChartWrapper,
+  body.mobile-tab-trending #chartWrapper,
+  body.mobile-tab-trending #rsiChartWrapper,
+  body.mobile-tab-trending #macdChartWrapper,
+  body.mobile-tab-academy #chartWrapper,
+  body.mobile-tab-academy #rsiChartWrapper,
+  body.mobile-tab-academy #macdChartWrapper {
+    display: none !important;
+  }
+}
+
+body #chartWrapper.fullscreen-mode {
+  position: fixed !important;
+  inset: calc(var(--safe-t) + 6px) 6px 6px 6px !important;
+  z-index: 1100 !important;
+  margin: 0 !important;
+  overflow: auto !important;
+}
+
+/* =========================================================
+   2. TAMPILAN TABLET (768px – 1099px) — Rel Kiri + Login Bawah
+   ========================================================= */
+@media (min-width: 768px) and (max-width: 1099px) {
+  .app-layout {
+    grid-template-columns: 92px minmax(0, 1fr);
+    height: 100dvh;
+    overflow-y: auto;
+    align-content: start;
+    gap: 14px;
+    padding: 12px;
+  }
+
+  .nav-shell {
+    grid-row: 1 / span 2;
+    position: sticky;
+    top: 0;
+    height: calc(100dvh - 24px - var(--safe-t));
+    padding: 14px 8px;
+  }
+
+  .brand-box {
+    justify-content: center;
+    padding-bottom: 10px;
+  }
+
+  .brand-box > div:last-child {
     display: none !important;
   }
 
-  .nav-shell button,
-  .nav-shell .nav-item {
-    flex: 1;
+  .desktop-only-profile {
     display: flex !important;
-    flex-direction: column !important;
-    align-items: center !important;
-    justify-content: center !important;
-    font-size: 11px !important;
-    padding: 6px 4px !important;
-    gap: 3px !important;
-    border: none !important;
-    background: transparent !important;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding-top: 10px;
   }
 
-  .nav-shell button.active,
-  .nav-shell .nav-item.active {
-    background: linear-gradient(135deg, #6366f1, #4f46e5) !important;
-    border-radius: var(--radius-pill) !important;
+  .desktop-only-profile .user-card-mini {
+    justify-content: center;
+    padding: 0;
   }
 
-  /* Deretan Koin & Alat Bisa Digeser Horizontal Tanpa Turun Baris Berantakan */
-  .asset-bar,
-  .ticker-row,
-  .tf-row,
-  .tool-row {
-    display: flex !important;
-    flex-wrap: nowrap !important;
-    overflow-x: auto !important;
-    gap: 8px !important;
-    padding-bottom: 4px !important;
-    -webkit-overflow-scrolling: touch;
+  .desktop-only-profile .user-meta {
+    display: none !important;
   }
 
-  .asset-bar > *,
-  .ticker-row > *,
-  .tf-row > *,
-  .tool-row > * {
-    flex-shrink: 0 !important;
+  .desktop-only-profile .google-btn,
+  .desktop-only-profile .logout-btn {
+    font-size: 10px !important;
+    padding: 6px 6px !important;
+    line-height: 1.2 !important;
+    border-radius: 999px !important;
   }
 
-  /* Tinggi Grafik Ideal di Layar HP */
-  #chart-container,
-  .chart-wrapper,
-  [id*="chart"] {
-    min-height: 330px !important;
-    border-radius: var(--radius-lg) !important;
+  .nav-btn {
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+    padding: 10px 4px;
+    font-size: 10.5px;
+    text-align: center;
+    border-radius: 16px !important;
+  }
+
+  .nav-btn.active {
+    background: linear-gradient(135deg, #6366f1, #7c3aed) !important;
+    color: #ffffff !important;
+    box-shadow: 0 6px 16px rgba(99, 102, 241, 0.35) !important;
+  }
+
+  .main-stage,
+  .right-panel {
+    grid-column: 2;
+    height: auto;
+    overflow: visible;
   }
 }
 
-/* ==========================================================================
-   2. TAMPILAN TABLET (768px – 1199px) — SLIM RAIL & 2-COLUMN HYBRID
-   ========================================================================== */
-@media (min-width: 768px) and (max-width: 1199px) {
+/* =========================================================
+   3. TAMPILAN PC / DESKTOP (>= 1100px) — Pro Fintech Workstation
+   ========================================================= */
+@media (min-width: 1100px) {
   .app-layout {
-    display: grid !important;
-    grid-template-columns: 84px 1fr !important;
-    gap: 16px !important;
-    padding: 16px !important;
-    min-height: 100vh !important;
+    gap: 18px;
+    padding: 16px 20px;
   }
 
   .nav-shell {
-    position: sticky !important;
-    top: 16px !important;
-    height: calc(100vh - 32px) !important;
-    width: 84px !important;
-    display: flex !important;
-    flex-direction: column !important;
-    align-items: center !important;
-    padding: 16px 8px !important;
-    gap: 14px !important;
+    padding: 18px 14px;
   }
 
-  .nav-shell .brand-title {
-    font-size: 11px !important;
-    text-align: center !important;
+  .nav-btn {
+    border-radius: 14px !important;
+    padding: 11px 14px;
   }
 
-  .nav-shell button,
-  .nav-shell .nav-item {
-    width: 100% !important;
-    display: flex !important;
-    flex-direction: column !important;
-    align-items: center !important;
-    font-size: 11px !important;
-    padding: 10px 4px !important;
-    border-radius: var(--radius-lg) !important;
+  .nav-btn.active {
+    background: linear-gradient(135deg, #6366f1, #7c3aed) !important;
+    color: #ffffff !important;
+    box-shadow: 0 6px 20px rgba(99, 102, 241, 0.35) !important;
   }
 
-  .main-content,
-  main {
-    display: flex !important;
-    flex-direction: column !important;
-    gap: 16px !important;
-    min-width: 0 !important;
-  }
-
-  .grid-2,
-  .cards-grid,
-  .academy-grid,
-  .trending-grid {
-    display: grid !important;
-    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-    gap: 14px !important;
-  }
-
-  #chart-container,
-  .chart-wrapper {
-    min-height: 430px !important;
+  .desktop-only-profile .google-btn,
+  .desktop-only-profile .logout-btn {
+    border-radius: 999px !important;
   }
 }
 
-/* ==========================================================================
-   3. TAMPILAN PC / DESKTOP (>= 1200px) — PRO WIDESCREEN WORKSTATION
-   ========================================================================== */
-@media (min-width: 1200px) {
-  .app-layout {
-    display: grid !important;
-    grid-template-columns: 235px minmax(0, 1fr) !important;
-    gap: 22px !important;
-    padding: 20px 24px !important;
-    max-width: 1680px !important;
-    margin: 0 auto !important;
-    min-height: 100vh !important;
-  }
+/* ---------- Banner Petunjuk Install iOS ---------- */
+.ui-ios-hint {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: calc(var(--nav-h) + var(--safe-b) + 12px);
+  z-index: 1050;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: #171b30;
+  border: 1px solid var(--border-indigo);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+  font-size: 12px;
+  line-height: 1.4;
+}
 
-  .nav-shell {
-    position: sticky !important;
-    top: 20px !important;
-    height: calc(100vh - 40px) !important;
-    width: 235px !important;
-    display: flex !important;
-    flex-direction: column !important;
-    justify-content: space-between !important;
-    padding: 22px 16px !important;
-  }
-
-  .nav-shell button,
-  .nav-shell .nav-item {
-    width: 100% !important;
-    display: flex !important;
-    align-items: center !important;
-    justify-content: flex-start !important;
-    gap: 12px !important;
-    padding: 12px 16px !important;
-    font-size: 14px !important;
-    border-radius: var(--radius-lg) !important;
-  }
-
-  .main-content,
-  main {
-    display: flex !important;
-    flex-direction: column !important;
-    gap: 18px !important;
-    min-width: 0 !important;
-  }
-
-  .grid-2,
-  .cards-grid,
-  .academy-grid,
-  .trending-grid {
-    display: grid !important;
-    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
-    gap: 16px !important;
-  }
-
-  #chart-container,
-  .chart-wrapper {
-    min-height: 520px !important;
-  }
+.ui-ios-hint button {
+  border: 0;
+  background: linear-gradient(135deg, #6366f1, #7c3aed);
+  color: #ffffff;
+  border-radius: 999px;
+  font-weight: 700;
+  padding: 6px 12px;
+  cursor: pointer;
 }
