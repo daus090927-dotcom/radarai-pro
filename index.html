@@ -6,20 +6,20 @@
   <meta name="theme-color" content="#06060e" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>RadarAI — Analisis Saham, Emas & Kripto Real-Time</title>
+  <title>RadarAI — Analisis Saham, Emas, Forex & Kripto Real-Time</title>
 
   <!-- SEO & Tampilan Kartu Pencarian Google -->
-  <meta name="description" content="RadarAI — Asisten analisis grafik candlestick saham IHSG, emas dunia, dan kripto real-time dengan bahasa manusia, kalkulator batas rugi, dan akademi belajar trading." />
-  <meta name="keywords" content="RadarAI, analisis saham, grafik kripto real-time, belajar trading pemula, analisa emas antam, indikator RSI EMA" />
-  <meta name="author" content="Daus" />
+  <meta name="description" content="RadarAI — Asisten analisis grafik candlestick saham IHSG, emas dunia, forex, indeks, dan kripto real-time dengan konsensus AI, kalkulator batas rugi ATR, dan akademi belajar trading." />
+  <meta name="keywords" content="RadarAI, analisis saham, grafik kripto real-time, analisa emas XAUUSD, forex EURUSD, IHSG, belajar trading pemula" />
+  <meta name="author" content="RadarAI" />
   <meta name="application-name" content="RadarAI" />
   <link rel="canonical" href="https://radarai-pro.vercel.app/" />
 
   <!-- Open Graph (Tampilan Preview Saat Link Dibagikan ke WA / TikTok / IG) -->
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="RadarAI" />
-  <meta property="og:title" content="RadarAI — Analisis Saham, Emas & Kripto Real-Time" />
-  <meta property="og:description" content="Baca grafik lilin saham & kripto pakai bahasa manusia, lengkap dengan AI Analyst, kalkulator risiko aman, dan akademi belajar." />
+  <meta property="og:title" content="RadarAI — Analisis Saham, Emas, Forex & Kripto Real-Time" />
+  <meta property="og:description" content="Baca grafik lilin saham, emas, forex & kripto pakai bahasa manusia, lengkap dengan Multi-AI Analyst, kalkulator risiko ATR, dan akademi belajar." />
   <meta property="og:url" content="https://radarai-pro.vercel.app/" />
   <meta property="og:image" content="https://radarai-pro.vercel.app/favicon.jpg" />
 
@@ -33,7 +33,7 @@
     "url": "https://radarai-pro.vercel.app/",
     "applicationCategory": "FinanceApplication",
     "operatingSystem": "Android, iOS, Windows, Web",
-    "description": "Asisten analisis teknikal saham, emas, dan kripto real-time berbasis AI dengan simulasi trading dan akademi pemula.",
+    "description": "Asisten analisis teknikal saham, emas, forex, indeks, dan kripto real-time berbasis AI dengan simulasi trading dan akademi pemula.",
     "offers": {
       "@type": "Offer",
       "price": "0",
@@ -149,20 +149,52 @@
     <!-- KOLOM 2: GRAFIK CANDLESTICK & RADAR TRENDING -->
     <main class="main-stage">
       <header class="market-header glass-panel">
-        <div class="top-bar-row">
-          <div class="asset-selector">
-            <button class="asset-pill active" data-symbol="BTCUSDT" data-name="Bitcoin (BTC)" data-type="crypto" data-currency="USD" onclick="selectAsset(this)">BTC</button>
-            <button class="asset-pill" data-symbol="ETHUSDT" data-name="Ethereum (ETH)" data-type="crypto" data-currency="USD" onclick="selectAsset(this)">ETH</button>
-            <button class="asset-pill" data-symbol="SOLUSDT" data-name="Solana (SOL)" data-type="crypto" data-currency="USD" onclick="selectAsset(this)">SOL</button>
-            <button class="asset-pill" data-symbol="BBCA.JK" data-name="Bank Central Asia (BBCA)" data-type="stock" data-currency="IDR" onclick="selectAsset(this)">BBCA</button>
-            <button class="asset-pill" data-symbol="BBRI.JK" data-name="Bank Rakyat Indonesia (BBRI)" data-type="stock" data-currency="IDR" onclick="selectAsset(this)">BBRI</button>
-            <button class="asset-pill" data-symbol="TLKM.JK" data-name="Telkom Indonesia (TLKM)" data-type="stock" data-currency="IDR" onclick="selectAsset(this)">TLKM</button>
+        <div class="top-bar-row" style="flex-direction: column; align-items: stretch; gap: 10px;">
+          <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;">
+            <div class="asset-cat-tabs" id="assetCatTabs">
+              <button type="button" class="cat-tab active" onclick="filterAssetCategory('all', this)">Semua</button>
+              <button type="button" class="cat-tab" onclick="filterAssetCategory('crypto', this)">Kripto</button>
+              <button type="button" class="cat-tab" onclick="filterAssetCategory('stock', this)">Saham</button>
+              <button type="button" class="cat-tab" onclick="filterAssetCategory('commodity', this)">Komoditas</button>
+              <button type="button" class="cat-tab" onclick="filterAssetCategory('forex', this)">Forex</button>
+              <button type="button" class="cat-tab" onclick="filterAssetCategory('index', this)">Indeks & ETF</button>
+            </div>
+
+            <form class="search-asset-form" onsubmit="searchUniversalAsset(event)">
+              <input type="text" id="customSymbolInput" placeholder="Cari aset lain (XRP, ASII, GBPUSD)..." />
+              <button type="submit">Cek</button>
+            </form>
           </div>
 
-          <form class="search-asset-form" onsubmit="searchUniversalAsset(event)">
-            <input type="text" id="customSymbolInput" placeholder="Cari saham/emas/koin (BBCA, EMAS, ANTM)..." />
-            <button type="submit">Cek</button>
-          </form>
+          <div class="asset-selector" id="assetSelectorList">
+            <!-- Kripto -->
+            <button class="asset-pill active" data-cat="crypto" data-symbol="BTCUSDT" data-name="Bitcoin (BTC)" data-type="crypto" data-currency="USD" onclick="selectAsset(this)">BTC</button>
+            <button class="asset-pill" data-cat="crypto" data-symbol="ETHUSDT" data-name="Ethereum (ETH)" data-type="crypto" data-currency="USD" onclick="selectAsset(this)">ETH</button>
+            <button class="asset-pill" data-cat="crypto" data-symbol="SOLUSDT" data-name="Solana (SOL)" data-type="crypto" data-currency="USD" onclick="selectAsset(this)">SOL</button>
+            <button class="asset-pill" data-cat="crypto" data-symbol="DOGEUSDT" data-name="Dogecoin (DOGE)" data-type="crypto" data-currency="USD" onclick="selectAsset(this)">DOGE</button>
+
+            <!-- Saham Indonesia (IDX) -->
+            <button class="asset-pill" data-cat="stock" data-symbol="BBCA.JK" data-name="Bank Central Asia (BBCA)" data-type="stock" data-currency="IDR" onclick="selectAsset(this)">BBCA</button>
+            <button class="asset-pill" data-cat="stock" data-symbol="BBRI.JK" data-name="Bank Rakyat Indonesia (BBRI)" data-type="stock" data-currency="IDR" onclick="selectAsset(this)">BBRI</button>
+            <button class="asset-pill" data-cat="stock" data-symbol="TLKM.JK" data-name="Telkom Indonesia (TLKM)" data-type="stock" data-currency="IDR" onclick="selectAsset(this)">TLKM</button>
+            <button class="asset-pill" data-cat="stock" data-symbol="ANTM.JK" data-name="Aneka Tambang (ANTM)" data-type="stock" data-currency="IDR" onclick="selectAsset(this)">ANTM</button>
+
+            <!-- Komoditas -->
+            <button class="asset-pill" data-cat="commodity" data-symbol="GC=F" data-name="Emas Dunia (XAU/USD)" data-type="stock" data-currency="USD" onclick="selectAsset(this)">EMAS</button>
+            <button class="asset-pill" data-cat="commodity" data-symbol="SI=F" data-name="Perak Dunia (XAG/USD)" data-type="stock" data-currency="USD" onclick="selectAsset(this)">PERAK</button>
+            <button class="asset-pill" data-cat="commodity" data-symbol="CL=F" data-name="Minyak Mentah (WTI)" data-type="stock" data-currency="USD" onclick="selectAsset(this)">MINYAK</button>
+
+            <!-- Forex (Valuta Asing) -->
+            <button class="asset-pill" data-cat="forex" data-symbol="EURUSD=X" data-name="Euro / US Dollar (EUR/USD)" data-type="stock" data-currency="USD" onclick="selectAsset(this)">EUR/USD</button>
+            <button class="asset-pill" data-cat="forex" data-symbol="GBPUSD=X" data-name="Poundsterling / US Dollar (GBP/USD)" data-type="stock" data-currency="USD" onclick="selectAsset(this)">GBP/USD</button>
+            <button class="asset-pill" data-cat="forex" data-symbol="USDJPY=X" data-name="US Dollar / Yen (USD/JPY)" data-type="stock" data-currency="JPY" onclick="selectAsset(this)">USD/JPY</button>
+            <button class="asset-pill" data-cat="forex" data-symbol="USDIDR=X" data-name="Kurs Dolar / Rupiah (USD/IDR)" data-type="stock" data-currency="IDR" onclick="selectAsset(this)">USD/IDR</button>
+
+            <!-- Indeks & ETF -->
+            <button class="asset-pill" data-cat="index" data-symbol="^JKSE" data-name="Indeks Harga Saham Gabungan (IHSG)" data-type="stock" data-currency="IDR" onclick="selectAsset(this)">IHSG</button>
+            <button class="asset-pill" data-cat="index" data-symbol="^IXIC" data-name="Indeks NASDAQ Composite" data-type="stock" data-currency="USD" onclick="selectAsset(this)">NASDAQ</button>
+            <button class="asset-pill" data-cat="index" data-symbol="SPY" data-name="ETF S&P 500 (SPY)" data-type="stock" data-currency="USD" onclick="selectAsset(this)">S&P 500</button>
+          </div>
         </div>
 
         <div class="price-display">
@@ -316,7 +348,7 @@
           <div id="academyProgressBar" class="meter-fill" style="width: 0%;"></div>
         </div>
         <p class="academy-desc">
-          Pelajari cara membaca lilin harga saham & kripto, Lantai/Atap Penahan, anti-FOMO, hingga kuis tebak arah grafik interaktif.
+          Pelajari cara membaca lilin harga saham, emas, forex & kripto, Lantai/Atap Penahan, anti-FOMO, hingga kuis tebak arah grafik interaktif.
         </p>
         <button class="primary-btn" onclick="openAcademyModal(1)">
           Buka Materi & Kuis Tebak Arah →
@@ -382,7 +414,7 @@
     }
 
     /* =====================================================================
-       Sinkronisasi Logo (/favicon.jpg), Ikon Sidebar SVG & Sapaan Mode Tamu
+       Sinkronisasi Logo (/favicon.jpg), Ikon Sidebar SVG, Filter & Mode Tamu
        ===================================================================== */
     const CLEAN_NAV_SVGS = {
       chart: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>',
@@ -400,7 +432,6 @@
     }
 
     function enforceBrandAndGuestUI() {
-      // 1. Samakan semua logo aplikasi memakai /favicon.jpg
       document.querySelectorAll(".brand-logo").forEach((el) => {
         const img = el.querySelector("img");
         if (!img || !img.getAttribute("src")?.includes("favicon.jpg")) {
@@ -408,7 +439,6 @@
         }
       });
 
-      // 2. Kunci ikon garis SVG di menu sidebar
       document.querySelectorAll(".nav-btn").forEach((btn) => {
         const key = btn.dataset.target || "chart";
         const iconSpan = btn.querySelector(".nav-icon");
@@ -417,7 +447,6 @@
         }
       });
 
-      // 3. Jika sedang Mode Tamu (belum login Google), gunakan sapaan netral tanpa nama Daus
       if (isGuestSession()) {
         const nameEl = document.getElementById("sidebarUserName");
         if (nameEl && nameEl.textContent.trim().toLowerCase() === "daus") {
@@ -436,6 +465,15 @@
           aiMsg.textContent = aiMsg.textContent.replace(/halo,?\s*daus/gi, "Selamat datang");
         }
       }
+    }
+
+    function filterAssetCategory(cat, btn) {
+      document.querySelectorAll(".cat-tab").forEach((t) => t.classList.remove("active"));
+      if (btn) btn.classList.add("active");
+
+      document.querySelectorAll("#assetSelectorList .asset-pill").forEach((pill) => {
+        pill.style.display = cat === "all" || pill.dataset.cat === cat ? "" : "none";
+      });
     }
 
     function handleSidebarNav(target, btnEl) {
