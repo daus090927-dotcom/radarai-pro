@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#0a0912" />
+  <meta name="theme-color" content="#06060e" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>RadarAI — Analisis Saham, Emas & Kripto Real-Time</title>
@@ -11,6 +11,7 @@
   <!-- SEO & Tampilan Kartu Pencarian Google -->
   <meta name="description" content="RadarAI — Asisten analisis grafik candlestick saham IHSG, emas dunia, dan kripto real-time dengan bahasa manusia, kalkulator batas rugi, dan akademi belajar trading." />
   <meta name="keywords" content="RadarAI, analisis saham, grafik kripto real-time, belajar trading pemula, analisa emas antam, indikator RSI EMA" />
+  <meta name="author" content="Daus" />
   <meta name="application-name" content="RadarAI" />
   <link rel="canonical" href="https://radarai-pro.vercel.app/" />
 
@@ -77,14 +78,7 @@
     <nav class="nav-shell glass-panel">
       <div class="brand-box" onclick="handleSidebarNav('chart', document.querySelector('.nav-btn[data-target=\'chart\']'))">
         <div class="brand-logo" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M6 18V10"/>
-            <path d="M12 18V6"/>
-            <path d="M18 18v-5"/>
-            <circle cx="6" cy="7" r="1.5" fill="currentColor" stroke="none"/>
-            <circle cx="12" cy="3.5" r="1.5" fill="currentColor" stroke="none"/>
-            <circle cx="18" cy="10" r="1.5" fill="currentColor" stroke="none"/>
-          </svg>
+          <img src="/favicon.jpg" alt="RadarAI" />
         </div>
         <div>
           <h1 class="brand-title">RadarAI</h1>
@@ -134,9 +128,9 @@
 
       <div class="user-profile-box desktop-only-profile">
         <div class="user-card-mini">
-          <div id="sidebarAvatar" class="avatar-circle">D</div>
+          <div id="sidebarAvatar" class="avatar-circle">T</div>
           <div class="user-meta">
-            <strong id="sidebarUserName">Daus</strong>
+            <strong id="sidebarUserName">Tamu</strong>
             <span id="sidebarUserStatus">Mode Tamu</span>
           </div>
         </div>
@@ -215,7 +209,7 @@
       <div class="glass-panel mobile-account-card">
         <div class="mobile-acc-row">
           <div>
-            <strong id="mobileUserGreeting">Halo, Daus</strong>
+            <strong id="mobileUserGreeting">Selamat Datang</strong>
             <div id="mobileUserSub" class="hint-text">Sinkronkan akun Google & install ke HP</div>
           </div>
           <div class="mobile-acc-actions">
@@ -239,7 +233,7 @@
         </div>
 
         <p id="aiGreetingText" class="ai-message">
-          Menganalisis indikator pasar terkini...
+          Selamat datang, menganalisis indikator pasar terkini...
         </p>
 
         <div class="date-schedule-grid">
@@ -387,9 +381,8 @@
     }
 
     /* =====================================================================
-       Navigasi Sidebar Aktif di PC/Tablet & Pertahankan Ikon SVG Minimalis
+       Sinkronisasi Logo (/favicon.jpg), Ikon Sidebar SVG & Sapaan Mode Tamu
        ===================================================================== */
-    const CLEAN_BRAND_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18V10"/><path d="M12 18V6"/><path d="M18 18v-5"/><circle cx="6" cy="7" r="1.5" fill="currentColor" stroke="none"/><circle cx="12" cy="3.5" r="1.5" fill="currentColor" stroke="none"/><circle cx="18" cy="10" r="1.5" fill="currentColor" stroke="none"/></svg>';
     const CLEAN_NAV_SVGS = {
       chart: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>',
       ai: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3Z"/></svg>',
@@ -397,12 +390,24 @@
       academy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>'
     };
 
-    function enforceCleanIcons() {
+    function isGuestSession() {
+      const logoutBtn = document.getElementById("googleLogoutBtn");
+      const statusEl = document.getElementById("sidebarUserStatus");
+      const isLoggedOutBtn = !logoutBtn || logoutBtn.style.display === "none";
+      const isGuestText = statusEl && statusEl.textContent.toLowerCase().includes("tamu");
+      return isLoggedOutBtn || isGuestText;
+    }
+
+    function enforceBrandAndGuestUI() {
+      // 1. Samakan semua logo aplikasi memakai /favicon.jpg
       document.querySelectorAll(".brand-logo").forEach((el) => {
-        if (!el.querySelector("svg[data-radar-clean]")) {
-          el.innerHTML = CLEAN_BRAND_SVG.replace("<svg ", '<svg data-radar-clean="1" ');
+        const img = el.querySelector("img");
+        if (!img || !img.getAttribute("src")?.includes("favicon.jpg")) {
+          el.innerHTML = '<img src="/favicon.jpg" alt="RadarAI" />';
         }
       });
+
+      // 2. Kunci ikon garis SVG di menu sidebar
       document.querySelectorAll(".nav-btn").forEach((btn) => {
         const key = btn.dataset.target || "chart";
         const iconSpan = btn.querySelector(".nav-icon");
@@ -410,6 +415,26 @@
           iconSpan.innerHTML = CLEAN_NAV_SVGS[key];
         }
       });
+
+      // 3. Jika sedang Mode Tamu (belum login Google), gunakan sapaan netral tanpa nama Daus
+      if (isGuestSession()) {
+        const nameEl = document.getElementById("sidebarUserName");
+        if (nameEl && nameEl.textContent.trim().toLowerCase() === "daus") {
+          nameEl.textContent = "Tamu";
+        }
+        const avatarEl = document.getElementById("sidebarAvatar");
+        if (avatarEl && avatarEl.textContent.trim().toUpperCase() === "D") {
+          avatarEl.textContent = "T";
+        }
+        const mobGreet = document.getElementById("mobileUserGreeting");
+        if (mobGreet && mobGreet.textContent.toLowerCase().includes("daus")) {
+          mobGreet.textContent = "Selamat Datang";
+        }
+        const aiMsg = document.getElementById("aiGreetingText");
+        if (aiMsg && /halo,?\s*daus/i.test(aiMsg.textContent)) {
+          aiMsg.textContent = aiMsg.textContent.replace(/halo,?\s*daus/gi, "Selamat datang");
+        }
+      }
     }
 
     function handleSidebarNav(target, btnEl) {
@@ -434,10 +459,15 @@
       }
     }
 
-    window.addEventListener("DOMContentLoaded", enforceCleanIcons);
+    window.addEventListener("DOMContentLoaded", () => {
+      enforceBrandAndGuestUI();
+      const observer = new MutationObserver(() => enforceBrandAndGuestUI());
+      observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+    });
+
     window.addEventListener("load", () => {
-      enforceCleanIcons();
-      setTimeout(enforceCleanIcons, 500);
+      enforceBrandAndGuestUI();
+      setTimeout(enforceBrandAndGuestUI, 500);
     });
   </script>
 </body>
