@@ -498,6 +498,58 @@
       }
     }
 
+    /* =====================================================================
+       Smooth Scroll Reveal dengan Intersection Observer (Aman untuk Chart)
+       ===================================================================== */
+    (function initRadarScrollReveal() {
+      if (!("IntersectionObserver" in window)) return;
+
+      const revealObserver = new IntersectionObserver(
+        (entries, obs) => {
+          entries.forEach((entry) => {
+            if (entry.isIntersecting) {
+              entry.target.classList.add("is-visible");
+              obs.unobserve(entry.target);
+            }
+          });
+        },
+        {
+          threshold: 0.06,
+          rootMargin: "0px 0px -10px 0px",
+        }
+      );
+
+      function bindRevealTargets() {
+        const selectors = [
+          ".trending-strip",
+          ".workforce-card",
+          ".risk-card",
+          ".academy-mini",
+          ".trend-item",
+          ".wf-item",
+        ];
+
+        document.querySelectorAll(selectors.join(",")).forEach((el, idx) => {
+          if (el.dataset.revealBound) return;
+          el.dataset.revealBound = "1";
+          el.style.transitionDelay = `${Math.min((idx % 4) * 45, 180)}ms`;
+          el.classList.add("reveal-card");
+          revealObserver.observe(el);
+
+          // Pengaman otomatis jika elemen berada di kontainer scroll khusus
+          setTimeout(() => {
+            el.classList.add("is-visible");
+          }, 1400);
+        });
+      }
+
+      window.addEventListener("DOMContentLoaded", () => {
+        bindRevealTargets();
+        const listObserver = new MutationObserver(() => bindRevealTargets());
+        listObserver.observe(document.body, { childList: true, subtree: true });
+      });
+    })();
+
     window.addEventListener("DOMContentLoaded", () => {
       enforceBrandAndGuestUI();
       const observer = new MutationObserver(() => enforceBrandAndGuestUI());

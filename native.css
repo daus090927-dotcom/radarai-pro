@@ -684,3 +684,26 @@ body #chartWrapper.fullscreen-mode {
   padding: 6px 12px;
   cursor: pointer;
 }
+
+/* ---------- Smooth Scroll Reveal (Intersection Observer) ---------- */
+.reveal-card {
+  opacity: 0;
+  transform: translateY(14px);
+  transition:
+    opacity 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity, transform;
+}
+
+.reveal-card.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal-card {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+}
