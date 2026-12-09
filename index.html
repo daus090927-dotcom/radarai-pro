@@ -495,57 +495,87 @@
           const aiInput = document.getElementById("aiPromptInput");
           if (aiInput) setTimeout(() => aiInput.focus({ preventScroll: true }), 350);
         }
+      } else if (typeof window.__refreshScrollReveal === "function") {
+        window.__refreshScrollReveal(true);
       }
     }
 
     /* =====================================================================
-       Smooth Scroll Reveal dengan Intersection Observer (Aman untuk Chart)
+       Fade-in on Scroll (Intersection Observer Multi-Kontainer)
        ===================================================================== */
     (function initRadarScrollReveal() {
       if (!("IntersectionObserver" in window)) return;
 
-      const revealObserver = new IntersectionObserver(
-        (entries, obs) => {
-          entries.forEach((entry) => {
-            if (entry.isIntersecting) {
-              entry.target.classList.add("is-visible");
-              obs.unobserve(entry.target);
-            }
-          });
-        },
-        {
-          threshold: 0.06,
-          rootMargin: "0px 0px -10px 0px",
-        }
-      );
+      const TARGET_SELECTORS = [
+        ".trending-strip",
+        ".workforce-card",
+        ".risk-card",
+        ".academy-mini",
+        ".disclaimer-box",
+        ".trend-item",
+        ".wf-item",
+      ].join(",");
 
-      function bindRevealTargets() {
-        const selectors = [
-          ".trending-strip",
-          ".workforce-card",
-          ".risk-card",
-          ".academy-mini",
-          ".trend-item",
-          ".wf-item",
-        ];
+      function createObserver(rootEl) {
+        return new IntersectionObserver(
+          (entries, obs) => {
+            entries.forEach((entry) => {
+              if (entry.isIntersecting) {
+                requestAnimationFrame(() => {
+                  entry.target.classList.add("is-visible");
+                });
+                obs.unobserve(entry.target);
+              }
+            });
+          },
+          {
+            root: rootEl || null,
+            threshold: 0.08,
+            rootMargin: "0px 0px -24px 0px",
+          }
+        );
+      }
 
-        document.querySelectorAll(selectors.join(",")).forEach((el, idx) => {
+      let windowObserver = null;
+      let rightPanelObserver = null;
+      let mainStageObserver = null;
+
+      function setupObservers() {
+        windowObserver = createObserver(null);
+        const rightPanel = document.querySelector(".right-panel");
+        const mainStage = document.querySelector(".main-stage");
+        if (rightPanel) rightPanelObserver = createObserver(rightPanel);
+        if (mainStage) mainStageObserver = createObserver(mainStage);
+      }
+
+      function bindRevealTargets(reset = false) {
+        if (!windowObserver) setupObservers();
+
+        document.querySelectorAll(TARGET_SELECTORS).forEach((el, idx) => {
+          if (reset) {
+            delete el.dataset.revealBound;
+            el.classList.remove("is-visible");
+          }
           if (el.dataset.revealBound) return;
           el.dataset.revealBound = "1";
-          el.style.transitionDelay = `${Math.min((idx % 4) * 45, 180)}ms`;
+          el.style.transitionDelay = `${Math.min((idx % 4) * 60, 240)}ms`;
           el.classList.add("reveal-card");
-          revealObserver.observe(el);
 
-          // Pengaman otomatis jika elemen berada di kontainer scroll khusus
-          setTimeout(() => {
-            el.classList.add("is-visible");
-          }, 1400);
+          if (el.closest(".right-panel") && rightPanelObserver) {
+            rightPanelObserver.observe(el);
+          } else if (el.closest(".main-stage") && mainStageObserver) {
+            mainStageObserver.observe(el);
+          }
+          windowObserver.observe(el);
         });
       }
 
+      window.__refreshScrollReveal = bindRevealTargets;
+
       window.addEventListener("DOMContentLoaded", () => {
-        bindRevealTargets();
-        const listObserver = new MutationObserver(() => bindRevealTargets());
+        setupObservers();
+        bindRevealTargets(false);
+        const listObserver = new MutationObserver(() => bindRevealTargets(false));
         listObserver.observe(document.body, { childList: true, subtree: true });
       });
     })();

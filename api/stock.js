@@ -1,142 +1,247 @@
-// =========================================================
-// API/STOCK.JS — Data saham IHSG & global (Yahoo Finance)
-// Perbaikan: % perubahan harian benar, 4H = gabungan 4 jam,
-// cache per-timeframe, validasi simbol, CORS bisa dikunci.
-// =========================================================
+// api/stock.js — Universal Market Feed (Saham IDX/US, Komoditas Emas/Minyak, Forex, Indeks & ETF)
 
-const cache = new Map();
-const TTL_MS = 30 * 1000;
-
-const TF_MAP = {
-  "1m": { i: "5m", r: "1mo", agg: 0 },
-  "5m": { i: "5m", r: "1mo", agg: 0 },
-  "15m": { i: "15m", r: "60d", agg: 0 },
-  "1h": { i: "60m", r: "6mo", agg: 0 },
-  "4h": { i: "60m", r: "6mo", agg: 4 * 3600 },
-  "1d": { i: "1d", r: "5y", agg: 0 }
+const SYMBOL_ALIASES = {
+  EMAS: "GC=F",
+  GOLD: "GC=F",
+  XAUUSD: "GC=F",
+  "XAU/USD": "GC=F",
+  PERAK: "SI=F",
+  SILVER: "SI=F",
+  XAGUSD: "SI=F",
+  "XAG/USD": "SI=F",
+  MINYAK: "CL=F",
+  OIL: "CL=F",
+  WTI: "CL=F",
+  EURUSD: "EURUSD=X",
+  "EUR/USD": "EURUSD=X",
+  GBPUSD: "GBPUSD=X",
+  "GBP/USD": "GBPUSD=X",
+  USDJPY: "USDJPY=X",
+  "USD/JPY": "USDJPY=X",
+  USDIDR: "USDIDR=X",
+  "USD/IDR": "USDIDR=X",
+  RUPIAH: "USDIDR=X",
+  AUDUSD: "AUDUSD=X",
+  "AUD/USD": "AUDUSD=X",
+  IHSG: "^JKSE",
+  JKSE: "^JKSE",
+  NASDAQ: "^IXIC",
+  IXIC: "^IXIC",
+  SP500: "^GSPC",
+  "S&P500": "^GSPC",
+  GSPC: "^GSPC",
+  DOWJONES: "^DJI",
+  DJI: "^DJI",
 };
 
-function setCors(req, res) {
-  const allowed = (process.env.ALLOWED_ORIGIN || "").split(",").map((s) => s.trim()).filter(Boolean);
-  const origin = req.headers.origin;
-  if (allowed.length === 0) res.setHeader("Access-Control-Allow-Origin", "*");
-  else if (origin && allowed.includes(origin)) {
-    res.setHeader("Access-Control-Allow-Origin", origin);
-    res.setHeader("Vary", "Origin");
-  }
-}
+const GLOBAL_NON_IDX = new Set([
+  "SPY", "QQQ", "DIA", "IWM", "GLD", "SLV", "USO", "VOO", "VTI",
+  "AAPL", "MSFT", "NVDA", "TSLA", "GOOGL", "AMZN", "META", "NFLX",
+]);
 
-// Gabungkan candle kecil jadi candle besar (mis. 60m -> 4h), rata sesuai jam bursa lokal
-function aggregate(candles, offset, secs) {
-  const out = [];
-  let cur = null;
-  let key = null;
-  for (const c of candles) {
-    const k = Math.floor((c.time + offset) / secs);
-    if (k !== key) {
-      if (cur) out.push(cur);
-      key = k;
-      cur = { ...c };
-    } else {
-      cur.high = Math.max(cur.high, c.high);
-      cur.low = Math.min(cur.low, c.low);
-      cur.close = c.close;
-      cur.volume += c.volume;
+function normalizeSymbol(raw) {
+  let sym = decodeURIComponent(String(raw || "BBCA.JK")).trim().toUpperCase();
+
+  // Jika frontend sempat menempelkan .JK pada simbol global/forex/komoditas/indeks, bersihkan
+  if (sym.endsWith(".JK")) {
+    const base = sym.slice(0, -3);
+    if (
+      base.includes("=") ||
+      base.startsWith("^") ||
+      SYMBOL_ALIASES[base] ||
+      GLOBAL_NON_IDX.has(base)
+    ) {
+      sym = base;
     }
   }
-  if (cur) out.push(cur);
-  return out;
+
+  if (SYMBOL_ALIASES[sym]) {
+    return SYMBOL_ALIASES[sym];
+  }
+
+  // Jika 4 huruf murni tanpa akhiran dan bukan saham/ETF global, anggap saham IDX (.JK)
+  if (/^[A-Z]{4}$/.test(sym) && !GLOBAL_NON_IDX.has(sym)) {
+    return `${sym}.JK`;
+  }
+
+  return sym;
 }
 
-export default async function handler(req, res) {
-  setCors(req, res);
-  const { symbol, interval } = req.query || {};
-
-  if (!symbol) return res.status(400).json({ error: "Parameter symbol wajib diisi" });
-
-  const cleanSymbol = String(symbol).trim().toUpperCase();
-  if (!/^[A-Z0-9.^=-]{1,15}$/.test(cleanSymbol)) {
-    return res.status(400).json({ error: "Format simbol tidak valid" });
+function mapIntervalAndRange(tfRaw) {
+  const tf = String(tfRaw || "4h").toLowerCase();
+  if (tf === "15m" || tf === "5m" || tf === "30m") {
+    return { yahooInterval: "15m", yahooRange: "5d", groupBy4: false };
   }
-
-  const tf = TF_MAP[String(interval || "1d").toLowerCase()] ? String(interval || "1d").toLowerCase() : "1d";
-  const cfg = TF_MAP[tf];
-  const cacheKey = `${cleanSymbol}_${tf}`;
-
-  const hit = cache.get(cacheKey);
-  if (hit && Date.now() - hit.time < TTL_MS) {
-    return res.status(200).json({ ...hit.payload, cached: true });
+  if (tf === "1h" || tf === "60m") {
+    return { yahooInterval: "1h", yahooRange: "1mo", groupBy4: false };
   }
+  if (tf === "4h" || tf === "2h") {
+    // Yahoo Finance tidak punya 4h native -> tarik 1h lalu gabung 4 lilin menjadi 4H asli
+    return { yahooInterval: "1h", yahooRange: "3mo", groupBy4: true };
+  }
+  if (tf === "1wk" || tf === "1w") {
+    return { yahooInterval: "1wk", yahooRange: "2y", groupBy4: false };
+  }
+  return { yahooInterval: "1d", yahooRange: "1y", groupBy4: false };
+}
+
+function aggregateFourHourCandles(candles) {
+  if (candles.length < 8) return candles;
+  const grouped = [];
+  for (let i = 0; i < candles.length; i += 4) {
+    const chunk = candles.slice(i, i + 4);
+    if (!chunk.length) continue;
+    grouped.push({
+      time: chunk[0].time,
+      open: chunk[0].open,
+      high: Math.max(...chunk.map((c) => c.high)),
+      low: Math.min(...chunk.map((c) => c.low)),
+      close: chunk[chunk.length - 1].close,
+      volume: chunk.reduce((sum, c) => sum + (c.volume || 0), 0),
+    });
+  }
+  return grouped;
+}
+
+async function fetchYahooChart(symbol, yahooInterval, yahooRange) {
+  const hosts = ["query1.finance.yahoo.com", "query2.finance.yahoo.com"];
+  const headers = {
+    "User-Agent":
+      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    Accept: "application/json",
+  };
+
+  for (const host of hosts) {
+    try {
+      const url = `https://${host}/v8/finance/chart/${encodeURIComponent(
+        symbol
+      )}?interval=${yahooInterval}&range=${yahooRange}&includePrePost=false`;
+      const res = await fetch(url, {
+        headers,
+        signal: AbortSignal.timeout(7500),
+      });
+      if (!res.ok) continue;
+      const json = await res.json();
+      const result = json?.chart?.result?.[0];
+      if (result && Array.isArray(result.timestamp) && result.timestamp.length > 0) {
+        return result;
+      }
+    } catch {
+      // Coba host cadangan berikutnya
+    }
+  }
+  return null;
+}
+
+module.exports = async function handler(req, res) {
+  res.setHeader("Access-Control-Allow-Origin", "*");
+  res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+  if (req.method === "OPTIONS") return res.status(200).end();
 
   try {
-    const url = `https://query2.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(cleanSymbol)}?interval=${cfg.i}&range=${cfg.r}`;
-    const response = await fetch(url, {
-      headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36" },
-      signal: AbortSignal.timeout(9000)
-    });
+    const rawSymbol = req.query.symbol || req.query.ticker || "BBCA.JK";
+    const rawTf = req.query.interval || req.query.tf || "4h";
+    const symbol = normalizeSymbol(rawSymbol);
+    const { yahooInterval, yahooRange, groupBy4 } = mapIntervalAndRange(rawTf);
 
-    if (!response.ok) {
-      return res.status(response.status === 404 ? 404 : 502).json({ error: "Gagal mengambil data bursa" });
+    let result = await fetchYahooChart(symbol, yahooInterval, yahooRange);
+
+    // Fallback otomatis ke grafik harian (1d) jika aset tertentu tidak punya data intraday
+    if (!result && yahooInterval !== "1d") {
+      result = await fetchYahooChart(symbol, "1d", "1y");
     }
 
-    const json = await response.json();
-    const result = json?.chart?.result?.[0];
-    if (!result || !Array.isArray(result.timestamp)) {
-      return res.status(404).json({ error: "Data saham tidak ditemukan" });
-    }
-
-    const offset = Number(result.meta?.gmtoffset || 0);
-    const ts = result.timestamp;
-    const q = result.indicators?.quote?.[0] || {};
-    let candles = [];
-    const seen = new Set();
-
-    for (let i = 0; i < ts.length; i++) {
-      if (q.open?.[i] == null || q.high?.[i] == null || q.low?.[i] == null || q.close?.[i] == null) continue;
-      if (seen.has(ts[i])) continue;
-      seen.add(ts[i]);
-      candles.push({
-        time: ts[i],
-        open: Number(q.open[i]),
-        high: Number(q.high[i]),
-        low: Number(q.low[i]),
-        close: Number(q.close[i]),
-        volume: Number(q.volume?.[i] || 0)
+    if (!result) {
+      return res.status(200).json({
+        ok: false,
+        symbol,
+        error: `Data pasar untuk ${symbol} sedang tidak tersedia.`,
+        candles: [],
+        data: [],
       });
     }
 
-    if (candles.length === 0) return res.status(404).json({ error: "Data saham kosong" });
+    const meta = result.meta || {};
+    const timestamps = result.timestamp || [];
+    const quote = result.indicators?.quote?.[0] || {};
+    const opens = quote.open || [];
+    const highs = quote.high || [];
+    const lows = quote.low || [];
+    const closes = quote.close || [];
+    const volumes = quote.volume || [];
 
-    // Penutupan KEMARIN = close candle terakhir dari hari bursa sebelumnya
-    const lastDay = Math.floor((candles[candles.length - 1].time + offset) / 86400);
-    let prevClose = null;
-    for (let i = candles.length - 1; i >= 0; i--) {
-      if (Math.floor((candles[i].time + offset) / 86400) < lastDay) {
-        prevClose = candles[i].close;
-        break;
+    // Bersihkan lilin null/NaN dan pastikan waktu selalu urut naik (wajib untuk LightweightCharts)
+    const seenTimes = new Set();
+    let candles = [];
+
+    for (let i = 0; i < timestamps.length; i++) {
+      const t = Number(timestamps[i]);
+      const o = Number(opens[i]);
+      const h = Number(highs[i]);
+      const l = Number(lows[i]);
+      const c = Number(closes[i]);
+      const v = Number(volumes[i] || 0);
+
+      if (
+        !Number.isFinite(t) ||
+        !Number.isFinite(o) ||
+        !Number.isFinite(h) ||
+        !Number.isFinite(l) ||
+        !Number.isFinite(c) ||
+        o <= 0 ||
+        h <= 0 ||
+        l <= 0 ||
+        c <= 0
+      ) {
+        continue;
       }
+
+      if (seenTimes.has(t)) continue;
+      seenTimes.add(t);
+
+      candles.push({
+        time: t,
+        open: o,
+        high: Math.max(h, o, c),
+        low: Math.min(l, o, c),
+        close: c,
+        volume: Number.isFinite(v) ? v : 0,
+      });
     }
-    if (prevClose == null) prevClose = result.meta?.previousClose ?? result.meta?.chartPreviousClose ?? candles[0].open;
 
-    if (cfg.agg) candles = aggregate(candles, offset, cfg.agg);
+    candles.sort((a, b) => a.time - b.time);
 
-    const trimmed = candles.slice(-1500);
-    const livePrice = result.meta?.regularMarketPrice || trimmed[trimmed.length - 1].close;
-    const changePct = prevClose ? ((livePrice - prevClose) / prevClose) * 100 : 0;
+    if (groupBy4 && candles.length >= 12) {
+      candles = aggregateFourHourCandles(candles);
+    }
 
-    const payload = {
-      symbol: cleanSymbol,
-      interval: tf,
-      livePrice,
-      prevClose,
-      changePct,
-      delayed: cleanSymbol.endsWith(".JK"), // data IDX dari Yahoo umumnya tertunda
-      candles: trimmed
-    };
+    const lastCandle = candles[candles.length - 1] || {};
+    const prevCandle = candles[candles.length - 2] || lastCandle;
+    const price = Number(meta.regularMarketPrice) || lastCandle.close || 0;
+    const prevClose =
+      Number(meta.chartPreviousClose || meta.previousClose) || prevCandle.close || price;
+    const changePercent =
+      prevClose > 0 ? +(((price - prevClose) / prevClose) * 100).toFixed(2) : 0;
 
-    cache.set(cacheKey, { time: Date.now(), payload });
-    return res.status(200).json(payload);
+    return res.status(200).json({
+      ok: true,
+      symbol,
+      name: meta.shortName || meta.symbol || symbol,
+      currency: meta.currency || (symbol.endsWith(".JK") || symbol === "^JKSE" ? "IDR" : "USD"),
+      price,
+      regularMarketPrice: price,
+      previousClose: prevClose,
+      changePercent,
+      candles,
+      data: candles,
+    });
   } catch (err) {
-    return res.status(500).json({ error: "Server gagal memproses data saham" });
+    return res.status(200).json({
+      ok: false,
+      error: err.message,
+      candles: [],
+      data: [],
+    });
   }
-}
+};
