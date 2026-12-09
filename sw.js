@@ -1,23 +1,6 @@
-const CACHE_NAME = "radarai-v1";
-const STATIC_ASSETS = [
-  "./",
-  "./index.html",
-  "./style.css",
-  "./native.css",
-  "./analyzer.js",
-  "./firebase-agents.js",
-  "./fast-ticks.js",
-  "./academy.js",
-  "./app.js",
-  "./pro-modules.js",
-  "./ui-pro.js",
-  "./manifest.json"
-];
+const CACHE_NAME = "radarai-v14-live";
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(STATIC_ASSETS)).catch(() => {})
-  );
   self.skipWaiting();
 });
 
@@ -31,25 +14,23 @@ self.addEventListener("activate", (event) => {
 });
 
 self.addEventListener("fetch", (event) => {
-  const url = event.request.url;
-  if (
-    event.request.method !== "GET" ||
-    url.includes("/api/") ||
-    url.includes("binance") ||
-    url.includes("firebase") ||
-    url.includes("googleapis") ||
-    url.includes("coingecko")
-  ) {
+  const req = event.request;
+  if (req.method !== "GET") return;
+
+  // Selalu ambil data API langsung dari internet (jangan pernah pakai cache offline)
+  if (req.url.includes("/api/") || req.url.includes("binance") || req.url.includes("yahoo")) {
+    event.respondWith(fetch(req));
     return;
   }
 
+  // Network-first untuk HTML, CSS, dan JS agar update terbaru langsung aktif
   event.respondWith(
-    fetch(event.request)
+    fetch(req)
       .then((res) => {
-        const clone = res.clone();
-        caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+        const copy = res.clone();
+        caches.open(CACHE_NAME).then((cache) => cache.put(req, copy)).catch(() => {});
         return res;
       })
-      .catch(() => caches.match(event.request))
+      .catch(() => caches.match(req))
   );
 });

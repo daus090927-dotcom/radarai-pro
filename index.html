@@ -203,6 +203,7 @@
               <h2 id="activeAssetName">Bitcoin (BTC)</h2>
               <span id="apiStatusBadge" class="status-badge live">● Menghubungkan...</span>
               <button id="favAssetBtn" class="fav-btn" onclick="toggleFavoriteAsset()">☆ Simpan</button>
+              <button type="button" class="fav-btn" style="background:rgba(16,185,129,0.2);border-color:rgba(16,185,129,0.45);color:#34d399;" onclick="openOfficialBrokerModal()">🏦 Pembelian Resmi</button>
             </div>
             <div class="price-numbers">
               <span id="livePrice" class="mono-price">Memuat...</span>
@@ -357,7 +358,7 @@
 
       <!-- Disclaimer Bertanggung Jawab -->
       <div class="disclaimer-box">
-        ℹ️ Data harga ditarik dari API pasar publik (Binance, CoinGecko, Yahoo Finance). Proyeksi tanggal & skor AI bersifat alat bantu edukasi analisis, bukan jaminan keuntungan mutlak.
+        ℹ️ Data harga ditarik dari API pasar publik (Binance, CoinGecko, Yahoo Finance, Stooq & ECB). Proyeksi tanggal & skor AI bersifat alat bantu edukasi analisis, bukan jaminan keuntungan mutlak.
       </div>
     </aside>
   </div>
@@ -370,6 +371,17 @@
         <button class="close-modal-btn" onclick="closeAcademyModal()">✕ Tutup</button>
       </div>
       <div id="academyModalBody" class="modal-body-scroll"></div>
+    </div>
+  </div>
+
+  <!-- MODAL BURSA & PLATFORM PEMBELIAN RESMI (ANTI-404) -->
+  <div id="officialBrokerModal" class="modal-backdrop" style="display: none;" onclick="if(event.target===this) closeOfficialBrokerModal()">
+    <div class="modal-window glass-panel" style="max-width: 540px;">
+      <div class="modal-top-bar">
+        <strong style="font-size: 15px; color: #ffffff;">🏦 Jalur Pembelian Resmi (Berizin OJK & Bappebti)</strong>
+        <button class="close-modal-btn" onclick="closeOfficialBrokerModal()">✕ Tutup</button>
+      </div>
+      <div class="modal-body-scroll" id="officialBrokerBody" style="display: flex; flex-direction: column; gap: 10px;"></div>
     </div>
   </div>
 
@@ -387,7 +399,7 @@
 
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
-        navigator.serviceWorker.register("./sw.js").catch(() => {});
+        navigator.serviceWorker.register("./sw.js").then((reg) => reg.update()).catch(() => {});
       });
     }
 
@@ -411,6 +423,146 @@
         if (btnMobile) btnMobile.style.display = "none";
       }
       deferredInstallPrompt = null;
+    }
+
+    /* =====================================================================
+       Modal Pembelian Resmi Anti-404 (OJK & Bappebti)
+       ===================================================================== */
+    const OFFICIAL_PLATFORMS = {
+      crypto: [
+        { name: "Indodax", desc: "Bursa kripto resmi terdaftar Bappebti & OJK", url: "https://indodax.com/market" },
+        { name: "Tokocrypto", desc: "Exchange kripto berizin resmi di Indonesia", url: "https://www.tokocrypto.com/trade" },
+        { name: "Pintu", desc: "Aplikasi investasi kripto ramah pemula berizin resmi", url: "https://pintu.co.id" },
+      ],
+      stock: [
+        { name: "Stockbit Sekuritas", desc: "Beli saham IHSG resmi terdaftar & diawasi OJK", url: "https://stockbit.com" },
+        { name: "Ajaib Sekuritas", desc: "Platform saham & reksa dana resmi berizin OJK", url: "https://ajaib.co.id" },
+        { name: "IPOT (Indo Premier)", desc: "Sekuritas resmi Bursa Efek Indonesia (BEI)", url: "https://www.indopremier.com" },
+      ],
+      commodity: [
+        { name: "Pluang (Emas & Komoditas)", desc: "Investasi emas digital & komoditas berizin Bappebti", url: "https://pluang.com" },
+        { name: "Pegadaian Digital", desc: "Tabungan emas fisik resmi BUMN diawasi OJK", url: "https://digital.pegadaian.co.id" },
+        { name: "Treasury", desc: "Platform jual beli emas digital berizin Bappebti", url: "https://www.treasury.id" },
+      ],
+      forex: [
+        { name: "MIFX (Monex Investindo Futures)", desc: "Pialang forex & indeks global resmi berizin Bappebti", url: "https://mifx.com" },
+        { name: "HFX Internasional Berjangka", desc: "Trading forex & komoditas legal terdaftar Bappebti", url: "https://www.hfx.co.id" },
+      ],
+      index: [
+        { name: "MIFX (Kontrak Indeks NASDAQ/S&P)", desc: "Pialang berjangka indeks global berizin Bappebti", url: "https://mifx.com" },
+        { name: "IPOT / Stockbit (ETF & Indeks IDX)", desc: "Investasi indeks & ETF resmi terdaftar OJK", url: "https://stockbit.com" },
+      ],
+    };
+
+    function openOfficialBrokerModal() {
+      const activePill = document.querySelector(".asset-pill.active");
+      const cat = activePill?.dataset?.cat || "crypto";
+      const assetName = document.getElementById("activeAssetName")?.textContent || "Aset Terpilih";
+      const list = OFFICIAL_PLATFORMS[cat] || OFFICIAL_PLATFORMS.crypto;
+
+      const bodyEl = document.getElementById("officialBrokerBody");
+      const modalEl = document.getElementById("officialBrokerModal");
+      if (!bodyEl || !modalEl) return;
+
+      bodyEl.innerHTML = `
+        <p style="font-size:12.5px;color:#cbd5e1;line-height:1.5;margin:0 0 4px;">
+          RadarAI hanya menyediakan analisis edukasi & simulasi. Untuk transaksi uang asli pada <strong style="color:#ffffff;">${assetName}</strong>, gunakan platform resmi berizin berikut:
+        </p>
+        ${list
+          .map(
+            (p) => `
+          <a href="${p.url}" target="_blank" rel="noopener noreferrer"
+             style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;border-radius:16px;background:rgba(124,58,237,0.16);border:1px solid rgba(167,139,250,0.35);text-decoration:none;color:#ffffff;">
+            <div>
+              <strong style="display:block;font-size:13.5px;color:#ffffff;">${p.name}</strong>
+              <span style="font-size:11.5px;color:#cbd5e1;">${p.desc}</span>
+            </div>
+            <span style="padding:6px 12px;border-radius:999px;background:#ffffff;color:#0f0d1f;font-size:11px;font-weight:800;white-space:nowrap;">Buka ↗</span>
+          </a>`
+          )
+          .join("")}
+      `;
+      modalEl.style.display = "flex";
+    }
+
+    function closeOfficialBrokerModal() {
+      const modalEl = document.getElementById("officialBrokerModal");
+      if (modalEl) modalEl.style.display = "none";
+    }
+
+    // Cegah semua tombol/link "Pembelian Resmi" lama membuka route 404
+    document.addEventListener(
+      "click",
+      (e) => {
+        const trigger = e.target.closest("a, button");
+        if (!trigger) return;
+        const label = (trigger.textContent || "").toLowerCase();
+        const href = (trigger.getAttribute("href") || "").toLowerCase();
+        const id = (trigger.id || "").toLowerCase();
+
+        if (
+          label.includes("pembelian resmi") ||
+          label.includes("beli resmi") ||
+          label.includes("bursa resmi") ||
+          id.includes("broker") ||
+          href.includes("pembelian") ||
+          href.includes("beli-resmi") ||
+          href === "/broker"
+        ) {
+          if (!trigger.closest("#officialBrokerModal")) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            openOfficialBrokerModal();
+          }
+        }
+      },
+      true
+    );
+
+    /* =====================================================================
+       Sinkronisasi Feed Komoditas / Forex / Indeks Agar Tidak Pernah Offline
+       ===================================================================== */
+    async function syncNonCryptoFeed() {
+      const activePill = document.querySelector(".asset-pill.active");
+      const symbol = activePill?.dataset?.symbol || "BTCUSDT";
+      if (symbol.endsWith("USDT")) return;
+
+      const activeTf = document.querySelector(".tf-btn.active")?.dataset?.tf || "4h";
+      const badge = document.getElementById("apiStatusBadge");
+      if (badge) {
+        badge.textContent = "● Memuat Pasar...";
+        badge.className = "status-badge live";
+      }
+
+      try {
+        const res = await fetch(`/api/stock?symbol=${encodeURIComponent(symbol)}&interval=${activeTf}`);
+        const data = await res.json();
+        if (data?.ok && data.price > 0) {
+          if (badge) {
+            badge.textContent = `● Live (${data.source || "Market"})`;
+            badge.className = "status-badge live";
+          }
+          const priceEl = document.getElementById("livePrice");
+          const changeEl = document.getElementById("priceChange");
+          const cur = activePill?.dataset?.currency || data.currency || "USD";
+
+          if (priceEl && (priceEl.textContent.includes("Memuat") || priceEl.textContent.includes("Offline") || priceEl.textContent === "-")) {
+            const formatted =
+              cur === "IDR"
+                ? `Rp ${Math.round(data.price).toLocaleString("id-ID")}`
+                : cur === "JPY"
+                ? `¥${data.price.toLocaleString("en-US", { maximumFractionDigits: 2 })}`
+                : `$${data.price.toLocaleString("en-US", { minimumFractionDigits: data.price < 10 ? 4 : 2, maximumFractionDigits: data.price < 10 ? 4 : 2 })}`;
+            priceEl.textContent = formatted;
+          }
+
+          if (changeEl && typeof data.changePercent === "number") {
+            const sign = data.changePercent >= 0 ? "+" : "";
+            changeEl.textContent = `${sign}${data.changePercent}%`;
+            changeEl.className = `change-pill ${data.changePercent >= 0 ? "positive" : "negative"}`;
+          }
+        }
+      } catch {}
     }
 
     /* =====================================================================
@@ -471,9 +623,16 @@
       document.querySelectorAll(".cat-tab").forEach((t) => t.classList.remove("active"));
       if (btn) btn.classList.add("active");
 
-      document.querySelectorAll("#assetSelectorList .asset-pill").forEach((pill) => {
+      const pills = Array.from(document.querySelectorAll("#assetSelectorList .asset-pill"));
+      pills.forEach((pill) => {
         pill.style.display = cat === "all" || pill.dataset.cat === cat ? "" : "none";
       });
+
+      // Otomatis pilih aset pertama di kategori tersebut agar langsung terbuka
+      if (cat !== "all") {
+        const firstVisible = pills.find((p) => p.dataset.cat === cat);
+        if (firstVisible) firstVisible.click();
+      }
     }
 
     function handleSidebarNav(target, btnEl) {
@@ -491,17 +650,13 @@
           targetEl.classList.add("card-focus-glow");
           setTimeout(() => targetEl.classList.remove("card-focus-glow"), 1600);
         }
-        if (target === "ai") {
-          const aiInput = document.getElementById("aiPromptInput");
-          if (aiInput) setTimeout(() => aiInput.focus({ preventScroll: true }), 350);
-        }
       } else if (typeof window.__refreshScrollReveal === "function") {
         window.__refreshScrollReveal(true);
       }
     }
 
     /* =====================================================================
-       Fade-in on Scroll (Intersection Observer Multi-Kontainer)
+       Fade-in on Scroll (Intersection Observer)
        ===================================================================== */
     (function initRadarScrollReveal() {
       if (!("IntersectionObserver" in window)) return;
@@ -530,26 +685,24 @@
           },
           {
             root: rootEl || null,
-            threshold: 0.08,
-            rootMargin: "0px 0px -24px 0px",
+            threshold: 0.1,
+            rootMargin: "0px 0px -20px 0px",
           }
         );
       }
 
-      let windowObserver = null;
-      let rightPanelObserver = null;
-      let mainStageObserver = null;
-
-      function setupObservers() {
-        windowObserver = createObserver(null);
-        const rightPanel = document.querySelector(".right-panel");
-        const mainStage = document.querySelector(".main-stage");
-        if (rightPanel) rightPanelObserver = createObserver(rightPanel);
-        if (mainStage) mainStageObserver = createObserver(mainStage);
-      }
+      let windowObs = null;
+      let rightObs = null;
+      let mainObs = null;
 
       function bindRevealTargets(reset = false) {
-        if (!windowObserver) setupObservers();
+        if (!windowObs) {
+          windowObs = createObserver(null);
+          const rp = document.querySelector(".right-panel");
+          const ms = document.querySelector(".main-stage");
+          if (rp) rightObs = createObserver(rp);
+          if (ms) mainObs = createObserver(ms);
+        }
 
         document.querySelectorAll(TARGET_SELECTORS).forEach((el, idx) => {
           if (reset) {
@@ -558,22 +711,18 @@
           }
           if (el.dataset.revealBound) return;
           el.dataset.revealBound = "1";
-          el.style.transitionDelay = `${Math.min((idx % 4) * 60, 240)}ms`;
+          el.style.transitionDelay = `${Math.min((idx % 4) * 70, 280)}ms`;
           el.classList.add("reveal-card");
 
-          if (el.closest(".right-panel") && rightPanelObserver) {
-            rightPanelObserver.observe(el);
-          } else if (el.closest(".main-stage") && mainStageObserver) {
-            mainStageObserver.observe(el);
-          }
-          windowObserver.observe(el);
+          if (el.closest(".right-panel") && rightObs) rightObs.observe(el);
+          if (el.closest(".main-stage") && mainObs) mainObs.observe(el);
+          windowObs.observe(el);
         });
       }
 
       window.__refreshScrollReveal = bindRevealTargets;
 
       window.addEventListener("DOMContentLoaded", () => {
-        setupObservers();
         bindRevealTargets(false);
         const listObserver = new MutationObserver(() => bindRevealTargets(false));
         listObserver.observe(document.body, { childList: true, subtree: true });
@@ -584,6 +733,13 @@
       enforceBrandAndGuestUI();
       const observer = new MutationObserver(() => enforceBrandAndGuestUI());
       observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+
+      document.addEventListener("click", (e) => {
+        if (e.target.closest(".asset-pill, .tf-btn, .search-asset-form button")) {
+          setTimeout(syncNonCryptoFeed, 350);
+          setTimeout(syncNonCryptoFeed, 1400);
+        }
+      });
     });
 
     window.addEventListener("load", () => {
