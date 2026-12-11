@@ -1,6 +1,6 @@
 /* ==========================================================================
    RadarAI — native.css
-   Unified Royal-Violet Obsidian Fintech UI (HP, Tablet & PC)
+   Clean Analysis-First Dark UI (Terinspirasi RAN Trade — HP, Tablet & PC)
    ========================================================================== */
 
 :root {
@@ -10,18 +10,14 @@
   --nav-h: 64px;
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
 
-  /* Palet Utama Royal-Violet Obsidian */
-  --bg-obsidian: #06060e;
-  --bg-card-top: #141229;
-  --bg-card-bot: #0b0a17;
-  --bg-pill-dark: #181530;
-  --violet-vivid: #7c3aed;
-  --indigo-vivid: #4f46e5;
-  --violet-soft: rgba(124, 58, 237, 0.18);
-  --border-violet: rgba(139, 92, 246, 0.22);
-  --border-glow: rgba(167, 139, 250, 0.45);
-  --emerald-bull: #10b981;
-  --rose-bear: #f43f5e;
+  --bg-obsidian: #060812;
+  --bg-card-top: #0f1429;
+  --bg-card-bot: #090c1a;
+  --bg-pill-dark: #131933;
+  --blue-vivid: #2563eb;
+  --violet-vivid: #6d28d9;
+  --border-subtle: rgba(99, 102, 241, 0.22);
+  --border-glow: rgba(129, 140, 248, 0.45);
 }
 
 html {
@@ -33,8 +29,8 @@ html {
 body {
   background-color: var(--bg-obsidian) !important;
   background-image:
-    radial-gradient(circle at 22% -5%, rgba(124, 58, 237, 0.28), transparent 44%),
-    radial-gradient(circle at 85% 85%, rgba(79, 70, 229, 0.16), transparent 42%) !important;
+    radial-gradient(circle at 20% -5%, rgba(37, 99, 235, 0.24), transparent 45%),
+    radial-gradient(circle at 85% 85%, rgba(109, 40, 217, 0.16), transparent 44%) !important;
   overscroll-behavior-y: none;
   -webkit-font-smoothing: antialiased;
   touch-action: manipulation;
@@ -45,7 +41,6 @@ button,
 .asset-pill,
 .tf-btn,
 .trend-item,
-.lvl-tab,
 .cat-tab {
   -webkit-user-select: none;
   user-select: none;
@@ -54,7 +49,6 @@ button,
 }
 
 button:active,
-.trend-item:active,
 .asset-pill:active,
 .cat-tab:active {
   transform: scale(0.96);
@@ -71,9 +65,9 @@ button:active,
 }
 
 .brand-logo {
-  background: #06060e !important;
-  border: 1px solid rgba(167, 139, 250, 0.45) !important;
-  box-shadow: 0 6px 20px rgba(124, 58, 237, 0.32) !important;
+  background: #060812 !important;
+  border: 1px solid rgba(129, 140, 248, 0.45) !important;
+  box-shadow: 0 6px 20px rgba(37, 99, 235, 0.32) !important;
   display: block !important;
   padding: 0 !important;
   overflow: hidden !important;
@@ -90,7 +84,7 @@ button:active,
   display: block !important;
 }
 
-/* ---------- Kartu Gelap Violet-Obsidian Seragam di Semua Layar ---------- */
+/* ---------- Kartu Analisis Gelap Bersih Seragam ---------- */
 .glass-panel,
 #chartWrapper,
 #rsiChartWrapper,
@@ -100,18 +94,18 @@ button:active,
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
   background: linear-gradient(170deg, var(--bg-card-top) 0%, var(--bg-card-bot) 100%) !important;
-  border: 1px solid var(--border-violet) !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 14px 32px rgba(2, 2, 10, 0.65) !important;
-  border-radius: 22px !important;
+  border: 1px solid var(--border-subtle) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 12px 28px rgba(2, 4, 14, 0.65) !important;
+  border-radius: 20px !important;
   filter: none !important;
 }
 
-/* ---------- Kartu Hero Harga Utama (Gradasi Ungu-Indigo Khas Referensi) ---------- */
+/* ---------- Kartu Hero Harga & Ringkasan Sinyal (Ala RAN Trade) ---------- */
 .market-header,
 .main-stage > .glass-panel:first-child {
-  background: linear-gradient(135deg, #4f46e5 0%, #3b0764 52%, #131126 100%) !important;
+  background: linear-gradient(135deg, #1d4ed8 0%, #311068 55%, #0d1224 100%) !important;
   border: 1px solid var(--border-glow) !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 18px 42px rgba(79, 70, 229, 0.32) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 16px 36px rgba(29, 78, 216, 0.28) !important;
 }
 
 .mono-price {
@@ -119,7 +113,44 @@ button:active,
   letter-spacing: -0.03em;
 }
 
-/* ---------- Tab Filter Kategori & Deretan Pintasan Semua Trading ---------- */
+/* Kartu 4 Pilar Analisis Cepat (Tren, Area Beli, Target, Batas Rugi) */
+.quick-analysis-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+@media (min-width: 768px) {
+  .quick-analysis-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.qa-box {
+  background: rgba(7, 10, 22, 0.65);
+  border: 1px solid rgba(129, 140, 248, 0.22);
+  border-radius: 14px;
+  padding: 8px 10px;
+}
+
+.qa-box span {
+  display: block;
+  font-size: 10.5px;
+  color: #94a3b8;
+  margin-bottom: 2px;
+}
+
+.qa-box strong {
+  display: block;
+  font-size: 12.5px;
+  color: #ffffff;
+  font-weight: 700;
+}
+
+/* ---------- Tab Kategori & Pintasan Instrumen ---------- */
 .asset-cat-tabs {
   display: flex;
   align-items: center;
@@ -136,8 +167,8 @@ button:active,
 .cat-tab {
   padding: 5px 12px;
   border-radius: 999px;
-  border: 1px solid rgba(167, 139, 250, 0.25);
-  background: rgba(12, 10, 26, 0.72);
+  border: 1px solid rgba(129, 140, 248, 0.28);
+  background: rgba(8, 11, 24, 0.72);
   color: #cbd5e1;
   font-size: 11px;
   font-weight: 700;
@@ -145,16 +176,10 @@ button:active,
   cursor: pointer;
 }
 
-.cat-tab:hover {
-  background: rgba(124, 58, 237, 0.25);
-  color: #ffffff;
-}
-
 .cat-tab.active {
   background: #ffffff;
-  color: #0f0d1f;
+  color: #090d1c;
   border-color: #ffffff;
-  box-shadow: 0 4px 14px rgba(255, 255, 255, 0.22);
 }
 
 #assetSelectorList {
@@ -171,45 +196,31 @@ button:active,
   white-space: nowrap;
 }
 
-/* ---------- Tombol Koin & Timeframe Kapsul Ungu Menyala ---------- */
 .asset-pill,
 .tf-btn {
   border-radius: 999px !important;
-  background: rgba(16, 14, 32, 0.88) !important;
-  border: 1px solid rgba(139, 92, 246, 0.24) !important;
+  background: rgba(11, 15, 32, 0.88) !important;
+  border: 1px solid rgba(99, 102, 241, 0.25) !important;
   color: #cbd5e1 !important;
   font-weight: 600 !important;
 }
 
-.asset-pill:hover,
-.tf-btn:hover {
-  background: rgba(124, 58, 237, 0.22) !important;
-  border-color: var(--border-glow) !important;
-  color: #ffffff !important;
-}
-
 .asset-pill.active,
 .tf-btn.active {
-  background: linear-gradient(135deg, var(--violet-vivid), var(--indigo-vivid)) !important;
-  border-color: rgba(221, 214, 254, 0.68) !important;
+  background: linear-gradient(135deg, var(--blue-vivid), var(--violet-vivid)) !important;
+  border-color: rgba(199, 210, 254, 0.7) !important;
   color: #ffffff !important;
   font-weight: 700 !important;
-  box-shadow: 0 4px 18px rgba(124, 58, 237, 0.52) !important;
+  box-shadow: 0 4px 16px rgba(37, 99, 235, 0.45) !important;
 }
 
-/* ---------- Input Pencarian & Tombol Aksi Putih Bersih ("View More" Style) ---------- */
+/* ---------- Input & Tombol Putih Bersih ---------- */
 .search-asset-form input,
 .input-group input {
   border-radius: 999px !important;
-  background: rgba(8, 7, 18, 0.82) !important;
-  border: 1px solid rgba(167, 139, 250, 0.28) !important;
+  background: rgba(6, 9, 20, 0.85) !important;
+  border: 1px solid rgba(129, 140, 248, 0.28) !important;
   color: #ffffff !important;
-}
-
-.search-asset-form input:focus,
-.input-group input:focus {
-  border-color: #a78bfa !important;
-  box-shadow: 0 0 0 3px rgba(124, 58, 237, 0.25) !important;
 }
 
 .search-asset-form button,
@@ -217,55 +228,31 @@ button:active,
 .desktop-only-profile .google-btn {
   border-radius: 999px !important;
   background: #ffffff !important;
-  color: #0f0d1f !important;
+  color: #090d1c !important;
   font-weight: 800 !important;
   border: none !important;
-  box-shadow: 0 6px 18px rgba(255, 255, 255, 0.18) !important;
 }
 
-.search-asset-form button:hover,
-.primary-btn:hover,
-.desktop-only-profile .google-btn:hover {
-  background: #ede9fe !important;
-}
-
-.desktop-only-profile .logout-btn {
-  border-radius: 999px !important;
-  background: rgba(244, 63, 94, 0.14) !important;
-  border: 1px solid rgba(244, 63, 94, 0.35) !important;
-  color: #fda4af !important;
-  font-weight: 700 !important;
-}
-
-/* ---------- Tombol Utama Simulasi Beli (Ungu Elektrik Menyala) ---------- */
 .sim-buy-btn {
-  background: linear-gradient(135deg, var(--violet-vivid), var(--indigo-vivid)) !important;
+  background: linear-gradient(135deg, var(--blue-vivid), var(--violet-vivid)) !important;
   color: #ffffff !important;
-  border: 1px solid rgba(221, 214, 254, 0.45) !important;
+  border: 1px solid rgba(199, 210, 254, 0.45) !important;
   border-radius: 999px !important;
   font-weight: 800 !important;
-  box-shadow: 0 8px 24px rgba(124, 58, 237, 0.42) !important;
 }
 
 /* ---------- Menu Navigasi & Ikon SVG ---------- */
 .nav-btn {
   cursor: pointer !important;
-  pointer-events: auto !important;
   border-radius: 16px !important;
   color: #94a3b8 !important;
   font-weight: 600 !important;
 }
 
-.nav-btn:hover {
-  background: rgba(124, 58, 237, 0.16) !important;
-  color: #f8fafc !important;
-}
-
 .nav-btn.active {
-  background: linear-gradient(135deg, var(--violet-vivid), var(--indigo-vivid)) !important;
+  background: linear-gradient(135deg, var(--blue-vivid), var(--violet-vivid)) !important;
   color: #ffffff !important;
   font-weight: 700 !important;
-  box-shadow: 0 6px 20px rgba(124, 58, 237, 0.46) !important;
 }
 
 .nav-btn .nav-icon {
@@ -275,8 +262,6 @@ button:active,
   width: 20px !important;
   height: 20px !important;
   font-size: 0 !important;
-  line-height: 0 !important;
-  color: inherit !important;
 }
 
 .nav-btn .nav-icon svg {
@@ -286,98 +271,62 @@ button:active,
   display: block !important;
 }
 
-.card-focus-glow {
-  border-color: rgba(167, 139, 250, 0.85) !important;
-  box-shadow: 0 0 0 2px rgba(124, 58, 237, 0.4), 0 18px 40px rgba(124, 58, 237, 0.35) !important;
-}
-
-/* ---------- Toolbar Grafik & Tombol Pendukung ---------- */
-#indicatorControlBar {
-  background: transparent !important;
-  border: none !important;
-  padding: 0 0 8px !important;
-  gap: 8px !important;
-}
-
-#indicatorControlBar > div:first-child {
-  flex-wrap: nowrap !important;
-  overflow-x: auto;
-  gap: 6px !important;
-  scrollbar-width: none;
-}
-
-#indicatorControlBar > div:first-child::-webkit-scrollbar {
-  display: none;
-}
-
-#indicatorControlBar > div:first-child > div {
-  flex: 0 0 auto;
-  flex-wrap: nowrap !important;
-}
-
-#indicatorControlBar.ui-collapsed > div:nth-child(n + 2) {
+/* ---------- SEMBUNYIKAN 20 TOMBOL PRO YANG RUMIT SECARA BAWAAN ---------- */
+body:not(.show-pro-tools) #indicatorControlBar {
   display: none !important;
 }
 
+body.show-pro-tools #indicatorControlBar {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  gap: 6px !important;
+  padding-bottom: 10px !important;
+}
+
 #indicatorControlBar button {
-  white-space: nowrap;
-  flex: 0 0 auto;
   border-radius: 999px !important;
-  font-size: 11px !important;
-  filter: none !important;
-}
-
-#indicatorControlBar button:not(.ui-tools-btn) {
   background: var(--bg-pill-dark) !important;
-  border: 1px solid var(--border-violet) !important;
+  border: 1px solid var(--border-subtle) !important;
   color: #cbd5e1 !important;
-  box-shadow: none !important;
-  font-weight: 600 !important;
+  font-size: 11px !important;
 }
 
-#indicatorControlBar button.active,
-#indicatorControlBar button[aria-pressed="true"] {
-  background: linear-gradient(135deg, var(--violet-vivid), var(--indigo-vivid)) !important;
-  border-color: rgba(221, 214, 254, 0.6) !important;
+#indicatorControlBar button.active {
+  background: linear-gradient(135deg, var(--blue-vivid), var(--violet-vivid)) !important;
   color: #ffffff !important;
-  font-weight: 700 !important;
 }
 
-#indicatorControlBar button[id*="broker"],
-#indicatorControlBar button[id*="Broker"],
-#indicatorControlBar a {
-  background: rgba(16, 185, 129, 0.16) !important;
-  border: 1px solid rgba(16, 185, 129, 0.4) !important;
-  color: #34d399 !important;
-}
-
-.ui-tools-btn {
-  display: inline-flex;
+.chart-clean-header {
+  display: flex;
   align-items: center;
-  gap: 5px;
-  flex: 0 0 auto;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 2px 10px;
+}
+
+.chart-clean-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: #cbd5e1;
+}
+
+.pro-tools-toggle-btn {
   padding: 5px 12px;
   border-radius: 999px;
-  border: 1px solid var(--border-glow);
-  background: var(--violet-soft);
-  color: #ede9fe;
-  font: 700 11px var(--font-sans);
+  background: rgba(37, 99, 235, 0.2);
+  border: 1px solid rgba(129, 140, 248, 0.4);
+  color: #e0e7ff;
+  font-size: 11px;
+  font-weight: 700;
   cursor: pointer;
 }
 
-.ui-tools-btn[aria-expanded="true"] {
-  background: linear-gradient(135deg, var(--violet-vivid), var(--indigo-vivid));
-  color: #ffffff;
-}
-
 .voice-btn,
-#voiceBtn,
-.ai-controls button {
-  background: var(--violet-soft) !important;
+#voiceBtn {
+  background: rgba(37, 99, 235, 0.2) !important;
   border: 1px solid var(--border-glow) !important;
-  color: #ede9fe !important;
+  color: #e0e7ff !important;
   border-radius: 999px !important;
-  box-shadow: none !important;
 }
 
 .native-watchlist-bar {
@@ -386,24 +335,12 @@ button:active,
   gap: 6px;
   overflow-x: auto;
   padding-top: 8px;
-  border-top: 1px solid rgba(167, 139, 250, 0.14);
+  border-top: 1px solid rgba(129, 140, 248, 0.14);
   scrollbar-width: none;
 }
 
 .native-watchlist-bar::-webkit-scrollbar {
   display: none;
-}
-
-.trader-streak-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 11px;
-  border-radius: 999px;
-  background: rgba(16, 185, 129, 0.16);
-  border: 1px solid rgba(16, 185, 129, 0.36);
-  color: #34d399;
-  font: 700 11px var(--font-sans);
 }
 
 body #chartWrapper.fullscreen-mode {
@@ -415,27 +352,9 @@ body #chartWrapper.fullscreen-mode {
 }
 
 /* ==========================================================================
-   1. RESPONSIF HP / MOBILE (<= 767px) — FLOATING BOTTOM DOCK
+   1. RESPONSIF HP / MOBILE (<= 767px)
    ========================================================================== */
-#mobileNativeTopBar {
-  display: none;
-}
-
 @media (max-width: 767px) {
-  #mobileNativeTopBar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    position: sticky;
-    top: 0;
-    z-index: 960;
-    padding: calc(10px + var(--safe-t)) 14px 10px;
-    background: rgba(8, 7, 18, 0.9);
-    border-bottom: 1px solid rgba(139, 92, 246, 0.22);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
-  }
-
   .app-layout {
     padding: 12px 12px calc(var(--nav-h) + var(--safe-b) + 26px) 12px !important;
   }
@@ -479,9 +398,9 @@ body #chartWrapper.fullscreen-mode {
     top: auto !important;
     width: auto !important;
     z-index: 980 !important;
-    border-radius: 26px !important;
+    border-radius: 24px !important;
     border: 1px solid var(--border-glow) !important;
-    background: rgba(14, 12, 28, 0.94) !important;
+    background: rgba(10, 14, 28, 0.95) !important;
     backdrop-filter: blur(18px) !important;
     -webkit-backdrop-filter: blur(18px) !important;
     box-shadow: 0 14px 34px rgba(0, 0, 0, 0.8) !important;
@@ -513,32 +432,16 @@ body #chartWrapper.fullscreen-mode {
     max-width: none;
     max-height: 92dvh;
     border-radius: 26px 26px 0 0 !important;
-    background: #121122 !important;
+    background: #0f1429 !important;
     border-top: 1px solid var(--border-glow) !important;
     padding: 16px 14px calc(16px + var(--safe-b));
-  }
-
-  .modal-window::before {
-    content: "";
-    align-self: center;
-    width: 42px;
-    height: 4px;
-    margin: -4px 0 10px;
-    border-radius: 99px;
-    background: rgba(167, 139, 250, 0.45);
   }
 
   body #ohlcLiveHud {
     max-width: calc(100% - 16px) !important;
     font-size: 10px !important;
-    top: 6px !important;
+    top: 38px !important;
     left: 8px !important;
-  }
-
-  body #chartQuickRightHud {
-    top: auto !important;
-    bottom: 32px !important;
-    right: 62px !important;
   }
 
   body.mobile-tab-ai #chartWrapper,
@@ -555,7 +458,7 @@ body #chartWrapper.fullscreen-mode {
 }
 
 /* ==========================================================================
-   2. RESPONSIF TABLET (768px – 1099px) — RAIL KIRI VIOLET + BENTO 2 KOLOM
+   2. RESPONSIF TABLET & PC
    ========================================================================== */
 @media (min-width: 768px) and (max-width: 1099px) {
   .app-layout {
@@ -575,38 +478,9 @@ body #chartWrapper.fullscreen-mode {
     padding: 14px 8px;
   }
 
-  .brand-box {
-    justify-content: center;
-    padding-bottom: 10px;
-  }
-
-  .brand-box > div:last-child {
-    display: none !important;
-  }
-
-  .desktop-only-profile {
-    display: flex !important;
-    flex-direction: column;
-    align-items: center;
-    gap: 6px;
-    border-top: 1px solid var(--border-violet) !important;
-    padding-top: 10px !important;
-  }
-
-  .desktop-only-profile .user-card-mini {
-    justify-content: center;
-    padding: 0;
-  }
-
+  .brand-box > div:last-child,
   .desktop-only-profile .user-meta {
     display: none !important;
-  }
-
-  .desktop-only-profile .google-btn,
-  .desktop-only-profile .logout-btn {
-    font-size: 10px !important;
-    padding: 6px 6px !important;
-    line-height: 1.2 !important;
   }
 
   .nav-btn {
@@ -615,7 +489,6 @@ body #chartWrapper.fullscreen-mode {
     gap: 4px !important;
     padding: 10px 4px;
     font-size: 10.5px;
-    text-align: center;
   }
 
   .main-stage,
@@ -632,9 +505,6 @@ body #chartWrapper.fullscreen-mode {
   }
 }
 
-/* ==========================================================================
-   3. RESPONSIF PC / DESKTOP (>= 1100px) — FULL WORKSTATION
-   ========================================================================== */
 @media (min-width: 1100px) {
   .app-layout {
     gap: 18px !important;
@@ -649,61 +519,18 @@ body #chartWrapper.fullscreen-mode {
     padding: 11px 14px;
     gap: 10px !important;
   }
-
-  .desktop-only-profile {
-    border-top: 1px solid var(--border-violet) !important;
-    padding-top: 12px !important;
-  }
-}
-
-.ui-ios-hint {
-  position: fixed;
-  left: 12px;
-  right: 12px;
-  bottom: calc(var(--nav-h) + var(--safe-b) + 18px);
-  z-index: 1050;
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  justify-content: space-between;
-  padding: 12px 14px;
-  border-radius: 16px;
-  background: #141229;
-  border: 1px solid var(--border-glow);
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
-  font-size: 12px;
-  line-height: 1.4;
-}
-
-.ui-ios-hint button {
-  border: 0;
-  background: #ffffff;
-  color: #0f0d1f;
-  border-radius: 999px;
-  font-weight: 800;
-  padding: 6px 12px;
-  cursor: pointer;
 }
 
 /* ---------- Fade-in on Scroll (Intersection Observer) ---------- */
 .reveal-card {
   opacity: 0 !important;
-  transform: translateY(28px) scale(0.985) !important;
+  transform: translateY(24px) !important;
   transition:
-    opacity 0.55s cubic-bezier(0.16, 1, 0.3, 1),
-    transform 0.55s cubic-bezier(0.16, 1, 0.3, 1) !important;
-  will-change: opacity, transform;
+    opacity 0.5s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.5s cubic-bezier(0.16, 1, 0.3, 1) !important;
 }
 
 .reveal-card.is-visible {
   opacity: 1 !important;
-  transform: translateY(0) scale(1) !important;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .reveal-card {
-    opacity: 1 !important;
-    transform: none !important;
-    transition: none !important;
-  }
+  transform: translateY(0) !important;
 }
