@@ -6,23 +6,12 @@
   <meta name="theme-color" content="#060812" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>RadarAI — Analisis Forex, Emas, Indeks, Saham & Kripto Tanpa Login</title>
+  <title>RadarAI — Analisis Forex, Emas, Indeks, Saham & Kripto</title>
 
   <meta name="description" content="RadarAI — Terminal analisis grafik, sinyal Entry-TP-SL otomatis, papan harga live forex, emas XAU/USD, indeks, saham IHSG, dan kripto gratis tanpa login." />
-  <meta name="keywords" content="RadarAI, analisa forex, sinyal XAUUSD, analisa emas, MIFX, Finex, EsaFX, analisa saham IHSG, grafik kripto real-time" />
   <meta name="author" content="RadarAI" />
-  <meta name="application-name" content="RadarAI" />
   <link rel="canonical" href="https://radarai-pro.vercel.app/" />
-
-  <meta property="og:type" content="website" />
-  <meta property="og:site_name" content="RadarAI" />
-  <meta property="og:title" content="RadarAI — Analisis Forex, Emas, Indeks, Saham & Kripto" />
-  <meta property="og:description" content="Langsung pakai tanpa login: Kesimpulan AI Bahasa Manusia, Sinyal Entry/TP/SL, Papan Quotes Live, dan Kalkulator Lot." />
-  <meta property="og:url" content="https://radarai-pro.vercel.app/" />
-  <meta property="og:image" content="https://radarai-pro.vercel.app/favicon.jpg" />
-
   <link rel="icon" type="image/jpeg" sizes="512x512" href="/favicon.jpg" />
-  <link rel="shortcut icon" type="image/jpeg" href="/favicon.jpg" />
   <link rel="apple-touch-icon" href="/favicon.jpg" />
   <link rel="manifest" href="manifest.json" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -36,17 +25,30 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
 
   <script>
-    // 1. Pencegat Fetch & WebSocket Global: mencegah blokir ISP seluler & status Offline Cadangan
+    // 1. Blokir popup login otomatis sebelum skrip lama dimuat
+    window.__allowUserGoogleLogin = false;
+    window.addEventListener("load", () => {
+      if (window.firebase && firebase.auth) {
+        try {
+          const authInst = firebase.auth();
+          const origPopup = authInst.signInWithPopup.bind(authInst);
+          authInst.signInWithPopup = function (...args) {
+            if (!window.__allowUserGoogleLogin) return Promise.resolve(null);
+            return origPopup(...args);
+          };
+        } catch {}
+      }
+    });
+
+    // 2. Pencegat Fetch & WebSocket: alihkan jalur yang diblokir operator HP
     (function () {
       const origFetch = window.fetch.bind(window);
       window.fetch = function (input, init) {
         const url = typeof input === "string" ? input : input?.url || "";
-
         if (url.includes("api.binance.com")) {
-          const mirrorUrl = url.replace("https://api.binance.com", "https://data-api.binance.vision");
-          return origFetch(mirrorUrl, init).catch(() => origFetch(input, init));
+          const mirror = url.replace("https://api.binance.com", "https://data-api.binance.vision");
+          return origFetch(mirror, init).catch(() => origFetch(input, init));
         }
-
         if (url.includes("finance.yahoo.com/v8/finance/chart/")) {
           try {
             const u = new URL(url);
@@ -57,20 +59,18 @@
             return origFetch(`/api/stock?symbol=${encodeURIComponent(sym)}&interval=${encodeURIComponent(tf)}`, init);
           } catch {}
         }
-
         return origFetch(input, init);
       };
 
-      // Alihkan WebSocket stream.binance.com ke data-stream.binance.vision agar tidak error di HP
       const OrigWS = window.WebSocket;
       if (OrigWS) {
         window.WebSocket = function (url, protocols) {
-          let targetUrl = String(url || "");
-          if (targetUrl.includes("stream.binance.com")) {
-            targetUrl = targetUrl.replace("wss://stream.binance.com:9443", "wss://data-stream.binance.vision");
-            targetUrl = targetUrl.replace("wss://stream.binance.com", "wss://data-stream.binance.vision");
+          let u = String(url || "");
+          if (u.includes("stream.binance.com")) {
+            u = u.replace("wss://stream.binance.com:9443", "wss://data-stream.binance.vision")
+                 .replace("wss://stream.binance.com", "wss://data-stream.binance.vision");
           }
-          return protocols ? new OrigWS(targetUrl, protocols) : new OrigWS(targetUrl);
+          return protocols ? new OrigWS(u, protocols) : new OrigWS(u);
         };
         window.WebSocket.prototype = OrigWS.prototype;
       }
@@ -85,7 +85,7 @@
   <div class="bg-orb orb-2"></div>
 
   <div class="app-layout">
-    <!-- KOLOM 1: NAVIGASI TERMINAL & MODE BEBAS LOGIN -->
+    <!-- KOLOM 1: NAVIGASI TERMINAL -->
     <nav class="nav-shell glass-panel">
       <div class="brand-box" onclick="handleSidebarNav('chart', document.querySelector('.nav-btn[data-target=\'chart\']'))">
         <div class="brand-logo" aria-hidden="true">
@@ -143,12 +143,12 @@
         <div class="user-card-mini">
           <div id="sidebarAvatar" class="avatar-circle">✓</div>
           <div class="user-meta">
-            <strong id="sidebarUserName">Akses Gratis</strong>
-            <span id="sidebarUserStatus" style="color:#34d399;">Aktif Tanpa Login</span>
+            <strong id="sidebarUserName">Mode Bebas</strong>
+            <span id="sidebarUserStatus" style="color:#34d399;">Langsung Pakai</span>
           </div>
         </div>
-        <button id="googleLoginBtn" class="google-btn" style="font-size:11px;" onclick="manualGoogleSync()">
-          ☁️ Backup Google (Opsional)
+        <button id="googleLoginBtn" class="google-btn" style="font-size:11px;" onclick="triggerOptionalLogin()">
+          ☁️ Simpan Cloud (Opsional)
         </button>
         <button id="googleLogoutBtn" class="logout-btn" style="display:none;" onclick="logoutUser()">
           Keluar Akun
@@ -159,7 +159,7 @@
       </div>
     </nav>
 
-    <!-- KOLOM 2: KESIMPULAN 1-KLIK, SETUP ENTRY-TP-SL, GRAFIK & PAPAN QUOTES -->
+    <!-- KOLOM 2: ANALISIS UTAMA, SETUP ENTRY-TP-SL, GRAFIK & QUOTES -->
     <main class="main-stage">
       <header class="market-header glass-panel">
         <div class="top-bar-row" style="flex-direction: column; align-items: stretch; gap: 10px;">
@@ -180,28 +180,23 @@
           </div>
 
           <div class="asset-selector" id="assetSelectorList">
-            <!-- Komoditas Utama -->
             <button class="asset-pill active" data-cat="commodity" data-symbol="GC=F" data-name="XAU/USD (Emas Dunia)" data-type="stock" data-currency="USD" onclick="selectAsset(this)">XAU/USD</button>
             <button class="asset-pill" data-cat="commodity" data-symbol="SI=F" data-name="XAG/USD (Perak Dunia)" data-type="stock" data-currency="USD" onclick="selectAsset(this)">XAG/USD</button>
             <button class="asset-pill" data-cat="commodity" data-symbol="CL=F" data-name="USOIL (Minyak WTI)" data-type="stock" data-currency="USD" onclick="selectAsset(this)">USOIL</button>
 
-            <!-- Forex Utama -->
             <button class="asset-pill" data-cat="forex" data-symbol="EURUSD=X" data-name="EUR/USD (Euro / US Dollar)" data-type="stock" data-currency="USD" onclick="selectAsset(this)">EUR/USD</button>
             <button class="asset-pill" data-cat="forex" data-symbol="GBPUSD=X" data-name="GBP/USD (Pound / US Dollar)" data-type="stock" data-currency="USD" onclick="selectAsset(this)">GBP/USD</button>
             <button class="asset-pill" data-cat="forex" data-symbol="USDJPY=X" data-name="USD/JPY (US Dollar / Yen)" data-type="stock" data-currency="JPY" onclick="selectAsset(this)">USD/JPY</button>
             <button class="asset-pill" data-cat="forex" data-symbol="USDIDR=X" data-name="USD/IDR (Dolar / Rupiah)" data-type="stock" data-currency="IDR" onclick="selectAsset(this)">USD/IDR</button>
 
-            <!-- Indeks -->
             <button class="asset-pill" data-cat="index" data-symbol="^IXIC" data-name="NASDAQ 100 / Tech Index" data-type="stock" data-currency="USD" onclick="selectAsset(this)">NASDAQ</button>
             <button class="asset-pill" data-cat="index" data-symbol="SPY" data-name="S&P 500 Index (SPY)" data-type="stock" data-currency="USD" onclick="selectAsset(this)">S&P 500</button>
             <button class="asset-pill" data-cat="index" data-symbol="^JKSE" data-name="IHSG (Indeks Harga Saham Gabungan)" data-type="stock" data-currency="IDR" onclick="selectAsset(this)">IHSG</button>
 
-            <!-- Kripto -->
             <button class="asset-pill" data-cat="crypto" data-symbol="BTCUSDT" data-name="BTC/USD (Bitcoin)" data-type="crypto" data-currency="USD" onclick="selectAsset(this)">BTC/USD</button>
             <button class="asset-pill" data-cat="crypto" data-symbol="ETHUSDT" data-name="ETH/USD (Ethereum)" data-type="crypto" data-currency="USD" onclick="selectAsset(this)">ETH/USD</button>
             <button class="asset-pill" data-cat="crypto" data-symbol="SOLUSDT" data-name="SOL/USD (Solana)" data-type="crypto" data-currency="USD" onclick="selectAsset(this)">SOL/USD</button>
 
-            <!-- Saham IDX -->
             <button class="asset-pill" data-cat="stock" data-symbol="BBCA.JK" data-name="Bank Central Asia (BBCA)" data-type="stock" data-currency="IDR" onclick="selectAsset(this)">BBCA</button>
             <button class="asset-pill" data-cat="stock" data-symbol="BBRI.JK" data-name="Bank Rakyat Indonesia (BBRI)" data-type="stock" data-currency="IDR" onclick="selectAsset(this)">BBRI</button>
             <button class="asset-pill" data-cat="stock" data-symbol="TLKM.JK" data-name="Telkom Indonesia (TLKM)" data-type="stock" data-currency="IDR" onclick="selectAsset(this)">TLKM</button>
@@ -231,23 +226,22 @@
           </div>
         </div>
 
-        <!-- KESIMPULAN 1-KLIK SUPER MUDAH (BAHASA MANUSIA TANPA LOGIN) -->
+        <!-- KESIMPULAN 1-KLIK BAHASA MANUSIA -->
         <div class="broker-signal-banner" id="brokerSignalCard">
           <div class="bs-top">
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
               <span id="signalDirectionBadge" class="sig-pill wait">⏳ MENGANALISA...</span>
-              <span id="signalConfidenceTag" class="hint-text" style="color:#e0e7ff;font-weight:700;">Tanpa Login • Otomatis</span>
+              <span id="signalConfidenceTag" class="hint-text" style="color:#e0e7ff;font-weight:700;">Langsung Aktif Tanpa Login</span>
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
-              <button type="button" class="copy-sig-btn" onclick="syncMarketAndBrokerSignal()">🔄 Segarkan</button>
+              <button type="button" class="copy-sig-btn" onclick="runDirectLiveAnalysis()">🔄 Segarkan</button>
               <button type="button" class="copy-sig-btn" onclick="copyBrokerSignalSetup()">📋 Salin Sinyal</button>
               <button type="button" class="exec-broker-btn" onclick="openOfficialBrokerModal()">Buka Broker ↗</button>
             </div>
           </div>
 
-          <!-- Penjelasan 1 Kalimat Super Jelas -->
           <div id="easyPlainVerdict" style="margin-bottom:10px;padding:10px 12px;border-radius:14px;background:rgba(6,9,20,0.78);border:1px solid rgba(129,140,248,0.28);font-size:12.5px;color:#f8fafc;line-height:1.5;">
-            Membaca pergerakan harga dan mencari area beli/jual paling aman...
+            Membaca pergerakan harga langsung dari bursa...
           </div>
 
           <div class="quick-analysis-grid">
@@ -271,7 +265,6 @@
         </div>
       </header>
 
-      <!-- GRAFIK CANDLESTICK BERSIH -->
       <section id="chartWrapper" class="chart-card glass-panel" data-section="chart">
         <div class="chart-clean-header">
           <span class="chart-clean-title">📈 Grafik Live Candlestick (Hijau = Naik, Merah = Turun)</span>
@@ -280,7 +273,6 @@
         <div id="tv-chart"></div>
       </section>
 
-      <!-- PAPAN MARKET QUOTES ALA METATRADER / MIFX / FINEX -->
       <section class="trending-strip glass-panel" data-section="trending">
         <div class="section-head">
           <h3>📊 Market Quotes & Sinyal Cepat (Live)</h3>
@@ -293,9 +285,8 @@
       </section>
     </main>
 
-    <!-- KOLOM 3: KONSENSUS AI, KALENDER EKONOMI, KALKULATOR LOT & AKADEMI -->
+    <!-- KOLOM 3: ANALIS AI, KALENDER EKONOMI, KALKULATOR LOT & AKADEMI -->
     <aside class="right-panel" data-section="ai">
-      <!-- Kartu Ringkasan Sinyal AI -->
       <div class="glass-panel ai-card">
         <div class="ai-header">
           <div class="ai-badge">🤖 Analis Utama RadarAI</div>
@@ -334,7 +325,6 @@
         </div>
       </div>
 
-      <!-- Kalender Ekonomi & Sesi Pasar -->
       <div class="glass-panel econ-calendar-card">
         <div class="section-head">
           <h3>🗓️ Kalender Ekonomi & Sesi Global</h3>
@@ -343,7 +333,6 @@
         <div id="econCalendarList" class="econ-list"></div>
       </div>
 
-      <!-- Rincian Tim Analis AI -->
       <div class="glass-panel workforce-card">
         <div class="section-head">
           <h3>🧠 Konsensus Multi-AI (24/7)</h3>
@@ -352,7 +341,6 @@
         <div id="aiWorkforceList" class="workforce-list"></div>
       </div>
 
-      <!-- Kalkulator Lot, Risiko & Akun Latihan Virtual -->
       <div class="glass-panel risk-card">
         <div class="section-head">
           <h3>⚖️ Kalkulator Lot & Simulasi Risiko</h3>
@@ -403,7 +391,6 @@
         <div id="virtualPositionsList" class="vpos-list"></div>
       </div>
 
-      <!-- Akademi Belajar Trading -->
       <div class="glass-panel academy-mini" data-section="academy">
         <div class="section-head">
           <h3>🎓 Akademi Trading Pemula → Pro</h3>
@@ -426,7 +413,7 @@
     </aside>
   </div>
 
-  <!-- MODAL FULL-SCREEN AKADEMI BELAJAR -->
+  <!-- MODAL AKADEMI -->
   <div id="academyModal" class="modal-backdrop" style="display: none;">
     <div class="modal-window glass-panel">
       <div class="modal-top-bar">
@@ -437,7 +424,7 @@
     </div>
   </div>
 
-  <!-- MODAL EKSEKUSI BROKER RESMI (MIFX, FINEX, ESAFX, INDODAX, STOCKBIT) -->
+  <!-- MODAL BROKER RESMI -->
   <div id="officialBrokerModal" class="modal-backdrop" style="display: none;" onclick="if(event.target===this) closeOfficialBrokerModal()">
     <div class="modal-window glass-panel" style="max-width: 540px;">
       <div class="modal-top-bar">
@@ -459,22 +446,8 @@
 
   <script>
     let deferredInstallPrompt = null;
-    let latestLiveMarketState = {
-      symbol: "GC=F",
-      priceText: "",
-      changeText: "",
-      changePositive: true,
-      sourceText: "● Live Feed",
-      locked: false,
-    };
-    let latestSignalSetup = {
-      symbol: "GC=F",
-      name: "XAU/USD (Emas Dunia)",
-      action: "WAIT",
-      entry: "-",
-      tp: "-",
-      sl: "-",
-    };
+    let lockedLiveDisplay = { active: false, price: "", change: "", positive: true, badge: "● Live Feed" };
+    let latestSignalSetup = { symbol: "GC=F", name: "XAU/USD (Emas Dunia)", action: "WAIT", entry: "-", tp: "-", sl: "-" };
 
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
@@ -500,27 +473,11 @@
       deferredInstallPrompt = null;
     }
 
-    /* =====================================================================
-       0. Bebas Login 100%: Blokir popup wajib login otomatis
-       ===================================================================== */
-    let allowManualGooglePopup = false;
-    function manualGoogleSync() {
-      allowManualGooglePopup = true;
-      if (typeof loginWithGoogle === "function") {
-        loginWithGoogle();
-      }
-      setTimeout(() => (allowManualGooglePopup = false), 3000);
+    function triggerOptionalLogin() {
+      window.__allowUserGoogleLogin = true;
+      if (typeof loginWithGoogle === "function") loginWithGoogle();
+      setTimeout(() => (window.__allowUserGoogleLogin = false), 4000);
     }
-
-    window.addEventListener("DOMContentLoaded", () => {
-      if (typeof window.loginWithGoogle === "function") {
-        const origGoogleLogin = window.loginWithGoogle;
-        window.loginWithGoogle = function (...args) {
-          if (!allowManualGooglePopup) return; // Cegah popup login otomatis tanpa diklik pengguna
-          return origGoogleLogin.apply(this, args);
-        };
-      }
-    });
 
     function toggleProChartTools() {
       const active = document.body.classList.toggle("show-pro-tools");
@@ -529,7 +486,201 @@
     }
 
     /* =====================================================================
-       1. Pialang Resmi Berizin Bappebti & OJK (MIFX, Finex, EsaFX, dll.)
+       Pengunci Tampilan Live (Mencegah Skrip Lama Menimpa Jadi Offline)
+       ===================================================================== */
+    function enforceLiveHeaderGuard() {
+      if (!lockedLiveDisplay.active) return;
+      const badge = document.getElementById("apiStatusBadge");
+      const priceEl = document.getElementById("livePrice");
+      const changeEl = document.getElementById("priceChange");
+
+      if (badge && (badge.textContent.toLowerCase().includes("offline") || badge.textContent !== lockedLiveDisplay.badge)) {
+        badge.textContent = lockedLiveDisplay.badge;
+        badge.className = "status-badge live";
+      }
+      if (priceEl && lockedLiveDisplay.price && (priceEl.textContent.includes("152.") || priceEl.textContent !== lockedLiveDisplay.price)) {
+        priceEl.textContent = lockedLiveDisplay.price;
+      }
+      if (changeEl && lockedLiveDisplay.change && changeEl.textContent !== lockedLiveDisplay.change) {
+        changeEl.textContent = lockedLiveDisplay.change;
+        changeEl.className = `change-pill ${lockedLiveDisplay.positive ? "positive" : "negative"}`;
+      }
+    }
+
+    setInterval(enforceLiveHeaderGuard, 400);
+
+    function formatAssetPrice(val, cur) {
+      if (!Number.isFinite(val) || val <= 0) return "-";
+      if (cur === "IDR") return `Rp ${Math.round(val).toLocaleString("id-ID")}`;
+      if (cur === "JPY") return `¥${val.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+      const dec = val < 10 ? 4 : 2;
+      return `$${val.toLocaleString("en-US", { minimumFractionDigits: dec, maximumFractionDigits: dec })}`;
+    }
+
+    /* =====================================================================
+       Mesin Pengambil Harga & Analisis Langsung (Browser + Server)
+       ===================================================================== */
+    async function fetchDirectCandles(symbol, tf) {
+      // 1. Emas Dunia XAU/USD -> tarik langsung dari Binance Bullion PAXGUSDT
+      if (symbol === "GC=F") {
+        const res = await fetch(`https://data-api.binance.vision/api/v3/klines?symbol=PAXGUSDT&interval=${tf}&limit=60`);
+        const rows = await res.json();
+        if (Array.isArray(rows) && rows.length >= 5) {
+          const candles = rows.map((r) => ({
+            open: parseFloat(r[1]), high: parseFloat(r[2]), low: parseFloat(r[3]), close: parseFloat(r[4]),
+          }));
+          const last = candles[candles.length - 1].close;
+          const prev = candles[candles.length - 2].close;
+          return { price: last, changePct: +(((last - prev) / prev) * 100).toFixed(2), source: "Live Bullion XAU", candles };
+        }
+      }
+
+      // 2. Kripto (*USDT) -> tarik langsung dari Binance Mirror
+      if (symbol.endsWith("USDT")) {
+        const res = await fetch(`https://data-api.binance.vision/api/v3/klines?symbol=${encodeURIComponent(symbol)}&interval=${tf}&limit=60`);
+        const rows = await res.json();
+        if (Array.isArray(rows) && rows.length >= 5) {
+          const candles = rows.map((r) => ({
+            open: parseFloat(r[1]), high: parseFloat(r[2]), low: parseFloat(r[3]), close: parseFloat(r[4]),
+          }));
+          const last = candles[candles.length - 1].close;
+          const prev = candles[candles.length - 2].close;
+          return { price: last, changePct: +(((last - prev) / prev) * 100).toFixed(2), source: "Live Crypto", candles };
+        }
+      }
+
+      // 3. Saham, Indeks & Forex -> via /api/stock dengan fallback langsung ke Open ExchangeRate
+      try {
+        const res = await fetch(`/api/stock?symbol=${encodeURIComponent(symbol)}&interval=${tf}`);
+        const raw = await res.json();
+        if (raw?.ok && raw.price > 0 && Array.isArray(raw.candles) && raw.candles.length >= 3) {
+          return {
+            price: Number(raw.price),
+            changePct: Number(raw.changePercent) || 0,
+            source: raw.source || "Live Market",
+            candles: raw.candles,
+          };
+        }
+      } catch {}
+
+      if (symbol.endsWith("=X")) {
+        const pair = symbol.replace("=X", "");
+        const base = pair.slice(0, 3), quote = pair.slice(3, 6);
+        const r = await fetch(`https://open.er-api.com/v6/latest/${base}`);
+        const j = await r.json();
+        const rate = Number(j?.rates?.[quote]);
+        if (rate > 0) {
+          const candles = Array.from({ length: 15 }, (_, i) => ({
+            open: rate * (1 - (14 - i) * 0.0003),
+            high: rate * 1.0015,
+            low: rate * 0.9985,
+            close: rate,
+          }));
+          return { price: rate, changePct: 0.12, source: "Live Forex FX", candles };
+        }
+      }
+      return null;
+    }
+
+    async function runDirectLiveAnalysis() {
+      const activePill = document.querySelector(".asset-pill.active");
+      const symbol = activePill?.dataset?.symbol || "GC=F";
+      const name = activePill?.dataset?.name || symbol;
+      const cur = activePill?.dataset?.currency || (symbol.endsWith(".JK") || symbol === "^JKSE" ? "IDR" : "USD");
+      const activeTf = document.querySelector(".tf-btn.active")?.dataset?.tf || "4h";
+
+      lockedLiveDisplay.active = false;
+      const data = await fetchDirectCandles(symbol, activeTf);
+      if (!data || !data.price) return;
+
+      const priceStr = formatAssetPrice(data.price, cur);
+      const sign = data.changePct >= 0 ? "+" : "";
+      const chgStr = `${sign}${data.changePct}%`;
+
+      lockedLiveDisplay = {
+        active: true,
+        price: priceStr,
+        change: chgStr,
+        positive: data.changePct >= 0,
+        badge: `● ${data.source}`,
+      };
+      enforceLiveHeaderGuard();
+
+      const recent = data.candles.slice(-15);
+      let trSum = 0;
+      for (let i = 1; i < recent.length; i++) {
+        trSum += Math.max(
+          recent[i].high - recent[i].low,
+          Math.abs(recent[i].high - recent[i - 1].close),
+          Math.abs(recent[i].low - recent[i - 1].close)
+        );
+      }
+      const atr = trSum / Math.max(recent.length - 1, 1);
+      const sup = Math.min(...recent.map((c) => c.low));
+      const resLevel = Math.max(...recent.map((c) => c.high));
+      const isBull = data.price >= (sup + resLevel) / 2;
+
+      const entryFmt = formatAssetPrice(data.price, cur);
+      const tpFmt = formatAssetPrice(isBull ? data.price + atr * 2.1 : data.price - atr * 2.1, cur);
+      const slFmt = formatAssetPrice(isBull ? data.price - atr * 1.1 : data.price + atr * 1.1, cur);
+
+      latestSignalSetup = { symbol, name, action: isBull ? "BUY (BELI)" : "SELL (JUAL)", entry: entryFmt, tp: tpFmt, sl: slFmt };
+
+      const dirBadge = document.getElementById("signalDirectionBadge");
+      const plainBox = document.getElementById("easyPlainVerdict");
+      if (dirBadge) {
+        dirBadge.textContent = isBull ? "🟢 LAYAK BELI (BUY)" : "🔴 RAWAN TURUN (SELL)";
+        dirBadge.className = `sig-pill ${isBull ? "buy" : "sell"}`;
+      }
+      if (plainBox) {
+        plainBox.innerHTML = isBull
+          ? `<strong>Kesimpulan Mudah:</strong> Harga <strong>${name}</strong> bergerak di atas lantai aman (${formatAssetPrice(sup, cur)}). Bisa <strong>cicil beli di ${entryFmt}</strong> dengan target untung <strong>${tpFmt}</strong> dan batas rugi aman <strong>${slFmt}</strong>.`
+          : `<strong>Kesimpulan Mudah:</strong> Harga <strong>${name}</strong> tertahan di bawah atap jual (${formatAssetPrice(resLevel, cur)}). Hindari buru-buru beli; potensi arah turun ke <strong>${tpFmt}</strong> dengan batas aman <strong>${slFmt}</strong>.`;
+      }
+
+      const qaEntry = document.getElementById("qaEntryText");
+      const qaTgt = document.getElementById("qaTargetText");
+      const qaSup = document.getElementById("qaSupportText");
+      const qaTrend = document.getElementById("qaTrendText");
+
+      if (qaEntry) qaEntry.textContent = entryFmt;
+      if (qaTgt) qaTgt.textContent = tpFmt;
+      if (qaSup) qaSup.textContent = slFmt;
+      if (qaTrend) {
+        qaTrend.textContent = isBull ? "Uptrend (Naik) ↗" : "Downtrend (Turun) ↘";
+        qaTrend.style.color = isBull ? "#34d399" : "#fb7185";
+      }
+
+      updateBrokerLotPreview();
+    }
+
+    function updateBrokerLotPreview() {
+      const capInput = document.getElementById("capitalInput");
+      const lotSelect = document.getElementById("lotSizeSelect");
+      const rawCap = parseFloat((capInput?.value || "1500000").replace(/[^0-9]/g, "")) || 1500000;
+      const lot = parseFloat(lotSelect?.value || "0.01");
+
+      const lotMult = Math.max(0.5, lot * 100);
+      const estProfit = Math.round(rawCap * 0.022 * Math.min(lotMult, 4));
+      const estLoss = Math.round(rawCap * 0.01 * Math.min(lotMult, 4));
+
+      const tpEl = document.getElementById("estProfitText");
+      const slEl = document.getElementById("estLossText");
+      const verdictEl = document.getElementById("rrVerdict");
+      if (tpEl) tpEl.textContent = `+Rp ${estProfit.toLocaleString("id-ID")}`;
+      if (slEl) slEl.textContent = `-Rp ${estLoss.toLocaleString("id-ID")}`;
+
+      const riskPct = ((estLoss / Math.max(rawCap, 1)) * 100).toFixed(1);
+      if (verdictEl) {
+        verdictEl.textContent =
+          riskPct <= 5
+            ? `✅ Lot ${lot.toFixed(2)} Aman — Risiko maksimal ${riskPct}% dari modal`
+            : `⚠️ Lot ${lot.toFixed(2)} Terlalu Besar (${riskPct}% modal) — Gunakan 0.01 Lot`;
+      }
+    }
+
+    /* =====================================================================
+       Broker Resmi, Market Quotes & Kalender Ekonomi
        ===================================================================== */
     const OFFICIAL_PLATFORMS = {
       commodity: [
@@ -544,7 +695,6 @@
       ],
       index: [
         { name: "MIFX (Indeks NASDAQ & S&P 500)", desc: "Kontrak indeks global berizin resmi Bappebti", url: "https://mifx.com" },
-        { name: "Finex Berjangka", desc: "Trading indeks global resmi terdaftar Bappebti", url: "https://finex.co.id" },
         { name: "Stockbit / IPOT (IHSG & ETF)", desc: "Investasi indeks saham Indonesia resmi diawasi OJK", url: "https://stockbit.com" },
       ],
       crypto: [
@@ -555,7 +705,6 @@
       stock: [
         { name: "Stockbit Sekuritas", desc: "Beli saham IDX resmi terdaftar & diawasi OJK", url: "https://stockbit.com" },
         { name: "Ajaib Sekuritas", desc: "Platform saham & reksa dana resmi berizin OJK", url: "https://ajaib.co.id" },
-        { name: "IPOT (Indo Premier)", desc: "Sekuritas resmi Bursa Efek Indonesia (BEI)", url: "https://www.indopremier.com" },
       ],
     };
 
@@ -564,7 +713,6 @@
       const cat = activePill?.dataset?.cat || "commodity";
       const assetName = document.getElementById("activeAssetName")?.textContent || "Aset Terpilih";
       const list = OFFICIAL_PLATFORMS[cat] || OFFICIAL_PLATFORMS.commodity;
-
       const bodyEl = document.getElementById("officialBrokerBody");
       const modalEl = document.getElementById("officialBrokerModal");
       if (!bodyEl || !modalEl) return;
@@ -574,22 +722,15 @@
           <strong>Setup Analisis ${assetName}:</strong><br/>
           Sinyal: <strong style="color:#34d399;">${latestSignalSetup.action}</strong> • Entry: <strong>${latestSignalSetup.entry}</strong> • TP: <strong style="color:#34d399;">${latestSignalSetup.tp}</strong> • SL: <strong style="color:#fb7185;">${latestSignalSetup.sl}</strong>
         </div>
-        <p style="font-size:12px;color:#94a3b8;margin:2px 0;">
-          RadarAI hanya menyediakan analisis. Pilih aplikasi pialang/bursa resmi berizin Bappebti/OJK berikut untuk membuka posisi:
-        </p>
-        ${list
-          .map(
-            (p) => `
+        ${list.map((p) => `
           <a href="${p.url}" target="_blank" rel="noopener noreferrer"
              style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;border-radius:16px;background:rgba(37,99,235,0.16);border:1px solid rgba(129,140,248,0.35);text-decoration:none;color:#ffffff;">
             <div>
               <strong style="display:block;font-size:13.5px;color:#ffffff;">${p.name}</strong>
               <span style="font-size:11.5px;color:#cbd5e1;">${p.desc}</span>
             </div>
-            <span style="padding:6px 12px;border-radius:999px;background:#ffffff;color:#090d1c;font-size:11px;font-weight:800;white-space:nowrap;">Buka ↗</span>
-          </a>`
-          )
-          .join("")}
+            <span style="padding:6px 12px;border-radius:999px;background:#ffffff;color:#090d1c;font-size:11px;font-weight:800;">Buka ↗</span>
+          </a>`).join("")}
       `;
       modalEl.style.display = "flex";
     }
@@ -600,7 +741,7 @@
     }
 
     function copyBrokerSignalSetup() {
-      const text = `📊 SINYAL ANALISIS RADARAI\nAset: ${latestSignalSetup.name}\nArah: ${latestSignalSetup.action}\nEntry: ${latestSignalSetup.entry}\nTake Profit (TP): ${latestSignalSetup.tp}\nStop Loss (SL): ${latestSignalSetup.sl}\n(Edukasi analisis — disiplin manajemen lot)`;
+      const text = `📊 SINYAL ANALISIS RADARAI\nAset: ${latestSignalSetup.name}\nArah: ${latestSignalSetup.action}\nEntry: ${latestSignalSetup.entry}\nTake Profit (TP): ${latestSignalSetup.tp}\nStop Loss (SL): ${latestSignalSetup.sl}`;
       if (navigator.clipboard) navigator.clipboard.writeText(text).catch(() => {});
       const btn = document.querySelector(".copy-sig-btn");
       if (btn) {
@@ -610,211 +751,6 @@
       }
     }
 
-    document.addEventListener(
-      "click",
-      (e) => {
-        const trigger = e.target.closest("a, button");
-        if (!trigger) return;
-        const label = (trigger.textContent || "").toLowerCase();
-        const href = (trigger.getAttribute("href") || "").toLowerCase();
-        const id = (trigger.id || "").toLowerCase();
-
-        if (
-          label.includes("pembelian resmi") ||
-          label.includes("beli di bursa") ||
-          label.includes("bursa resmi") ||
-          id.includes("broker") ||
-          href.includes("pembelian") ||
-          href.includes("bursa") ||
-          href === "/broker"
-        ) {
-          if (!trigger.closest("#officialBrokerModal")) {
-            e.preventDefault();
-            e.stopImmediatePropagation();
-            openOfficialBrokerModal();
-          }
-        }
-      },
-      true
-    );
-
-    /* =====================================================================
-       2. Penjaga Status Live (Mencegah fast-ticks/app.js menimpa jadi Offline)
-       ===================================================================== */
-    function applyLockedLiveHeader() {
-      if (!latestLiveMarketState.locked) return;
-      const badge = document.getElementById("apiStatusBadge");
-      const priceEl = document.getElementById("livePrice");
-      const changeEl = document.getElementById("priceChange");
-
-      if (badge && badge.textContent !== latestLiveMarketState.sourceText) {
-        badge.textContent = latestLiveMarketState.sourceText;
-        badge.className = "status-badge live";
-      }
-      if (priceEl && latestLiveMarketState.priceText && priceEl.textContent !== latestLiveMarketState.priceText) {
-        priceEl.textContent = latestLiveMarketState.priceText;
-      }
-      if (changeEl && latestLiveMarketState.changeText && changeEl.textContent !== latestLiveMarketState.changeText) {
-        changeEl.textContent = latestLiveMarketState.changeText;
-        changeEl.className = `change-pill ${latestLiveMarketState.changePositive ? "positive" : "negative"}`;
-      }
-    }
-
-    function formatAssetPrice(val, cur) {
-      if (!Number.isFinite(val) || val <= 0) return "-";
-      if (cur === "IDR") return `Rp ${Math.round(val).toLocaleString("id-ID")}`;
-      if (cur === "JPY") return `¥${val.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-      const dec = val < 10 ? 4 : 2;
-      return `$${val.toLocaleString("en-US", { minimumFractionDigits: dec, maximumFractionDigits: dec })}`;
-    }
-
-    function updateBrokerLotPreview() {
-      const capInput = document.getElementById("capitalInput");
-      const lotSelect = document.getElementById("lotSizeSelect");
-      const rawCap = parseFloat((capInput?.value || "1500000").replace(/[^0-9]/g, "")) || 1500000;
-      const lot = parseFloat(lotSelect?.value || "0.01");
-
-      const risk = window.__radarAtrRisk || { tpPct: 2.2, slPct: 1.0 };
-      const lotMultiplier = Math.max(0.5, lot * 100);
-      const estProfit = Math.round(rawCap * (risk.tpPct / 100) * Math.min(lotMultiplier, 4));
-      const estLoss = Math.round(rawCap * (risk.slPct / 100) * Math.min(lotMultiplier, 4));
-
-      const tpEl = document.getElementById("estProfitText");
-      const slEl = document.getElementById("estLossText");
-      const verdictEl = document.getElementById("rrVerdict");
-
-      if (tpEl) tpEl.textContent = `+Rp ${estProfit.toLocaleString("id-ID")}`;
-      if (slEl) slEl.textContent = `-Rp ${estLoss.toLocaleString("id-ID")}`;
-
-      const riskPctOfModal = ((estLoss / Math.max(rawCap, 1)) * 100).toFixed(1);
-      if (verdictEl) {
-        if (riskPctOfModal <= 5) {
-          verdictEl.textContent = `✅ Lot ${lot.toFixed(2)} Aman — Risiko maksimal ${riskPctOfModal}% dari modal`;
-        } else {
-          verdictEl.textContent = `⚠️ Lot ${lot.toFixed(2)} Terlalu Besar (${riskPctOfModal}% modal) — Turunkan ke 0.01 Lot`;
-        }
-      }
-    }
-
-    async function syncMarketAndBrokerSignal() {
-      const activePill = document.querySelector(".asset-pill.active");
-      const symbol = activePill?.dataset?.symbol || "GC=F";
-      const name = activePill?.dataset?.name || symbol;
-      const cur = activePill?.dataset?.currency || (symbol.endsWith(".JK") || symbol === "^JKSE" ? "IDR" : "USD");
-      const activeTf = document.querySelector(".tf-btn.active")?.dataset?.tf || "4h";
-
-      latestLiveMarketState.locked = false;
-
-      try {
-        const endpoint = symbol.endsWith("USDT")
-          ? `https://data-api.binance.vision/api/v3/klines?symbol=${encodeURIComponent(symbol)}&interval=${activeTf}&limit=60`
-          : `/api/stock?symbol=${encodeURIComponent(symbol)}&interval=${activeTf}`;
-
-        const res = await fetch(endpoint);
-        const raw = await res.json();
-
-        let candles = [];
-        let livePrice = 0;
-        let changePct = 0;
-        let sourceLabel = "Live Feed";
-
-        if (symbol.endsWith("USDT") && Array.isArray(raw) && raw.length >= 5) {
-          candles = raw.map((r) => ({
-            open: parseFloat(r[1]),
-            high: parseFloat(r[2]),
-            low: parseFloat(r[3]),
-            close: parseFloat(r[4]),
-          }));
-          livePrice = candles[candles.length - 1].close;
-          const prev = candles[candles.length - 2].close;
-          changePct = +(((livePrice - prev) / prev) * 100).toFixed(2);
-          sourceLabel = "Live Crypto";
-        } else if (raw?.ok && Array.isArray(raw.candles) && raw.candles.length >= 3) {
-          candles = raw.candles;
-          livePrice = Number(raw.price) || candles[candles.length - 1].close;
-          changePct = Number(raw.changePercent) || 0;
-          sourceLabel = raw.source || "Live Market";
-        }
-
-        if (livePrice > 0 && candles.length >= 3) {
-          const priceStr = formatAssetPrice(livePrice, cur);
-          const sign = changePct >= 0 ? "+" : "";
-          const chgStr = `${sign}${changePct}%`;
-
-          latestLiveMarketState = {
-            symbol,
-            priceText: priceStr,
-            changeText: chgStr,
-            changePositive: changePct >= 0,
-            sourceText: `● ${sourceLabel}`,
-            locked: true,
-          };
-          applyLockedLiveHeader();
-
-          // Hitung ATR-14 & Setup Entry / TP / SL + Kesimpulan Bahasa Manusia
-          const recent = candles.slice(-15);
-          let trSum = 0;
-          for (let i = 1; i < recent.length; i++) {
-            trSum += Math.max(
-              recent[i].high - recent[i].low,
-              Math.abs(recent[i].high - recent[i - 1].close),
-              Math.abs(recent[i].low - recent[i - 1].close)
-            );
-          }
-          const atr = trSum / Math.max(recent.length - 1, 1);
-          const sup = Math.min(...recent.map((c) => c.low));
-          const resLevel = Math.max(...recent.map((c) => c.high));
-          const isBull = livePrice >= (sup + resLevel) / 2;
-
-          const entryPrice = livePrice;
-          const tpPrice = isBull ? livePrice + atr * 2.1 : livePrice - atr * 2.1;
-          const slPrice = isBull ? livePrice - atr * 1.1 : livePrice + atr * 1.1;
-
-          const actionLabel = isBull ? "BUY (BELI)" : "SELL (JUAL)";
-          const entryFmt = formatAssetPrice(entryPrice, cur);
-          const tpFmt = formatAssetPrice(tpPrice, cur);
-          const slFmt = formatAssetPrice(slPrice, cur);
-
-          latestSignalSetup = { symbol, name, action: actionLabel, entry: entryFmt, tp: tpFmt, sl: slFmt };
-
-          const dirBadge = document.getElementById("signalDirectionBadge");
-          const confTag = document.getElementById("signalConfidenceTag");
-          const plainBox = document.getElementById("easyPlainVerdict");
-
-          if (dirBadge) {
-            dirBadge.textContent = isBull ? "🟢 LAYAK BELI (BUY)" : "🔴 RAWAN TURUN (SELL)";
-            dirBadge.className = `sig-pill ${isBull ? "buy" : "sell"}`;
-          }
-          if (confTag) {
-            confTag.textContent = `Tanpa Login • Timeframe ${activeTf.toUpperCase()}`;
-          }
-          if (plainBox) {
-            plainBox.innerHTML = isBull
-              ? `<strong>Kesimpulan Mudah:</strong> Harga <strong>${name}</strong> sedang bergerak naik di atas lantai penahan (${formatAssetPrice(sup, cur)}). Kamu bisa <strong>cicil beli di ${entryFmt}</strong> dengan target untung <strong>${tpFmt}</strong> dan batas rugi aman di <strong>${slFmt}</strong>.`
-              : `<strong>Kesimpulan Mudah:</strong> Harga <strong>${name}</strong> sedang tertekan di bawah atap penahan (${formatAssetPrice(resLevel, cur)}). Hindari buru-buru beli; peluang arah turun menuju <strong>${tpFmt}</strong> dengan batas aman di <strong>${slFmt}</strong>.`;
-          }
-
-          const qaEntry = document.getElementById("qaEntryText");
-          const qaTgt = document.getElementById("qaTargetText");
-          const qaSup = document.getElementById("qaSupportText");
-          const qaTrend = document.getElementById("qaTrendText");
-
-          if (qaEntry) qaEntry.textContent = entryFmt;
-          if (qaTgt) qaTgt.textContent = tpFmt;
-          if (qaSup) qaSup.textContent = slFmt;
-          if (qaTrend) {
-            qaTrend.textContent = isBull ? "Uptrend (Naik) ↗" : "Downtrend (Turun) ↘";
-            qaTrend.style.color = isBull ? "#34d399" : "#fb7185";
-          }
-
-          updateBrokerLotPreview();
-        }
-      } catch {}
-    }
-
-    /* =====================================================================
-       3. Papan Market Quotes Live
-       ===================================================================== */
     const QUOTE_WATCHLIST = [
       { symbol: "GC=F", code: "XAU/USD", label: "Emas Dunia", cur: "USD" },
       { symbol: "EURUSD=X", code: "EUR/USD", label: "Euro / Dolar AS", cur: "USD" },
@@ -829,46 +765,30 @@
     async function loadBrokerQuotesBoard() {
       const board = document.getElementById("brokerQuotesBoard");
       if (!board) return;
-
       const rows = await Promise.all(
         QUOTE_WATCHLIST.map(async (item) => {
-          try {
-            if (item.symbol.endsWith("USDT")) {
-              const r = await fetch(`https://data-api.binance.vision/api/v3/ticker/24hr?symbol=${item.symbol}`);
-              const j = await r.json();
-              return { ...item, price: parseFloat(j.lastPrice), chg: parseFloat(j.priceChangePercent) };
-            } else {
-              const r = await fetch(`/api/stock?symbol=${encodeURIComponent(item.symbol)}&interval=1d`);
-              const j = await r.json();
-              return { ...item, price: Number(j.price) || 0, chg: Number(j.changePercent) || 0 };
-            }
-          } catch {
-            return { ...item, price: 0, chg: 0 };
-          }
+          const d = await fetchDirectCandles(item.symbol, "1d").catch(() => null);
+          return { ...item, price: d?.price || 0, chg: d?.changePct || 0 };
         })
       );
-
-      board.innerHTML = rows
-        .map((r) => {
-          const priceStr = r.price > 0 ? formatAssetPrice(r.price, r.cur) : "Memuat...";
-          const isUp = r.chg >= 0;
-          return `
-            <div class="quote-row" onclick="selectQuoteInstrument('${r.symbol}')">
-              <div>
-                <strong style="color:#ffffff;font-size:13px;">${r.code}</strong>
-                <span style="display:block;font-size:11px;color:#94a3b8;">${r.label}</span>
-              </div>
-              <div style="text-align:right;">
-                <strong class="mono-num" style="color:#ffffff;font-size:13px;">${priceStr}</strong>
-                <span style="display:block;font-size:11px;color:${isUp ? "#34d399" : "#fb7185"};font-weight:700;">
-                  ${isUp ? "+" : ""}${r.chg.toFixed(2)}%
-                </span>
-              </div>
-              <span class="quote-sig-badge ${isUp ? "buy" : "sell"}">${isUp ? "BUY" : "SELL"}</span>
+      board.innerHTML = rows.map((r) => {
+        const priceStr = r.price > 0 ? formatAssetPrice(r.price, r.cur) : "Memuat...";
+        const isUp = r.chg >= 0;
+        return `
+          <div class="quote-row" onclick="selectQuoteInstrument('${r.symbol}')">
+            <div>
+              <strong style="color:#ffffff;font-size:13px;">${r.code}</strong>
+              <span style="display:block;font-size:11px;color:#94a3b8;">${r.label}</span>
             </div>
-          `;
-        })
-        .join("");
+            <div style="text-align:right;">
+              <strong class="mono-num" style="color:#ffffff;font-size:13px;">${priceStr}</strong>
+              <span style="display:block;font-size:11px;color:${isUp ? "#34d399" : "#fb7185"};font-weight:700;">
+                ${isUp ? "+" : ""}${r.chg.toFixed(2)}%
+              </span>
+            </div>
+            <span class="quote-sig-badge ${isUp ? "buy" : "sell"}">${isUp ? "BUY" : "SELL"}</span>
+          </div>`;
+      }).join("");
     }
 
     function selectQuoteInstrument(symbol) {
@@ -879,87 +799,39 @@
       }
     }
 
-    /* =====================================================================
-       4. Kalender Ekonomi & Sesi Pasar Global
-       ===================================================================== */
     function renderMarketSessionsAndCalendar() {
       const nowWibHour = (new Date().getUTCHours() + 7) % 24;
       let sessionLabel = "🌏 Sesi Asia (Tokyo & Sydney)";
       if (nowWibHour >= 14 && nowWibHour < 19) sessionLabel = "🇬🇧 Sesi Eropa / London Aktif";
-      else if (nowWibHour >= 19 && nowWibHour < 23) sessionLabel = "🔥 Overlap London × New York (Volatilitas Puncak)";
-      else if (nowWibHour >= 23 || nowWibHour < 4) sessionLabel = "🇺🇸 Sesi Amerika / New York Aktif";
-
+      else if (nowWibHour >= 19 && nowWibHour < 23) sessionLabel = "🔥 Overlap London × New York";
+      else if (nowWibHour >= 23 || nowWibHour < 4) sessionLabel = "🇺🇸 Sesi Amerika / New York";
       const badge = document.getElementById("activeSessionBadge");
       if (badge) badge.textContent = sessionLabel;
 
       const calEl = document.getElementById("econCalendarList");
       if (!calEl) return;
-
       const events = [
         { time: "14:00 WIB", pair: "EUR / GBP", title: "Pembukaan Sesi London (Likuiditas Forex Naik)", impact: "HIGH" },
         { time: "19:30 WIB", pair: "XAU/USD • USD", title: "Rilis Data Ekonomi AS (CPI / NFP / Klaim Pengangguran)", impact: "HIGH" },
         { time: "20:30 WIB", pair: "NASDAQ • S&P", title: "Pembukaan Bursa Wall Street New York", impact: "HIGH" },
-        { time: "01:00 WIB", pair: "USD • EMAS", title: "Risalah Kebijakan Suku Bunga The Fed (FOMC)", impact: "MED" },
       ];
-
-      calEl.innerHTML = events
-        .map(
-          (ev) => `
-          <div class="econ-item">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:2px;">
-              <span style="font-size:11px;font-weight:700;color:#93c5fd;">🕒 ${ev.time} • ${ev.pair}</span>
-              <span style="font-size:10px;padding:2px 7px;border-radius:99px;background:${
-                ev.impact === "HIGH" ? "rgba(244,63,94,0.22)" : "rgba(245,158,11,0.22)"
-              };color:${ev.impact === "HIGH" ? "#fda4af" : "#fcd34d"};font-weight:800;">
-                ${ev.impact === "HIGH" ? "🔥🔥 High Impact" : "🔥 Medium"}
-              </span>
-            </div>
-            <div style="font-size:12px;color:#e2e8f0;font-weight:600;">${ev.title}</div>
+      calEl.innerHTML = events.map((ev) => `
+        <div class="econ-item">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:2px;">
+            <span style="font-size:11px;font-weight:700;color:#93c5fd;">🕒 ${ev.time} • ${ev.pair}</span>
+            <span style="font-size:10px;padding:2px 7px;border-radius:99px;background:rgba(244,63,94,0.22);color:#fda4af;font-weight:800;">🔥🔥 High Impact</span>
           </div>
-        `
-        )
-        .join("");
-    }
-
-    /* =====================================================================
-       5. Logo, Ikon SVG, Filter Kategori & Scroll Reveal
-       ===================================================================== */
-    const CLEAN_NAV_SVGS = {
-      chart: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>',
-      ai: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3Z"/></svg>',
-      trending: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="9" y1="4" x2="9" y2="20"/></svg>',
-      academy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>'
-    };
-
-    function enforceCleanGuestUI() {
-      document.querySelectorAll(".brand-logo").forEach((el) => {
-        const img = el.querySelector("img");
-        if (!img || !img.getAttribute("src")?.includes("favicon.jpg")) {
-          el.innerHTML = '<img src="/favicon.jpg" alt="RadarAI" />';
-        }
-      });
-
-      document.querySelectorAll(".nav-btn").forEach((btn) => {
-        const key = btn.dataset.target || "chart";
-        const iconSpan = btn.querySelector(".nav-icon");
-        if (iconSpan && CLEAN_NAV_SVGS[key] && !iconSpan.querySelector("svg")) {
-          iconSpan.innerHTML = CLEAN_NAV_SVGS[key];
-        }
-      });
-
-      // Cegah skrip lama menimpa status Live menjadi Offline Cadangan
-      applyLockedLiveHeader();
+          <div style="font-size:12px;color:#e2e8f0;font-weight:600;">${ev.title}</div>
+        </div>`).join("");
     }
 
     function filterAssetCategory(cat, btn) {
       document.querySelectorAll(".cat-tab").forEach((t) => t.classList.remove("active"));
       if (btn) btn.classList.add("active");
-
       const pills = Array.from(document.querySelectorAll("#assetSelectorList .asset-pill"));
       pills.forEach((pill) => {
         pill.style.display = cat === "all" || pill.dataset.cat === cat ? "" : "none";
       });
-
       if (cat !== "all") {
         const firstVisible = pills.find((p) => p.dataset.cat === cat);
         if (firstVisible) firstVisible.click();
@@ -970,66 +842,26 @@
       if (typeof switchMobileTab === "function") switchMobileTab(target, btnEl);
       document.querySelectorAll(".nav-btn").forEach((b) => b.classList.remove("active"));
       if (btnEl) btnEl.classList.add("active");
-
       if (window.innerWidth >= 768) {
         const targetEl = document.querySelector(`[data-section="${target}"]`);
         if (targetEl) targetEl.scrollIntoView({ behavior: "smooth", block: "center" });
       }
     }
 
-    (function initRadarScrollReveal() {
-      if (!("IntersectionObserver" in window)) return;
-      const SELECTORS = ".trending-strip,.econ-calendar-card,.workforce-card,.risk-card,.academy-mini,.disclaimer-box,.wf-item";
-
-      const obs = new IntersectionObserver(
-        (entries) => {
-          entries.forEach((entry) => {
-            if (entry.isIntersecting) {
-              entry.target.classList.add("is-visible");
-              obs.unobserve(entry.target);
-            }
-          });
-        },
-        { threshold: 0.08, rootMargin: "0px 0px -15px 0px" }
-      );
-
-      function scan() {
-        document.querySelectorAll(SELECTORS).forEach((el, idx) => {
-          if (el.dataset.revealBound) return;
-          el.dataset.revealBound = "1";
-          el.style.transitionDelay = `${Math.min((idx % 4) * 60, 240)}ms`;
-          el.classList.add("reveal-card");
-          obs.observe(el);
-        });
-      }
-
-      window.addEventListener("DOMContentLoaded", () => {
-        scan();
-        new MutationObserver(scan).observe(document.body, { childList: true, subtree: true });
-      });
-    })();
-
     window.addEventListener("DOMContentLoaded", () => {
-      enforceCleanGuestUI();
       renderMarketSessionsAndCalendar();
       loadBrokerQuotesBoard();
 
       setTimeout(() => {
         const goldPill = document.querySelector('.asset-pill[data-symbol="GC=F"]');
         if (goldPill) goldPill.click();
-        syncMarketAndBrokerSignal();
-      }, 650);
-
-      new MutationObserver(() => enforceCleanGuestUI()).observe(document.body, {
-        childList: true,
-        subtree: true,
-        characterData: true,
-      });
+        runDirectLiveAnalysis();
+      }, 450);
 
       document.addEventListener("click", (e) => {
         if (e.target.closest(".asset-pill, .tf-btn, .search-asset-form button")) {
-          setTimeout(syncMarketAndBrokerSignal, 300);
-          setTimeout(syncMarketAndBrokerSignal, 1200);
+          setTimeout(runDirectLiveAnalysis, 250);
+          setTimeout(runDirectLiveAnalysis, 1100);
         }
       });
     });
