@@ -66,6 +66,39 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
+
+  <script>
+    // Pencegat Fetch Global: mengalihkan blokir DNS Binance seluler & CORS Yahoo ke jalur aman
+    (function () {
+      const origFetch = window.fetch.bind(window);
+      window.fetch = function (input, init) {
+        const url = typeof input === "string" ? input : input?.url || "";
+
+        // 1. Alihkan api.binance.com (sering diblokir ISP HP) ke mirror resmi Binance
+        if (url.includes("api.binance.com")) {
+          const mirrorUrl = url.replace("https://api.binance.com", "https://data-api.binance.vision");
+          return origFetch(mirrorUrl, init).catch(() => origFetch(input, init));
+        }
+
+        // 2. Alihkan panggilan langsung Yahoo Finance dari browser ke proxy server /api/stock
+        if (url.includes("finance.yahoo.com/v8/finance/chart/")) {
+          try {
+            const u = new URL(url);
+            const parts = u.pathname.split("/chart/");
+            let sym = parts[1] ? decodeURIComponent(parts[1]) : "BBCA.JK";
+            if (/(=|\^).*\.JK$/i.test(sym)) {
+              sym = sym.replace(/\.JK$/i, "");
+            }
+            const tf = u.searchParams.get("interval") || "4h";
+            return origFetch(`/api/stock?symbol=${encodeURIComponent(sym)}&interval=${encodeURIComponent(tf)}`, init);
+          } catch {}
+        }
+
+        return origFetch(input, init);
+      };
+    })();
+  </script>
+
   <link rel="stylesheet" href="style.css" />
   <link rel="stylesheet" href="native.css" />
 </head>
@@ -628,7 +661,6 @@
         pill.style.display = cat === "all" || pill.dataset.cat === cat ? "" : "none";
       });
 
-      // Otomatis pilih aset pertama di kategori tersebut agar langsung terbuka
       if (cat !== "all") {
         const firstVisible = pills.find((p) => p.dataset.cat === cat);
         if (firstVisible) firstVisible.click();
