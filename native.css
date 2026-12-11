@@ -1,6 +1,6 @@
 /* ==========================================================================
    RadarAI — native.css
-   Clean Analysis-First Dark UI (Terinspirasi RAN Trade — HP, Tablet & PC)
+   Broker-Grade Analysis Terminal UI (Terinspirasi MIFX, Finex & EsaFX)
    ========================================================================== */
 
 :root {
@@ -40,18 +40,19 @@ button,
 .nav-btn,
 .asset-pill,
 .tf-btn,
-.trend-item,
-.cat-tab {
+.cat-tab,
+.quote-row {
   -webkit-user-select: none;
   user-select: none;
   touch-action: manipulation;
-  transition: transform 0.14s var(--ease), background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease, color 0.18s ease;
+  transition: transform 0.14s var(--ease), background 0.18s ease, border-color 0.18s ease;
 }
 
 button:active,
 .asset-pill:active,
-.cat-tab:active {
-  transform: scale(0.96);
+.cat-tab:active,
+.quote-row:active {
+  transform: scale(0.97);
 }
 
 .bg-orb,
@@ -84,7 +85,7 @@ button:active,
   display: block !important;
 }
 
-/* ---------- Kartu Analisis Gelap Bersih Seragam ---------- */
+/* ---------- Kartu Terminal Gelap Bersih ---------- */
 .glass-panel,
 #chartWrapper,
 #rsiChartWrapper,
@@ -100,10 +101,10 @@ button:active,
   filter: none !important;
 }
 
-/* ---------- Kartu Hero Harga & Ringkasan Sinyal (Ala RAN Trade) ---------- */
+/* ---------- Kartu Hero Harga & Setup Sinyal (Ala MIFX / Finex / EsaFX) ---------- */
 .market-header,
 .main-stage > .glass-panel:first-child {
-  background: linear-gradient(135deg, #1d4ed8 0%, #311068 55%, #0d1224 100%) !important;
+  background: linear-gradient(135deg, #1e3a8a 0%, #311068 55%, #0b1021 100%) !important;
   border: 1px solid var(--border-glow) !important;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 16px 36px rgba(29, 78, 216, 0.28) !important;
 }
@@ -113,14 +114,73 @@ button:active,
   letter-spacing: -0.03em;
 }
 
-/* Kartu 4 Pilar Analisis Cepat (Tren, Area Beli, Target, Batas Rugi) */
+.broker-signal-banner {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.bs-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.sig-pill {
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.sig-pill.buy {
+  background: rgba(16, 185, 129, 0.24);
+  border: 1px solid rgba(52, 211, 153, 0.6);
+  color: #6ee7b7;
+}
+
+.sig-pill.sell {
+  background: rgba(244, 63, 94, 0.24);
+  border: 1px solid rgba(251, 113, 133, 0.6);
+  color: #fda4af;
+}
+
+.sig-pill.wait {
+  background: rgba(245, 158, 11, 0.22);
+  border: 1px solid rgba(252, 211, 77, 0.5);
+  color: #fde68a;
+}
+
+.copy-sig-btn {
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.78);
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  color: #e2e8f0;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.exec-broker-btn {
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: #ffffff;
+  border: none;
+  color: #090d1c;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
 .quick-analysis-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
-  margin-top: 12px;
-  padding-top: 12px;
-  border-top: 1px solid rgba(255, 255, 255, 0.12);
 }
 
 @media (min-width: 768px) {
@@ -130,8 +190,8 @@ button:active,
 }
 
 .qa-box {
-  background: rgba(7, 10, 22, 0.65);
-  border: 1px solid rgba(129, 140, 248, 0.22);
+  background: rgba(6, 9, 20, 0.72);
+  border: 1px solid rgba(129, 140, 248, 0.24);
   border-radius: 14px;
   padding: 8px 10px;
 }
@@ -148,6 +208,64 @@ button:active,
   font-size: 12.5px;
   color: #ffffff;
   font-weight: 700;
+}
+
+/* ---------- Papan Market Quotes Ala MetaTrader / MIFX / Finex ---------- */
+.quotes-board-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.quote-row {
+  display: grid;
+  grid-template-columns: 1fr auto 58px;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 14px;
+  background: rgba(11, 16, 33, 0.85);
+  border: 1px solid rgba(99, 102, 241, 0.18);
+  cursor: pointer;
+}
+
+.quote-row:hover {
+  border-color: var(--border-glow);
+  background: rgba(37, 99, 235, 0.14);
+}
+
+.quote-sig-badge {
+  text-align: center;
+  padding: 4px 0;
+  border-radius: 8px;
+  font-size: 10.5px;
+  font-weight: 800;
+}
+
+.quote-sig-badge.buy {
+  background: rgba(16, 185, 129, 0.2);
+  color: #34d399;
+  border: 1px solid rgba(52, 211, 153, 0.4);
+}
+
+.quote-sig-badge.sell {
+  background: rgba(244, 63, 94, 0.2);
+  color: #fb7185;
+  border: 1px solid rgba(251, 113, 133, 0.4);
+}
+
+/* ---------- Kalender Ekonomi ---------- */
+.econ-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.econ-item {
+  padding: 9px 11px;
+  border-radius: 13px;
+  background: rgba(10, 14, 28, 0.85);
+  border: 1px solid rgba(99, 102, 241, 0.18);
 }
 
 /* ---------- Tab Kategori & Pintasan Instrumen ---------- */
@@ -271,7 +389,7 @@ button:active,
   display: block !important;
 }
 
-/* ---------- SEMBUNYIKAN 20 TOMBOL PRO YANG RUMIT SECARA BAWAAN ---------- */
+/* ---------- Sembunyikan Tombol Indikator Pro Secara Bawaan ---------- */
 body:not(.show-pro-tools) #indicatorControlBar {
   display: none !important;
 }
