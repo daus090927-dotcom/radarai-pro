@@ -6,9 +6,9 @@
   <meta name="theme-color" content="#060812" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>RadarAI — Terminal Analisis Forex, Emas, Indeks, Saham & Kripto</title>
+  <title>RadarAI — Analisis Forex, Emas, Indeks, Saham & Kripto Tanpa Login</title>
 
-  <meta name="description" content="RadarAI — Terminal analisis grafik, sinyal Entry-TP-SL otomatis, papan harga live forex, emas XAU/USD, indeks, saham IHSG, dan kripto dengan konsensus AI." />
+  <meta name="description" content="RadarAI — Terminal analisis grafik, sinyal Entry-TP-SL otomatis, papan harga live forex, emas XAU/USD, indeks, saham IHSG, dan kripto gratis tanpa login." />
   <meta name="keywords" content="RadarAI, analisa forex, sinyal XAUUSD, analisa emas, MIFX, Finex, EsaFX, analisa saham IHSG, grafik kripto real-time" />
   <meta name="author" content="RadarAI" />
   <meta name="application-name" content="RadarAI" />
@@ -16,8 +16,8 @@
 
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="RadarAI" />
-  <meta property="og:title" content="RadarAI — Terminal Analisis Forex, Emas, Indeks, Saham & Kripto" />
-  <meta property="og:description" content="Analisis pasar ala terminal broker profesional: Sinyal Entry/TP/SL, Papan Quotes Live, Sesi Pasar London-NY, dan Kalkulator Lot." />
+  <meta property="og:title" content="RadarAI — Analisis Forex, Emas, Indeks, Saham & Kripto" />
+  <meta property="og:description" content="Langsung pakai tanpa login: Kesimpulan AI Bahasa Manusia, Sinyal Entry/TP/SL, Papan Quotes Live, dan Kalkulator Lot." />
   <meta property="og:url" content="https://radarai-pro.vercel.app/" />
   <meta property="og:image" content="https://radarai-pro.vercel.app/favicon.jpg" />
 
@@ -36,7 +36,7 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
 
   <script>
-    // Pencegat Fetch Global: mengalihkan blokir DNS Binance seluler & CORS Yahoo ke jalur aman
+    // 1. Pencegat Fetch & WebSocket Global: mencegah blokir ISP seluler & status Offline Cadangan
     (function () {
       const origFetch = window.fetch.bind(window);
       window.fetch = function (input, init) {
@@ -51,7 +51,7 @@
           try {
             const u = new URL(url);
             const parts = u.pathname.split("/chart/");
-            let sym = parts[1] ? decodeURIComponent(parts[1]) : "BBCA.JK";
+            let sym = parts[1] ? decodeURIComponent(parts[1]) : "GC=F";
             if (/(=|\^).*\.JK$/i.test(sym)) sym = sym.replace(/\.JK$/i, "");
             const tf = u.searchParams.get("interval") || "4h";
             return origFetch(`/api/stock?symbol=${encodeURIComponent(sym)}&interval=${encodeURIComponent(tf)}`, init);
@@ -60,6 +60,20 @@
 
         return origFetch(input, init);
       };
+
+      // Alihkan WebSocket stream.binance.com ke data-stream.binance.vision agar tidak error di HP
+      const OrigWS = window.WebSocket;
+      if (OrigWS) {
+        window.WebSocket = function (url, protocols) {
+          let targetUrl = String(url || "");
+          if (targetUrl.includes("stream.binance.com")) {
+            targetUrl = targetUrl.replace("wss://stream.binance.com:9443", "wss://data-stream.binance.vision");
+            targetUrl = targetUrl.replace("wss://stream.binance.com", "wss://data-stream.binance.vision");
+          }
+          return protocols ? new OrigWS(targetUrl, protocols) : new OrigWS(targetUrl);
+        };
+        window.WebSocket.prototype = OrigWS.prototype;
+      }
     })();
   </script>
 
@@ -71,7 +85,7 @@
   <div class="bg-orb orb-2"></div>
 
   <div class="app-layout">
-    <!-- KOLOM 1: NAVIGASI TERMINAL & PROFIL GOOGLE -->
+    <!-- KOLOM 1: NAVIGASI TERMINAL & MODE BEBAS LOGIN -->
     <nav class="nav-shell glass-panel">
       <div class="brand-box" onclick="handleSidebarNav('chart', document.querySelector('.nav-btn[data-target=\'chart\']'))">
         <div class="brand-logo" aria-hidden="true">
@@ -79,7 +93,7 @@
         </div>
         <div>
           <h1 class="brand-title">RadarAI</h1>
-          <span class="brand-sub">Analysis Terminal</span>
+          <span class="brand-sub">Analisa Instan</span>
         </div>
       </div>
 
@@ -91,7 +105,7 @@
               <polyline points="16 7 22 7 22 13"/>
             </svg>
           </span>
-          <span class="nav-text">Grafik</span>
+          <span class="nav-text">Analisa</span>
         </button>
 
         <button class="nav-btn" data-target="ai" onclick="handleSidebarNav('ai', this)">
@@ -121,20 +135,20 @@
               <path d="M6 12v5c3 3 9 3 12 0v-5"/>
             </svg>
           </span>
-          <span class="nav-text">Akademi</span>
+          <span class="nav-text">Belajar</span>
         </button>
       </div>
 
       <div class="user-profile-box desktop-only-profile">
         <div class="user-card-mini">
-          <div id="sidebarAvatar" class="avatar-circle">T</div>
+          <div id="sidebarAvatar" class="avatar-circle">✓</div>
           <div class="user-meta">
-            <strong id="sidebarUserName">Tamu</strong>
-            <span id="sidebarUserStatus">Mode Tamu</span>
+            <strong id="sidebarUserName">Akses Gratis</strong>
+            <span id="sidebarUserStatus" style="color:#34d399;">Aktif Tanpa Login</span>
           </div>
         </div>
-        <button id="googleLoginBtn" class="google-btn" onclick="loginWithGoogle()">
-          Masuk dengan Google
+        <button id="googleLoginBtn" class="google-btn" style="font-size:11px;" onclick="manualGoogleSync()">
+          ☁️ Backup Google (Opsional)
         </button>
         <button id="googleLogoutBtn" class="logout-btn" style="display:none;" onclick="logoutUser()">
           Keluar Akun
@@ -145,7 +159,7 @@
       </div>
     </nav>
 
-    <!-- KOLOM 2: MARKET HEADER, SETUP SINYAL ENTRY-TP-SL, GRAFIK & PAPAN QUOTES -->
+    <!-- KOLOM 2: KESIMPULAN 1-KLIK, SETUP ENTRY-TP-SL, GRAFIK & PAPAN QUOTES -->
     <main class="main-stage">
       <header class="market-header glass-panel">
         <div class="top-bar-row" style="flex-direction: column; align-items: stretch; gap: 10px;">
@@ -160,13 +174,13 @@
             </div>
 
             <form class="search-asset-form" onsubmit="searchUniversalAsset(event)">
-              <input type="text" id="customSymbolInput" placeholder="Cari pair/kode (XAUUSD, GBPUSD, ASII)..." />
+              <input type="text" id="customSymbolInput" placeholder="Ketik kode (XAUUSD, GBPUSD, ASII, SOL)..." />
               <button type="submit">Analisa</button>
             </form>
           </div>
 
           <div class="asset-selector" id="assetSelectorList">
-            <!-- Komoditas Utama (Ala MIFX / Finex / EsaFX) -->
+            <!-- Komoditas Utama -->
             <button class="asset-pill active" data-cat="commodity" data-symbol="GC=F" data-name="XAU/USD (Emas Dunia)" data-type="stock" data-currency="USD" onclick="selectAsset(this)">XAU/USD</button>
             <button class="asset-pill" data-cat="commodity" data-symbol="SI=F" data-name="XAG/USD (Perak Dunia)" data-type="stock" data-currency="USD" onclick="selectAsset(this)">XAG/USD</button>
             <button class="asset-pill" data-cat="commodity" data-symbol="CL=F" data-name="USOIL (Minyak WTI)" data-type="stock" data-currency="USD" onclick="selectAsset(this)">USOIL</button>
@@ -177,7 +191,7 @@
             <button class="asset-pill" data-cat="forex" data-symbol="USDJPY=X" data-name="USD/JPY (US Dollar / Yen)" data-type="stock" data-currency="JPY" onclick="selectAsset(this)">USD/JPY</button>
             <button class="asset-pill" data-cat="forex" data-symbol="USDIDR=X" data-name="USD/IDR (Dolar / Rupiah)" data-type="stock" data-currency="IDR" onclick="selectAsset(this)">USD/IDR</button>
 
-            <!-- Indeks Global & Lokal -->
+            <!-- Indeks -->
             <button class="asset-pill" data-cat="index" data-symbol="^IXIC" data-name="NASDAQ 100 / Tech Index" data-type="stock" data-currency="USD" onclick="selectAsset(this)">NASDAQ</button>
             <button class="asset-pill" data-cat="index" data-symbol="SPY" data-name="S&P 500 Index (SPY)" data-type="stock" data-currency="USD" onclick="selectAsset(this)">S&P 500</button>
             <button class="asset-pill" data-cat="index" data-symbol="^JKSE" data-name="IHSG (Indeks Harga Saham Gabungan)" data-type="stock" data-currency="IDR" onclick="selectAsset(this)">IHSG</button>
@@ -199,8 +213,7 @@
           <div>
             <div class="asset-title-row">
               <h2 id="activeAssetName">XAU/USD (Emas Dunia)</h2>
-              <span id="apiStatusBadge" class="status-badge live">● Menghubungkan...</span>
-              <button id="favAssetBtn" class="fav-btn" onclick="toggleFavoriteAsset()">☆ Simpan</button>
+              <span id="apiStatusBadge" class="status-badge live">● Live Feed</span>
               <button type="button" class="fav-btn" style="background:rgba(16,185,129,0.2);border-color:rgba(16,185,129,0.45);color:#34d399;" onclick="openOfficialBrokerModal()">🏦 Broker Resmi</button>
             </div>
             <div class="price-numbers">
@@ -218,17 +231,23 @@
           </div>
         </div>
 
-        <!-- KARTU SETUP SINYAL TRADING ALA MIFX / FINEX / ESAFX -->
+        <!-- KESIMPULAN 1-KLIK SUPER MUDAH (BAHASA MANUSIA TANPA LOGIN) -->
         <div class="broker-signal-banner" id="brokerSignalCard">
           <div class="bs-top">
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-              <span id="signalDirectionBadge" class="sig-pill wait">⏳ WAIT / ANALISA</span>
-              <span id="signalConfidenceTag" class="hint-text" style="color:#e0e7ff;font-weight:700;">Menghitung Setup...</span>
+              <span id="signalDirectionBadge" class="sig-pill wait">⏳ MENGANALISA...</span>
+              <span id="signalConfidenceTag" class="hint-text" style="color:#e0e7ff;font-weight:700;">Tanpa Login • Otomatis</span>
             </div>
-            <div style="display:flex;gap:6px;">
-              <button type="button" class="copy-sig-btn" onclick="copyBrokerSignalSetup()">📋 Salin Setup</button>
-              <button type="button" class="exec-broker-btn" onclick="openOfficialBrokerModal()">Eksekusi Broker ↗</button>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button type="button" class="copy-sig-btn" onclick="syncMarketAndBrokerSignal()">🔄 Segarkan</button>
+              <button type="button" class="copy-sig-btn" onclick="copyBrokerSignalSetup()">📋 Salin Sinyal</button>
+              <button type="button" class="exec-broker-btn" onclick="openOfficialBrokerModal()">Buka Broker ↗</button>
             </div>
+          </div>
+
+          <!-- Penjelasan 1 Kalimat Super Jelas -->
+          <div id="easyPlainVerdict" style="margin-bottom:10px;padding:10px 12px;border-radius:14px;background:rgba(6,9,20,0.78);border:1px solid rgba(129,140,248,0.28);font-size:12.5px;color:#f8fafc;line-height:1.5;">
+            Membaca pergerakan harga dan mencari area beli/jual paling aman...
           </div>
 
           <div class="quick-analysis-grid">
@@ -237,15 +256,15 @@
               <strong id="qaEntryText" class="mono-num">Menghitung...</strong>
             </div>
             <div class="qa-box">
-              <span>🎯 Take Profit (TP)</span>
+              <span>🎯 Target Untung (TP)</span>
               <strong id="qaTargetText" class="mono-num" style="color:#34d399;">Menghitung...</strong>
             </div>
             <div class="qa-box">
-              <span>🛡️ Stop Loss (SL)</span>
+              <span>🛡️ Batas Rugi (SL)</span>
               <strong id="qaSupportText" class="mono-num" style="color:#fb7185;">Menghitung...</strong>
             </div>
             <div class="qa-box">
-              <span>📊 Arah Tren Utama</span>
+              <span>📊 Kondisi Tren</span>
               <strong id="qaTrendText">Menganalisis...</strong>
             </div>
           </div>
@@ -290,7 +309,7 @@
         </div>
 
         <p id="aiGreetingText" class="ai-message">
-          Selamat datang, menganalisis peluang entry, TP, dan SL pasar terkini...
+          Langsung siap dipakai tanpa login — menganalisis peluang entry, TP, dan SL terkini...
         </p>
 
         <div class="date-schedule-grid">
@@ -315,7 +334,7 @@
         </div>
       </div>
 
-      <!-- Kalender Ekonomi & Sesi Pasar (Ala Finex / MIFX) -->
+      <!-- Kalender Ekonomi & Sesi Pasar -->
       <div class="glass-panel econ-calendar-card">
         <div class="section-head">
           <h3>🗓️ Kalender Ekonomi & Sesi Global</h3>
@@ -341,7 +360,7 @@
         </div>
 
         <div class="wallet-banner">
-          <span>Akun Demo Virtual:</span>
+          <span>Akun Demo Virtual (Tanpa Login):</span>
           <strong id="virtualBalanceText" class="mono-num">Rp 10.000.000</strong>
         </div>
 
@@ -402,7 +421,7 @@
       </div>
 
       <div class="disclaimer-box">
-        ℹ️ RadarAI adalah aplikasi edukasi & alat bantu analisis teknikal (bukan pialang penghimpun dana). Harga ditarik dari API pasar publik; perdagangan berjangka memiliki risiko tinggi.
+        ℹ️ RadarAI adalah aplikasi edukasi & alat bantu analisis teknikal gratis tanpa wajib login. Harga ditarik dari API pasar publik; perdagangan berjangka memiliki risiko tinggi.
       </div>
     </aside>
   </div>
@@ -440,6 +459,14 @@
 
   <script>
     let deferredInstallPrompt = null;
+    let latestLiveMarketState = {
+      symbol: "GC=F",
+      priceText: "",
+      changeText: "",
+      changePositive: true,
+      sourceText: "● Live Feed",
+      locked: false,
+    };
     let latestSignalSetup = {
       symbol: "GC=F",
       name: "XAU/USD (Emas Dunia)",
@@ -472,6 +499,28 @@
       }
       deferredInstallPrompt = null;
     }
+
+    /* =====================================================================
+       0. Bebas Login 100%: Blokir popup wajib login otomatis
+       ===================================================================== */
+    let allowManualGooglePopup = false;
+    function manualGoogleSync() {
+      allowManualGooglePopup = true;
+      if (typeof loginWithGoogle === "function") {
+        loginWithGoogle();
+      }
+      setTimeout(() => (allowManualGooglePopup = false), 3000);
+    }
+
+    window.addEventListener("DOMContentLoaded", () => {
+      if (typeof window.loginWithGoogle === "function") {
+        const origGoogleLogin = window.loginWithGoogle;
+        window.loginWithGoogle = function (...args) {
+          if (!allowManualGooglePopup) return; // Cegah popup login otomatis tanpa diklik pengguna
+          return origGoogleLogin.apply(this, args);
+        };
+      }
+    });
 
     function toggleProChartTools() {
       const active = document.body.classList.toggle("show-pro-tools");
@@ -552,9 +601,7 @@
 
     function copyBrokerSignalSetup() {
       const text = `📊 SINYAL ANALISIS RADARAI\nAset: ${latestSignalSetup.name}\nArah: ${latestSignalSetup.action}\nEntry: ${latestSignalSetup.entry}\nTake Profit (TP): ${latestSignalSetup.tp}\nStop Loss (SL): ${latestSignalSetup.sl}\n(Edukasi analisis — disiplin manajemen lot)`;
-      if (navigator.clipboard) {
-        navigator.clipboard.writeText(text).catch(() => {});
-      }
+      if (navigator.clipboard) navigator.clipboard.writeText(text).catch(() => {});
       const btn = document.querySelector(".copy-sig-btn");
       if (btn) {
         const old = btn.textContent;
@@ -592,8 +639,27 @@
     );
 
     /* =====================================================================
-       2. Kalkulator Sinyal Entry / TP / SL & Lot (Ala MIFX / Finex / EsaFX)
+       2. Penjaga Status Live (Mencegah fast-ticks/app.js menimpa jadi Offline)
        ===================================================================== */
+    function applyLockedLiveHeader() {
+      if (!latestLiveMarketState.locked) return;
+      const badge = document.getElementById("apiStatusBadge");
+      const priceEl = document.getElementById("livePrice");
+      const changeEl = document.getElementById("priceChange");
+
+      if (badge && badge.textContent !== latestLiveMarketState.sourceText) {
+        badge.textContent = latestLiveMarketState.sourceText;
+        badge.className = "status-badge live";
+      }
+      if (priceEl && latestLiveMarketState.priceText && priceEl.textContent !== latestLiveMarketState.priceText) {
+        priceEl.textContent = latestLiveMarketState.priceText;
+      }
+      if (changeEl && latestLiveMarketState.changeText && changeEl.textContent !== latestLiveMarketState.changeText) {
+        changeEl.textContent = latestLiveMarketState.changeText;
+        changeEl.className = `change-pill ${latestLiveMarketState.changePositive ? "positive" : "negative"}`;
+      }
+    }
+
     function formatAssetPrice(val, cur) {
       if (!Number.isFinite(val) || val <= 0) return "-";
       if (cur === "IDR") return `Rp ${Math.round(val).toLocaleString("id-ID")}`;
@@ -637,9 +703,7 @@
       const cur = activePill?.dataset?.currency || (symbol.endsWith(".JK") || symbol === "^JKSE" ? "IDR" : "USD");
       const activeTf = document.querySelector(".tf-btn.active")?.dataset?.tf || "4h";
 
-      const badge = document.getElementById("apiStatusBadge");
-      const priceEl = document.getElementById("livePrice");
-      const changeEl = document.getElementById("priceChange");
+      latestLiveMarketState.locked = false;
 
       try {
         const endpoint = symbol.endsWith("USDT")
@@ -673,18 +737,21 @@
         }
 
         if (livePrice > 0 && candles.length >= 3) {
-          if (badge) {
-            badge.textContent = `● ${sourceLabel}`;
-            badge.className = "status-badge live";
-          }
-          if (priceEl) priceEl.textContent = formatAssetPrice(livePrice, cur);
-          if (changeEl) {
-            const sign = changePct >= 0 ? "+" : "";
-            changeEl.textContent = `${sign}${changePct}%`;
-            changeEl.className = `change-pill ${changePct >= 0 ? "positive" : "negative"}`;
-          }
+          const priceStr = formatAssetPrice(livePrice, cur);
+          const sign = changePct >= 0 ? "+" : "";
+          const chgStr = `${sign}${changePct}%`;
 
-          // Hitung ATR-14 & Level Entry / TP / SL ala Sinyal MIFX / Finex
+          latestLiveMarketState = {
+            symbol,
+            priceText: priceStr,
+            changeText: chgStr,
+            changePositive: changePct >= 0,
+            sourceText: `● ${sourceLabel}`,
+            locked: true,
+          };
+          applyLockedLiveHeader();
+
+          // Hitung ATR-14 & Setup Entry / TP / SL + Kesimpulan Bahasa Manusia
           const recent = candles.slice(-15);
           let trSum = 0;
           for (let i = 1; i < recent.length; i++) {
@@ -708,23 +775,23 @@
           const tpFmt = formatAssetPrice(tpPrice, cur);
           const slFmt = formatAssetPrice(slPrice, cur);
 
-          latestSignalSetup = {
-            symbol,
-            name,
-            action: actionLabel,
-            entry: entryFmt,
-            tp: tpFmt,
-            sl: slFmt,
-          };
+          latestSignalSetup = { symbol, name, action: actionLabel, entry: entryFmt, tp: tpFmt, sl: slFmt };
 
           const dirBadge = document.getElementById("signalDirectionBadge");
           const confTag = document.getElementById("signalConfidenceTag");
+          const plainBox = document.getElementById("easyPlainVerdict");
+
           if (dirBadge) {
-            dirBadge.textContent = isBull ? "🟢 SINYAL BUY (BELI)" : "🔴 SINYAL SELL (JUAL)";
+            dirBadge.textContent = isBull ? "🟢 LAYAK BELI (BUY)" : "🔴 RAWAN TURUN (SELL)";
             dirBadge.className = `sig-pill ${isBull ? "buy" : "sell"}`;
           }
           if (confTag) {
-            confTag.textContent = `Rasio Risk/Reward 1 : 1.9 • Timeframe ${activeTf.toUpperCase()}`;
+            confTag.textContent = `Tanpa Login • Timeframe ${activeTf.toUpperCase()}`;
+          }
+          if (plainBox) {
+            plainBox.innerHTML = isBull
+              ? `<strong>Kesimpulan Mudah:</strong> Harga <strong>${name}</strong> sedang bergerak naik di atas lantai penahan (${formatAssetPrice(sup, cur)}). Kamu bisa <strong>cicil beli di ${entryFmt}</strong> dengan target untung <strong>${tpFmt}</strong> dan batas rugi aman di <strong>${slFmt}</strong>.`
+              : `<strong>Kesimpulan Mudah:</strong> Harga <strong>${name}</strong> sedang tertekan di bawah atap penahan (${formatAssetPrice(resLevel, cur)}). Hindari buru-buru beli; peluang arah turun menuju <strong>${tpFmt}</strong> dengan batas aman di <strong>${slFmt}</strong>.`;
           }
 
           const qaEntry = document.getElementById("qaEntryText");
@@ -746,7 +813,7 @@
     }
 
     /* =====================================================================
-       3. Papan Market Quotes Live (Ala MIFX / Finex / MetaTrader)
+       3. Papan Market Quotes Live
        ===================================================================== */
     const QUOTE_WATCHLIST = [
       { symbol: "GC=F", code: "XAU/USD", label: "Emas Dunia", cur: "USD" },
@@ -769,9 +836,7 @@
             if (item.symbol.endsWith("USDT")) {
               const r = await fetch(`https://data-api.binance.vision/api/v3/ticker/24hr?symbol=${item.symbol}`);
               const j = await r.json();
-              const price = parseFloat(j.lastPrice);
-              const chg = parseFloat(j.priceChangePercent);
-              return { ...item, price, chg };
+              return { ...item, price: parseFloat(j.lastPrice), chg: parseFloat(j.priceChangePercent) };
             } else {
               const r = await fetch(`/api/stock?symbol=${encodeURIComponent(item.symbol)}&interval=1d`);
               const j = await r.json();
@@ -787,7 +852,6 @@
         .map((r) => {
           const priceStr = r.price > 0 ? formatAssetPrice(r.price, r.cur) : "Memuat...";
           const isUp = r.chg >= 0;
-          const sigText = isUp ? "BUY" : "SELL";
           return `
             <div class="quote-row" onclick="selectQuoteInstrument('${r.symbol}')">
               <div>
@@ -800,7 +864,7 @@
                   ${isUp ? "+" : ""}${r.chg.toFixed(2)}%
                 </span>
               </div>
-              <span class="quote-sig-badge ${isUp ? "buy" : "sell"}">${sigText}</span>
+              <span class="quote-sig-badge ${isUp ? "buy" : "sell"}">${isUp ? "BUY" : "SELL"}</span>
             </div>
           `;
         })
@@ -816,7 +880,7 @@
     }
 
     /* =====================================================================
-       4. Kalender Ekonomi & Sesi Pasar Global (WIB)
+       4. Kalender Ekonomi & Sesi Pasar Global
        ===================================================================== */
     function renderMarketSessionsAndCalendar() {
       const nowWibHour = (new Date().getUTCHours() + 7) % 24;
@@ -858,7 +922,7 @@
     }
 
     /* =====================================================================
-       Sinkronisasi Logo (/favicon.jpg), Ikon Sidebar SVG, Filter & Mode Tamu
+       5. Logo, Ikon SVG, Filter Kategori & Scroll Reveal
        ===================================================================== */
     const CLEAN_NAV_SVGS = {
       chart: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>',
@@ -867,15 +931,7 @@
       academy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>'
     };
 
-    function isGuestSession() {
-      const logoutBtn = document.getElementById("googleLogoutBtn");
-      const statusEl = document.getElementById("sidebarUserStatus");
-      const isLoggedOutBtn = !logoutBtn || logoutBtn.style.display === "none";
-      const isGuestText = statusEl && statusEl.textContent.toLowerCase().includes("tamu");
-      return isLoggedOutBtn || isGuestText;
-    }
-
-    function enforceBrandAndGuestUI() {
+    function enforceCleanGuestUI() {
       document.querySelectorAll(".brand-logo").forEach((el) => {
         const img = el.querySelector("img");
         if (!img || !img.getAttribute("src")?.includes("favicon.jpg")) {
@@ -891,16 +947,8 @@
         }
       });
 
-      if (isGuestSession()) {
-        const nameEl = document.getElementById("sidebarUserName");
-        if (nameEl && nameEl.textContent.trim().toLowerCase() === "daus") nameEl.textContent = "Tamu";
-        const avatarEl = document.getElementById("sidebarAvatar");
-        if (avatarEl && avatarEl.textContent.trim().toUpperCase() === "D") avatarEl.textContent = "T";
-        const aiMsg = document.getElementById("aiGreetingText");
-        if (aiMsg && /halo,?\s*daus/i.test(aiMsg.textContent)) {
-          aiMsg.textContent = aiMsg.textContent.replace(/halo,?\s*daus/gi, "Selamat datang");
-        }
-      }
+      // Cegah skrip lama menimpa status Live menjadi Offline Cadangan
+      applyLockedLiveHeader();
     }
 
     function filterAssetCategory(cat, btn) {
@@ -929,9 +977,6 @@
       }
     }
 
-    /* =====================================================================
-       Fade-in on Scroll (Intersection Observer)
-       ===================================================================== */
     (function initRadarScrollReveal() {
       if (!("IntersectionObserver" in window)) return;
       const SELECTORS = ".trending-strip,.econ-calendar-card,.workforce-card,.risk-card,.academy-mini,.disclaimer-box,.wf-item";
@@ -965,23 +1010,26 @@
     })();
 
     window.addEventListener("DOMContentLoaded", () => {
-      enforceBrandAndGuestUI();
+      enforceCleanGuestUI();
       renderMarketSessionsAndCalendar();
       loadBrokerQuotesBoard();
 
-      // Buka XAU/USD sebagai tampilan awal terminal analisis
       setTimeout(() => {
         const goldPill = document.querySelector('.asset-pill[data-symbol="GC=F"]');
         if (goldPill) goldPill.click();
         syncMarketAndBrokerSignal();
       }, 650);
 
-      new MutationObserver(() => enforceBrandAndGuestUI()).observe(document.body, { childList: true, subtree: true });
+      new MutationObserver(() => enforceCleanGuestUI()).observe(document.body, {
+        childList: true,
+        subtree: true,
+        characterData: true,
+      });
 
       document.addEventListener("click", (e) => {
         if (e.target.closest(".asset-pill, .tf-btn, .search-asset-form button")) {
-          setTimeout(syncMarketAndBrokerSignal, 350);
-          setTimeout(syncMarketAndBrokerSignal, 1400);
+          setTimeout(syncMarketAndBrokerSignal, 300);
+          setTimeout(syncMarketAndBrokerSignal, 1200);
         }
       });
     });
