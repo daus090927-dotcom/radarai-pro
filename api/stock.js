@@ -1,4 +1,7 @@
-// api/stock.js — Multi-Source Live Feed (Binance Bullion + Forex FX + Yahoo + Stooq)
+// api/stock.js — Twelve Data Primary Feed + Multi-Source Fallback (Binance, Yahoo, Stooq, ECB)
+
+const memoryCache = new Map();
+const CACHE_TTL_MS = 60 * 1000; // Hemat kuota gratis Twelve Data (8 req/menit)
 
 const SYMBOL_ALIASES = {
   EMAS: "GC=F", GOLD: "GC=F", XAUUSD: "GC=F", "XAU/USD": "GC=F",
@@ -13,6 +16,26 @@ const SYMBOL_ALIASES = {
   NASDAQ: "^IXIC", IXIC: "^IXIC",
   SP500: "^GSPC", "S&P500": "^GSPC", GSPC: "^GSPC",
   DOWJONES: "^DJI", DJI: "^DJI",
+};
+
+// Pemetaan simbol internal RadarAI ke simbol resmi Twelve Data
+const TWELVE_DATA_SYMBOLS = {
+  "GC=F": "XAU/USD",
+  "SI=F": "XAG/USD",
+  "EURUSD=X": "EUR/USD",
+  "GBPUSD=X": "GBP/USD",
+  "USDJPY=X": "USD/JPY",
+  "USDIDR=X": "USD/IDR",
+  "AUDUSD=X": "AUD/USD",
+  SPY: "SPY",
+  QQQ: "QQQ",
+  AAPL: "AAPL",
+  MSFT: "MSFT",
+  NVDA: "NVDA",
+  TSLA: "TSLA",
+  GOOGL: "GOOGL",
+  AMZN: "AMZN",
+  META: "META",
 };
 
 const STOOQ_MAP = {
@@ -43,12 +66,22 @@ function normalizeSymbol(raw) {
 
 function mapIntervals(tfRaw) {
   const tf = String(tfRaw || "4h").toLowerCase();
-  if (tf === "1m") return { yahooInterval: "5m", yahooRange: "1d", groupBy4: false, binanceTf: "1m" };
-  if (tf === "5m") return { yahooInterval: "5m", yahooRange: "5d", groupBy4: false, binanceTf: "5m" };
-  if (tf === "15m" || tf === "30m") return { yahooInterval: "15m", yahooRange: "5d", groupBy4: false, binanceTf: "15m" };
-  if (tf === "1h" || tf === "60m") return { yahooInterval: "1h", yahooRange: "1mo", groupBy4: false, binanceTf: "1h" };
-  if (tf === "4h" || tf === "2h") return { yahooInterval: "1h", yahooRange: "3mo", groupBy4: true, binanceTf: "4h" };
-  return { yahooInterval: "1d", yahooRange: "1y", groupBy4: false, binanceTf: "1d" };
+  if (tf === "1m") {
+    return { tdInterval: "1min", yahooInterval: "5m", yahooRange: "1d", groupBy4: false, binanceTf: "1m" };
+  }
+  if (tf === "5m") {
+    return { tdInterval: "5min", yahooInterval: "5m", yahooRange: "5d", groupBy4: false, binanceTf: "5m" };
+  }
+  if (tf === "15m" || tf === "30m") {
+    return { tdInterval: "15min", yahooInterval: "15m", yahooRange: "5d", groupBy4: false, binanceTf: "15m" };
+  }
+  if (tf === "1h" || tf === "60m") {
+    return { tdInterval: "1h", yahooInterval: "1h", yahooRange: "1mo", groupBy4: false, binanceTf: "1h" };
+  }
+  if (tf === "4h" || tf === "2h") {
+    return { tdInterval: "4h", yahooInterval: "1h", yahooRange: "3mo", groupBy4: true, binanceTf: "4h" };
+  }
+  return { tdInterval: "1day", yahooInterval: "1d", yahooRange: "1y", groupBy4: false, binanceTf: "1d" };
 }
 
 function aggregateFourHour(candles) {
@@ -69,13 +102,87 @@ function aggregateFourHour(candles) {
   return out;
 }
 
-// 1. Binance Bullion PAXGUSDT (Emas Dunia XAU/USD Live 24/7)
+// 1. Jalur Utama: Twelve Data API (Emas XAU/USD, Perak XAG/USD, Forex & Saham/ETF AS)
+async function fetchTwelveData(symbol, tdInterval) {
+  const apiKey = process.env.TWELVE_DATA_API_KEY;
+  if (!apiKey) return null;
+
+  let tdSym = TWELVE_DATA_SYMBOLS[symbol] || null;
+  if (!tdSym && /^[A-Z]{6}=X$/.test(symbol)) {
+    const rawPair = symbol.replace("=X", "");
+    tdSym = `${rawPair.slice(0, 3)}/${rawPair.slice(3, 6)}`;
+  }
+  if (!tdSym) return null;
+
+  try {
+    const url = `https://api.twelvedata.com/time_series?symbol=${encodeURIComponent(
+      tdSym
+    )}&interval=${encodeURIComponent(tdInterval)}&outputsize=120&apikey=${encodeURIComponent(apiKey)}`;
+
+    const res = await fetch(url, { signal: AbortSignal.timeout(6000) });
+    if (!res.ok) return null;
+    const json = await res.json();
+
+    if (json.status === "error" || !Array.isArray(json.values) || json.values.length < 3) {
+      return null;
+    }
+
+    const seen = new Set();
+    const candles = [];
+
+    for (const row of json.values) {
+      const dtStr = String(row.datetime || "").trim();
+      const isoStr = dtStr.includes(" ") ? `${dtStr.replace(" ", "T")}Z` : `${dtStr}T00:00:00Z`;
+      const t = Math.floor(Date.parse(isoStr) / 1000);
+      const o = parseFloat(row.open);
+      const h = parseFloat(row.high);
+      const l = parseFloat(row.low);
+      const c = parseFloat(row.close);
+      const v = parseFloat(row.volume || "0");
+
+      if (!Number.isFinite(t) || !Number.isFinite(o) || !Number.isFinite(c) || o <= 0 || c <= 0) {
+        continue;
+      }
+      if (seen.has(t)) continue;
+      seen.add(t);
+
+      candles.push({
+        time: t,
+        open: o,
+        high: Number.isFinite(h) && h > 0 ? Math.max(h, o, c) : Math.max(o, c),
+        low: Number.isFinite(l) && l > 0 ? Math.min(l, o, c) : Math.min(o, c),
+        close: c,
+        volume: Number.isFinite(v) ? v : 0,
+      });
+    }
+
+    // Twelve Data mengembalikan data terbaru di urutan atas -> urutkan naik untuk grafik
+    candles.sort((a, b) => a.time - b.time);
+    if (candles.length < 3) return null;
+
+    const last = candles[candles.length - 1];
+    const prev = candles[candles.length - 2] || last;
+    const currency = tdSym.endsWith("/JPY") ? "JPY" : tdSym.endsWith("/IDR") ? "IDR" : "USD";
+
+    return {
+      source: "Twelve Data Live",
+      currency,
+      price: last.close,
+      previousClose: prev.close,
+      candles,
+    };
+  } catch {
+    return null;
+  }
+}
+
+// 2. Cadangan Emas 24/7: Binance Bullion PAXGUSDT
 async function fetchGoldBinance(binanceTf) {
   const hosts = ["https://data-api.binance.vision", "https://api.binance.com"];
   for (const host of hosts) {
     try {
       const res = await fetch(
-        `${host}/api/v3/klines?symbol=PAXGUSDT&interval=${binanceTf}&limit=140`,
+        `${host}/api/v3/klines?symbol=PAXGUSDT&interval=${binanceTf}&limit=120`,
         { signal: AbortSignal.timeout(5000) }
       );
       if (!res.ok) continue;
@@ -104,7 +211,7 @@ async function fetchGoldBinance(binanceTf) {
   return null;
 }
 
-// 2. Forex Live (Frankfurter ECB + Open ExchangeRate API)
+// 3. Cadangan Forex: Frankfurter ECB + Open ExchangeRate API
 async function fetchForexLive(symbol) {
   if (!symbol.endsWith("=X")) return null;
   const pair = symbol.replace("=X", "");
@@ -147,9 +254,7 @@ async function fetchForexLive(symbol) {
       const liveRate = Number(sJson?.rates?.[quote]);
       if (Number.isFinite(liveRate) && liveRate > 0) {
         spotPrice = liveRate;
-        if (candles.length) {
-          candles[candles.length - 1].close = liveRate;
-        }
+        if (candles.length) candles[candles.length - 1].close = liveRate;
       }
     }
 
@@ -161,7 +266,7 @@ async function fetchForexLive(symbol) {
   return null;
 }
 
-// 3. Yahoo Chart & Spark (Saham IDX, Indeks & Komoditas)
+// 4. Jalur Saham IDX, Indeks & Komoditas: Yahoo Chart + Spark
 async function fetchYahoo(symbol, yahooInterval, yahooRange, groupBy4) {
   const headers = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
@@ -259,7 +364,7 @@ async function fetchYahoo(symbol, yahooInterval, yahooRange, groupBy4) {
   return null;
 }
 
-// 4. Stooq Market (Perak, Minyak, Indeks AS & ETF)
+// 5. Cadangan Stooq Market (Minyak WTI, Indeks AS & ETF)
 async function fetchStooq(symbol) {
   const code = STOOQ_MAP[symbol];
   if (!code) return null;
@@ -311,20 +416,34 @@ module.exports = async function handler(req, res) {
     const rawSymbol = req.query.symbol || req.query.ticker || "GC=F";
     const rawTf = req.query.interval || req.query.tf || "4h";
     const symbol = normalizeSymbol(rawSymbol);
-    const { yahooInterval, yahooRange, groupBy4, binanceTf } = mapIntervals(rawTf);
+    const cacheKey = `${symbol}_${rawTf}`;
 
-    let feed = null;
-
-    if (symbol === "GC=F") {
-      feed = await fetchGoldBinance(binanceTf);
-    } else if (symbol.endsWith("=X")) {
-      feed = await fetchForexLive(symbol);
+    // Gunakan cache singkat 60 detik agar kuota gratis Twelve Data tetap aman
+    const cached = memoryCache.get(cacheKey);
+    if (cached && Date.now() - cached.ts < CACHE_TTL_MS) {
+      return res.status(200).json(cached.payload);
     }
 
-    if (!feed) feed = await fetchYahoo(symbol, yahooInterval, yahooRange, groupBy4);
-    if (!feed && yahooInterval !== "1d") feed = await fetchYahoo(symbol, "1d", "1y", false);
-    if (!feed) feed = await fetchStooq(symbol);
-    if (!feed && symbol.endsWith("=X")) feed = await fetchForexLive(symbol);
+    const { tdInterval, yahooInterval, yahooRange, groupBy4, binanceTf } = mapIntervals(rawTf);
+
+    // Urutan prioritas: Twelve Data -> Jalur Khusus Emas/Forex -> Yahoo -> Stooq
+    let feed = await fetchTwelveData(symbol, tdInterval);
+
+    if (!feed && symbol === "GC=F") {
+      feed = await fetchGoldBinance(binanceTf);
+    }
+    if (!feed && symbol.endsWith("=X")) {
+      feed = await fetchForexLive(symbol);
+    }
+    if (!feed) {
+      feed = await fetchYahoo(symbol, yahooInterval, yahooRange, groupBy4);
+    }
+    if (!feed && yahooInterval !== "1d") {
+      feed = await fetchYahoo(symbol, "1d", "1y", false);
+    }
+    if (!feed) {
+      feed = await fetchStooq(symbol);
+    }
 
     if (!feed || !feed.candles?.length) {
       return res.status(200).json({ ok: false, symbol, error: `Data ${symbol} belum tersedia`, candles: [], data: [] });
@@ -333,7 +452,7 @@ module.exports = async function handler(req, res) {
     const changePercent =
       feed.previousClose > 0 ? +(((feed.price - feed.previousClose) / feed.previousClose) * 100).toFixed(2) : 0;
 
-    return res.status(200).json({
+    const payload = {
       ok: true,
       symbol,
       source: feed.source,
@@ -363,7 +482,10 @@ module.exports = async function handler(req, res) {
           },
         ],
       },
-    });
+    };
+
+    memoryCache.set(cacheKey, { ts: Date.now(), payload });
+    return res.status(200).json(payload);
   } catch (err) {
     return res.status(200).json({ ok: false, error: err.message, candles: [], data: [] });
   }
