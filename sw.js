@@ -1,4 +1,4 @@
-const CACHE_NAME = "radarai-v18-no404";
+const CACHE_NAME = "radarai-v20-vip-qris";
 
 self.addEventListener("install", (event) => {
   self.skipWaiting();

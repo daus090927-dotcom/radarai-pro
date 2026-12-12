@@ -1,857 +1,146 @@
 /* ==========================================================================
-   RadarAI — native.css
-   6-Pillar All-in-One Trading Super-App (Stockity & Finex Style)
+   RadarAI VIP — Gold Paywall, Blur Gate & Checkout Styling
    ========================================================================== */
-
-:root {
-  color-scheme: dark;
-  --safe-t: env(safe-area-inset-top, 0px);
-  --safe-b: env(safe-area-inset-bottom, 0px);
-  --nav-h: 64px;
-  --ease: cubic-bezier(0.22, 1, 0.36, 1);
-
-  --bg-obsidian: #050811;
-  --bg-card-top: #0e1428;
-  --bg-card-bot: #080c19;
-  --bg-pill-dark: #131b36;
-  --blue-vivid: #2563eb;
-  --violet-vivid: #6d28d9;
-  --emerald-bull: #10b981;
-  --rose-bear: #f43f5e;
-  --gold-real: #f59e0b;
-  --border-subtle: rgba(99, 102, 241, 0.22);
-  --border-glow: rgba(129, 140, 248, 0.45);
-}
-
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
-}
-
-html,
-body {
-  max-width: 100vw !important;
-  overflow-x: hidden !important;
-  -webkit-text-size-adjust: 100%;
-  -webkit-tap-highlight-color: transparent;
-  scroll-behavior: smooth;
-}
-
-body {
-  margin: 0;
-  background-color: var(--bg-obsidian) !important;
-  background-image:
-    radial-gradient(circle at 18% -5%, rgba(37, 99, 235, 0.25), transparent 45%),
-    radial-gradient(circle at 85% 85%, rgba(109, 40, 217, 0.16), transparent 44%) !important;
-  overscroll-behavior-y: none;
-  -webkit-font-smoothing: antialiased;
-  touch-action: manipulation;
-}
-
-button,
-.nav-btn,
-.asset-pill,
-.tf-btn,
-.cat-tab,
-.quote-row,
-.chip-amt,
-.acct-pill-btn {
-  -webkit-user-select: none;
-  user-select: none;
-  touch-action: manipulation;
-  transition: transform 0.14s var(--ease), background 0.18s ease, border-color 0.18s ease;
-}
-
-button:active,
-.asset-pill:active,
-.cat-tab:active,
-.quote-row:active,
-.chip-amt:active,
-.acct-pill-btn:active {
-  transform: scale(0.97);
-}
-
-.bg-orb,
-.mobile-account-card {
-  display: none !important;
-}
-
-/* ---------- Top Header Bar (Switch Demo vs Real Ala Stockity & Finex) ---------- */
-.super-topbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  position: sticky;
-  top: 0;
-  z-index: 960;
-  padding: calc(10px + var(--safe-t)) 14px 10px;
-  background: rgba(6, 9, 20, 0.95);
-  border-bottom: 1px solid rgba(129, 140, 248, 0.22);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-}
-
-.account-switcher-pill {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  background: rgba(15, 23, 42, 0.92);
-  border: 1px solid rgba(129, 140, 248, 0.35);
-  padding: 4px;
+.vip-top-btn {
+  padding: 6px 11px;
   border-radius: 999px;
-}
-
-.acct-pill-btn {
-  padding: 5px 11px;
-  border-radius: 999px;
-  border: none;
-  background: transparent;
-  color: #94a3b8;
+  border: 1px solid rgba(251, 191, 36, 0.55);
   font-size: 11px;
   font-weight: 800;
   cursor: pointer;
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
-.acct-pill-btn.active.demo {
-  background: linear-gradient(135deg, #2563eb, #4f46e5);
-  color: #ffffff;
-}
-
-.acct-pill-btn.active.real {
+.vip-top-btn.locked {
   background: linear-gradient(135deg, #d97706, #f59e0b);
   color: #090d1c;
+  box-shadow: 0 4px 14px rgba(245, 158, 11, 0.35);
 }
 
-.deposit-top-btn {
-  padding: 7px 13px;
+.vip-top-btn.active {
+  background: rgba(245, 158, 11, 0.2);
+  color: #fbbf24;
+}
+
+/* Efek Blur pada Sinyal AI Sebelum VIP Aktif */
+body.vip-locked #brokerSignalCard .quick-analysis-grid,
+body.vip-locked #brokerSignalCard #easyPlainVerdict,
+body.vip-locked .ai-card .ai-message,
+body.vip-locked .ai-card .date-schedule-grid,
+body.vip-locked .ai-card .signal-meter {
+  filter: blur(6px);
+  user-select: none;
+  pointer-events: none;
+}
+
+.vip-lock-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 25;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px;
+  border-radius: 18px;
+  background: rgba(6, 9, 20, 0.72);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+}
+
+.vip-lock-box {
+  text-align: center;
+  max-width: 340px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.vip-crown-tag {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.22);
+  border: 1px solid rgba(251, 191, 36, 0.5);
+  color: #fbbf24;
+  font-size: 10.5px;
+  font-weight: 800;
+}
+
+.vip-lock-box strong {
+  font-size: 13.5px;
+  color: #ffffff;
+  line-height: 1.35;
+}
+
+.vip-lock-box p {
+  font-size: 11.5px;
+  color: #cbd5e1;
+  margin: 0;
+  line-height: 1.4;
+}
+
+.vip-unlock-cta {
+  margin-top: 4px;
+  padding: 9px 16px;
   border-radius: 999px;
   border: none;
-  background: linear-gradient(135deg, #059669, #10b981);
-  color: #ffffff;
-  font-size: 11.5px;
+  background: linear-gradient(135deg, #d97706, #f59e0b);
+  color: #090d1c;
+  font-size: 12px;
   font-weight: 800;
   cursor: pointer;
-  white-space: nowrap;
-  box-shadow: 0 4px 14px rgba(16, 185, 129, 0.35);
+  box-shadow: 0 6px 20px rgba(245, 158, 11, 0.4);
 }
 
-/* ---------- Logo Aplikasi ---------- */
-.brand-box {
-  cursor: pointer;
-}
-
-.brand-logo {
-  background: #060812 !important;
-  border: 1px solid rgba(129, 140, 248, 0.45) !important;
-  box-shadow: 0 6px 20px rgba(37, 99, 235, 0.32) !important;
-  display: block !important;
-  padding: 0 !important;
-  overflow: hidden !important;
-  border-radius: 12px !important;
-  width: 34px !important;
-  height: 34px !important;
-  flex-shrink: 0 !important;
-}
-
-.brand-logo img {
-  width: 100% !important;
-  height: 100% !important;
-  object-fit: cover !important;
-  display: block !important;
-}
-
-/* ---------- Kartu Terminal Gelap ---------- */
-.glass-panel,
-#chartWrapper,
-#rsiChartWrapper,
-#macdChartWrapper,
-.right-panel > div[style],
-.main-stage > div[style] {
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
-  background: linear-gradient(170deg, var(--bg-card-top) 0%, var(--bg-card-bot) 100%) !important;
-  border: 1px solid var(--border-subtle) !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 12px 28px rgba(2, 4, 14, 0.65) !important;
-  border-radius: 20px !important;
-  filter: none !important;
-  width: 100%;
-  max-width: 100%;
-}
-
-/* ---------- Kartu Hero Harga & Setup Sinyal ---------- */
-.market-header,
-.main-stage > .glass-panel:first-child {
-  background: linear-gradient(135deg, #1e3a8a 0%, #311068 55%, #0b1021 100%) !important;
-  border: 1px solid var(--border-glow) !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 16px 36px rgba(29, 78, 216, 0.28) !important;
-}
-
-.mono-price {
-  color: #ffffff !important;
-  letter-spacing: -0.03em;
-}
-
-.broker-signal-banner {
-  margin-top: 12px;
-  padding-top: 12px;
-  border-top: 1px solid rgba(255, 255, 255, 0.14);
-}
-
-.bs-top {
+/* Kartu Pilihan Paket & Metode Bayar di Modal */
+.vip-plans-grid {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
+  flex-direction: column;
   gap: 8px;
-  margin-bottom: 10px;
 }
 
-.sig-pill {
-  padding: 5px 12px;
-  border-radius: 999px;
-  font-size: 11.5px;
-  font-weight: 800;
-}
-
-.sig-pill.buy {
-  background: rgba(16, 185, 129, 0.24);
-  border: 1px solid rgba(52, 211, 153, 0.6);
-  color: #6ee7b7;
-}
-
-.sig-pill.sell {
-  background: rgba(244, 63, 94, 0.24);
-  border: 1px solid rgba(251, 113, 133, 0.6);
-  color: #fda4af;
-}
-
-.sig-pill.wait {
-  background: rgba(245, 158, 11, 0.22);
-  border: 1px solid rgba(252, 211, 77, 0.5);
-  color: #fde68a;
-}
-
-.copy-sig-btn {
-  padding: 5px 11px;
-  border-radius: 999px;
-  background: rgba(15, 23, 42, 0.78);
-  border: 1px solid rgba(148, 163, 184, 0.35);
-  color: #e2e8f0;
-  font-size: 11px;
-  font-weight: 700;
+.vip-plan-card {
+  padding: 11px 13px;
+  border-radius: 14px;
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid rgba(129, 140, 248, 0.25);
   cursor: pointer;
+  transition: border-color 0.18s ease, background 0.18s ease;
 }
 
-.quick-analysis-grid {
+.vip-plan-card.active {
+  background: rgba(245, 158, 11, 0.16);
+  border-color: #fbbf24;
+}
+
+.vip-methods-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
 
-@media (min-width: 768px) {
-  .quick-analysis-grid {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-}
-
-.qa-box {
-  background: rgba(6, 9, 20, 0.72);
-  border: 1px solid rgba(129, 140, 248, 0.24);
-  border-radius: 14px;
-  padding: 8px 10px;
-}
-
-.qa-box span {
-  display: block;
-  font-size: 10.5px;
-  color: #94a3b8;
-  margin-bottom: 2px;
-}
-
-.qa-box strong {
-  display: block;
-  font-size: 12.5px;
-  color: #ffffff;
-  font-weight: 700;
-}
-
-/* ---------- Panel Order Stockity & Finex Style (Demo & Real) ---------- */
-.inapp-trade-card {
-  padding: 14px !important;
-}
-
-.nominal-chips {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 6px;
-  margin: 8px 0 12px;
-}
-
-.chip-amt {
-  padding: 7px 4px;
-  border-radius: 10px;
-  background: rgba(15, 23, 42, 0.9);
-  border: 1px solid rgba(129, 140, 248, 0.28);
-  color: #e2e8f0;
-  font-size: 11px;
-  font-weight: 700;
-  cursor: pointer;
-  text-align: center;
-}
-
-.chip-amt:hover {
-  border-color: #818cf8;
-  color: #ffffff;
-}
-
-.order-action-btns {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-}
-
-.btn-order-buy {
-  padding: 13px 10px;
-  border-radius: 14px;
-  border: 1px solid rgba(52, 211, 153, 0.55);
-  background: linear-gradient(135deg, #059669, #10b981);
-  color: #ffffff;
-  font-size: 13px;
-  font-weight: 800;
-  cursor: pointer;
-  box-shadow: 0 6px 20px rgba(16, 185, 129, 0.35);
-}
-
-.btn-order-sell {
-  padding: 13px 10px;
-  border-radius: 14px;
-  border: 1px solid rgba(251, 113, 133, 0.55);
-  background: linear-gradient(135deg, #be123c, #f43f5e);
-  color: #ffffff;
-  font-size: 13px;
-  font-weight: 800;
-  cursor: pointer;
-  box-shadow: 0 6px 20px rgba(244, 63, 94, 0.32);
-}
-
-.active-pos-item {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 10px 12px;
-  border-radius: 14px;
-  background: rgba(6, 9, 20, 0.85);
-  border: 1px solid rgba(129, 140, 248, 0.22);
-  margin-top: 8px;
-}
-
-.close-pos-btn {
-  padding: 6px 12px;
-  border-radius: 999px;
-  background: #ffffff;
-  color: #090d1c;
-  border: none;
-  font-size: 11px;
-  font-weight: 800;
-  cursor: pointer;
-}
-
-/* ---------- Papan Market Quotes & News ---------- */
-.quotes-board-list {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.quote-row {
-  display: grid;
-  grid-template-columns: 1fr auto 56px;
-  align-items: center;
-  gap: 10px;
-  padding: 9px 12px;
-  border-radius: 14px;
-  background: rgba(11, 16, 33, 0.85);
-  border: 1px solid rgba(99, 102, 241, 0.18);
-  cursor: pointer;
-}
-
-.quote-sig-badge {
-  text-align: center;
-  padding: 4px 0;
-  border-radius: 8px;
-  font-size: 10.5px;
-  font-weight: 800;
-}
-
-.quote-sig-badge.buy {
-  background: rgba(16, 185, 129, 0.2);
-  color: #34d399;
-  border: 1px solid rgba(52, 211, 153, 0.4);
-}
-
-.quote-sig-badge.sell {
-  background: rgba(244, 63, 94, 0.2);
-  color: #fb7185;
-  border: 1px solid rgba(251, 113, 133, 0.4);
-}
-
-.econ-list {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-}
-
-.econ-item {
-  padding: 9px 11px;
+.vip-method-btn {
+  padding: 10px;
   border-radius: 13px;
-  background: rgba(10, 14, 28, 0.85);
-  border: 1px solid rgba(99, 102, 241, 0.18);
-}
-
-/* ---------- Tab Kategori & Pintasan Instrumen ---------- */
-.asset-cat-tabs {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  overflow-x: auto;
-  max-width: 100%;
-  scrollbar-width: none;
-}
-
-.asset-cat-tabs::-webkit-scrollbar,
-#assetSelectorList::-webkit-scrollbar {
-  display: none;
-}
-
-.cat-tab {
-  padding: 5px 12px;
-  border-radius: 999px;
-  border: 1px solid rgba(129, 140, 248, 0.28);
-  background: rgba(8, 11, 24, 0.72);
-  color: #cbd5e1;
-  font-size: 11px;
-  font-weight: 700;
-  white-space: nowrap;
-  cursor: pointer;
-  flex: 0 0 auto;
-}
-
-.cat-tab.active {
-  background: #ffffff;
-  color: #090d1c;
-  border-color: #ffffff;
-}
-
-#assetSelectorList {
-  display: flex;
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  max-width: 100%;
-  gap: 6px;
-  padding-bottom: 2px;
-  scrollbar-width: none;
-}
-
-#assetSelectorList .asset-pill {
-  flex: 0 0 auto;
-  white-space: nowrap;
-}
-
-.asset-pill,
-.tf-btn {
-  border-radius: 999px !important;
-  background: rgba(11, 15, 32, 0.88) !important;
-  border: 1px solid rgba(99, 102, 241, 0.25) !important;
-  color: #cbd5e1 !important;
-  font-weight: 600 !important;
-}
-
-.asset-pill.active,
-.tf-btn.active {
-  background: linear-gradient(135deg, var(--blue-vivid), var(--violet-vivid)) !important;
-  border-color: rgba(199, 210, 254, 0.7) !important;
-  color: #ffffff !important;
-  font-weight: 700 !important;
-  box-shadow: 0 4px 16px rgba(37, 99, 235, 0.45) !important;
-}
-
-.search-asset-form input,
-.input-group input {
-  border-radius: 999px !important;
-  background: rgba(6, 9, 20, 0.85) !important;
-  border: 1px solid rgba(129, 140, 248, 0.28) !important;
-  color: #ffffff !important;
-}
-
-.search-asset-form button,
-.primary-btn,
-.desktop-only-profile .google-btn {
-  border-radius: 999px !important;
-  background: #ffffff !important;
-  color: #090d1c !important;
-  font-weight: 800 !important;
-  border: none !important;
-}
-
-.sim-buy-btn {
-  background: linear-gradient(135deg, var(--blue-vivid), var(--violet-vivid)) !important;
-  color: #ffffff !important;
-  border: 1px solid rgba(199, 210, 254, 0.45) !important;
-  border-radius: 999px !important;
-  font-weight: 800 !important;
-}
-
-/* ---------- Navigasi 5 Pilar Utama ---------- */
-.nav-btn {
-  cursor: pointer !important;
-  border-radius: 16px !important;
-  color: #94a3b8 !important;
-  font-weight: 600 !important;
-}
-
-.nav-btn.active {
-  background: linear-gradient(135deg, var(--blue-vivid), var(--violet-vivid)) !important;
-  color: #ffffff !important;
-  font-weight: 700 !important;
-}
-
-.nav-btn .nav-icon {
-  display: inline-flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  width: 20px !important;
-  height: 20px !important;
-  font-size: 0 !important;
-}
-
-.nav-btn .nav-icon svg {
-  width: 18px !important;
-  height: 18px !important;
-  stroke: currentColor !important;
-  display: block !important;
-}
-
-body:not(.show-pro-tools) #indicatorControlBar {
-  display: none !important;
-}
-
-body.show-pro-tools #indicatorControlBar {
-  display: flex !important;
-  flex-wrap: wrap !important;
-  gap: 6px !important;
-  padding-bottom: 10px !important;
-}
-
-#indicatorControlBar button {
-  border-radius: 999px !important;
-  background: var(--bg-pill-dark) !important;
-  border: 1px solid var(--border-subtle) !important;
-  color: #cbd5e1 !important;
-  font-size: 11px !important;
-}
-
-#indicatorControlBar button.active {
-  background: linear-gradient(135deg, var(--blue-vivid), var(--violet-vivid)) !important;
-  color: #ffffff !important;
-}
-
-.chart-clean-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 0 2px 10px;
-}
-
-.chart-clean-title {
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid rgba(129, 140, 248, 0.25);
+  color: #ffffff;
   font-size: 12px;
-  font-weight: 700;
-  color: #cbd5e1;
-}
-
-.pro-tools-toggle-btn {
-  padding: 5px 12px;
-  border-radius: 999px;
-  background: rgba(37, 99, 235, 0.2);
-  border: 1px solid rgba(129, 140, 248, 0.4);
-  color: #e0e7ff;
-  font-size: 11px;
-  font-weight: 700;
+  font-weight: 800;
+  text-align: left;
   cursor: pointer;
-  white-space: nowrap;
 }
 
-.voice-btn,
-#voiceBtn {
-  background: rgba(37, 99, 235, 0.2) !important;
-  border: 1px solid var(--border-glow) !important;
-  color: #e0e7ff !important;
-  border-radius: 999px !important;
+.vip-method-btn small {
+  display: block;
+  font-size: 10px;
+  color: #94a3b8;
+  font-weight: 500;
+  margin-top: 2px;
 }
 
-body #chartWrapper.fullscreen-mode {
-  position: fixed !important;
-  inset: calc(var(--safe-t) + 6px) 6px 6px 6px !important;
-  z-index: 1100 !important;
-  margin: 0 !important;
-  overflow: auto !important;
-}
-
-/* ==========================================================================
-   1. RESPONSIF HP / MOBILE (<= 767px) — 1 KOLOM RAPI + DOCK 5 PILAR
-   ========================================================================== */
-@media (max-width: 767px) {
-  .app-layout {
-    display: flex !important;
-    flex-direction: column !important;
-    width: 100% !important;
-    max-width: 100vw !important;
-    height: auto !important;
-    min-height: 100dvh !important;
-    overflow: visible !important;
-    padding: 10px 10px calc(var(--nav-h) + var(--safe-b) + 28px) 10px !important;
-    gap: 12px !important;
-  }
-
-  .main-stage,
-  .right-panel {
-    display: flex !important;
-    flex-direction: column !important;
-    width: 100% !important;
-    max-width: 100% !important;
-    min-width: 0 !important;
-    height: auto !important;
-    overflow: visible !important;
-    gap: 12px !important;
-  }
-
-  .glass-panel,
-  #chartWrapper {
-    padding: 14px 12px !important;
-    border-radius: 18px !important;
-  }
-
-  .search-asset-form {
-    display: flex !important;
-    width: 100% !important;
-    flex: 1 1 100% !important;
-    max-width: none !important;
-    gap: 6px !important;
-  }
-
-  .search-asset-form input {
-    flex: 1 1 auto !important;
-    min-width: 0 !important;
-    font-size: 16px !important;
-    min-height: 40px !important;
-  }
-
-  .search-asset-form button {
-    flex: 0 0 auto !important;
-    padding: 0 16px !important;
-    min-height: 40px !important;
-  }
-
-  .price-display {
-    display: flex !important;
-    flex-direction: column !important;
-    align-items: stretch !important;
-    gap: 10px !important;
-  }
-
-  .mono-price {
-    font-size: clamp(24px, 7.5vw, 32px) !important;
-  }
-
-  .timeframe-group {
-    display: grid !important;
-    grid-template-columns: repeat(5, 1fr) !important;
-    width: 100% !important;
-    gap: 5px !important;
-  }
-
-  .tf-btn {
-    width: 100% !important;
-    min-height: 36px !important;
-    padding: 0 !important;
-    font-size: 11.5px !important;
-  }
-
-  #tv-chart {
-    width: 100% !important;
-    height: 270px !important;
-    min-height: 270px !important;
-  }
-
-  .nav-shell .brand-box,
-  .nav-shell .desktop-only-profile {
-    display: none !important;
-  }
-
-  .nav-shell {
-    position: fixed !important;
-    bottom: calc(10px + var(--safe-b)) !important;
-    left: 8px !important;
-    right: 8px !important;
-    top: auto !important;
-    width: auto !important;
-    z-index: 980 !important;
-    border-radius: 22px !important;
-    border: 1px solid var(--border-glow) !important;
-    background: rgba(10, 14, 28, 0.97) !important;
-    backdrop-filter: blur(18px) !important;
-    -webkit-backdrop-filter: blur(18px) !important;
-    box-shadow: 0 14px 34px rgba(0, 0, 0, 0.85) !important;
-    padding: 4px !important;
-  }
-
-  .nav-links {
-    display: grid !important;
-    grid-template-columns: repeat(5, 1fr) !important;
-    align-items: center !important;
-    width: 100% !important;
-    height: 54px !important;
-    gap: 2px !important;
-  }
-
-  .nav-btn {
-    display: flex !important;
-    flex-direction: column !important;
-    align-items: center !important;
-    justify-content: center !important;
-    width: 100% !important;
-    min-height: 46px !important;
-    padding: 4px 1px !important;
-    border-radius: 15px !important;
-    font-size: 9.8px !important;
-    gap: 3px !important;
-  }
-
-  .nav-btn.active::before {
-    display: none !important;
-  }
-
-  .modal-backdrop {
-    align-items: flex-end;
-    padding: 0;
-  }
-
-  .modal-window {
-    max-width: none;
-    max-height: 92dvh;
-    border-radius: 26px 26px 0 0 !important;
-    background: #0f1429 !important;
-    border-top: 1px solid var(--border-glow) !important;
-    padding: 16px 14px calc(16px + var(--safe-b));
-  }
-
-  /* Filter Tampilan Tab HP */
-  body.mobile-tab-chart .right-panel,
-  body.mobile-tab-chart .trending-strip,
-  body.mobile-tab-chart .brokers-hub-card {
-    display: none !important;
-  }
-
-  body.mobile-tab-ai .main-stage,
-  body.mobile-tab-ai .academy-mini,
-  body.mobile-tab-ai .brokers-hub-card {
-    display: none !important;
-  }
-
-  body.mobile-tab-trending .market-header,
-  body.mobile-tab-trending #chartWrapper,
-  body.mobile-tab-trending .inapp-trade-card,
-  body.mobile-tab-trending .brokers-hub-card,
-  body.mobile-tab-trending .ai-card,
-  body.mobile-tab-trending .workforce-card,
-  body.mobile-tab-trending .risk-card,
-  body.mobile-tab-trending .academy-mini {
-    display: none !important;
-  }
-
-  body.mobile-tab-brokers .market-header,
-  body.mobile-tab-brokers #chartWrapper,
-  body.mobile-tab-brokers .inapp-trade-card,
-  body.mobile-tab-brokers .trending-strip,
-  body.mobile-tab-brokers .right-panel {
-    display: none !important;
-  }
-
-  body.mobile-tab-academy .main-stage,
-  body.mobile-tab-academy .ai-card,
-  body.mobile-tab-academy .econ-calendar-card,
-  body.mobile-tab-academy .workforce-card,
-  body.mobile-tab-academy .risk-card {
-    display: none !important;
-  }
-}
-
-/* ==========================================================================
-   2. RESPONSIF TABLET & PC
-   ========================================================================== */
-@media (min-width: 768px) and (max-width: 1099px) {
-  .app-layout {
-    grid-template-columns: 92px minmax(0, 1fr) !important;
-    height: calc(100dvh - 54px);
-    overflow-y: auto;
-    align-content: start;
-    gap: 14px !important;
-    padding: 14px !important;
-  }
-
-  .nav-shell {
-    grid-row: 1 / span 2;
-    position: sticky;
-    top: 0;
-    height: calc(100dvh - 82px);
-    padding: 14px 8px;
-  }
-
-  .brand-box > div:last-child,
-  .desktop-only-profile .user-meta {
-    display: none !important;
-  }
-
-  .nav-btn {
-    flex-direction: column;
-    justify-content: center;
-    gap: 4px !important;
-    padding: 10px 4px;
-    font-size: 10.5px;
-  }
-
-  .main-stage,
-  .right-panel {
-    grid-column: 2;
-    height: auto;
-    overflow: visible;
-  }
-
-  .right-panel {
-    display: grid !important;
-    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-    gap: 14px !important;
-  }
-}
-
-@media (min-width: 1100px) {
-  .app-layout {
-    height: calc(100dvh - 54px) !important;
-    gap: 18px !important;
-    padding: 16px 20px !important;
-  }
-
-  .nav-shell {
-    padding: 18px 14px;
-  }
-
-  .nav-btn {
-    padding: 11px 14px;
-    gap: 10px !important;
-  }
+.vip-method-btn.active {
+  border-color: #34d399;
+  background: rgba(16, 185, 129, 0.16);
 }
