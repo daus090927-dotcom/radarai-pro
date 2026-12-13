@@ -1,9 +1,81 @@
 // =========================================================================
-// APP.JS — RadarAI Professional Analysis & Trading Engine (v5.0)
-// Fitur: Zoom Lilin Tajam + Infinite History Scroll + Sapaan Harian + Single Demo Terminal
+// APP.JS — RadarAI Professional Analysis, Demo Simulator & IB Broker Hub (v5.1)
 // =========================================================================
 
 const USER_NAME_KEY = "radarai_user_display_name_v1";
+const PARTNER_LINKS_KEY = "radarai_partner_links_v1";
+const PARTNER_CLICKS_KEY = "radarai_partner_clicks_v1";
+const PARTNER_ADMIN_PIN = "090927";
+
+// KONFIGURASI KEMITRAAN BROKER (INTRODUCING BROKER / AFILIASI)
+// Kamu bisa isi partnerUrl langsung di sini ATAU lewat Panel Mitra (tap judul Brokers 5x)
+const BROKER_PARTNERS = [
+  {
+    id: "finex",
+    name: "Finex Berjangka",
+    regulator: "Bappebti & JFX",
+    categories: ["commodity", "forex", "index"],
+    badge: "Mitra Resmi • Spread Rendah",
+    desc: "Eksekusi uang asli Emas XAU/USD, Forex & NASDAQ berizin resmi Bappebti.",
+    defaultUrl: "https://finex.co.id",
+    partnerUrl: "",
+  },
+  {
+    id: "mifx",
+    name: "MIFX (Monex Investindo)",
+    regulator: "Bappebti & ICDX",
+    categories: ["commodity", "forex", "index"],
+    badge: "Pialang Terpopuler • 0.01 Lot",
+    desc: "Trading Emas & Forex resmi diawasi Bappebti dengan eksekusi cepat.",
+    defaultUrl: "https://mifx.com",
+    partnerUrl: "",
+  },
+  {
+    id: "tokocrypto",
+    name: "Tokocrypto",
+    regulator: "Bappebti & OJK",
+    categories: ["crypto"],
+    badge: "Bursa Kripto Resmi",
+    desc: "Jual-beli Bitcoin, Ethereum & Solana uang asli berizin resmi di Indonesia.",
+    defaultUrl: "https://www.tokocrypto.com/trade",
+    partnerUrl: "",
+  },
+  {
+    id: "indodax",
+    name: "Indodax",
+    regulator: "Bappebti & OJK",
+    categories: ["crypto"],
+    badge: "Deposit Rupiah 24 Jam",
+    desc: "Marketplace aset kripto lokal resmi dengan pilihan koin lengkap.",
+    defaultUrl: "https://indodax.com/market",
+    partnerUrl: "",
+  },
+  {
+    id: "stockbit",
+    name: "Stockbit Sekuritas",
+    regulator: "OJK & BEI",
+    categories: ["stock", "index"],
+    badge: "Saham IDX Resmi",
+    desc: "Beli saham BBCA, BBRI, TLKM & IHSG secara sah diawasi OJK.",
+    defaultUrl: "https://stockbit.com",
+    partnerUrl: "",
+  },
+  {
+    id: "ajaib",
+    name: "Ajaib Sekuritas",
+    regulator: "OJK & BEI",
+    categories: ["stock"],
+    badge: "Saham & Reksa Dana",
+    desc: "Aplikasi investasi saham Indonesia praktis dan terdaftar resmi OJK.",
+    defaultUrl: "https://ajaib.co.id",
+    partnerUrl: "",
+  },
+];
+
+let remotePartnerLinks = {};
+let remotePartnerClicks = {};
+let activeBrokerFilter = "matched";
+let brokerHeaderTapCount = 0;
 
 const state = {
   userName: localStorage.getItem(USER_NAME_KEY) || "Daus",
@@ -43,32 +115,6 @@ const SYMBOL_ALIASES = {
   SP500: { symbol: "SPY", name: "S&P 500 Index (SPY)", cat: "index", isStock: true, currency: "USD" },
 };
 
-const OFFICIAL_PLATFORMS = {
-  commodity: [
-    { name: "Finex Berjangka (Bappebti)", desc: "Eksekusi uang asli Emas XAU/USD & Minyak resmi", url: "https://finex.co.id" },
-    { name: "MIFX — Monex (Bappebti)", desc: "Pialang berjangka Emas & Forex terpopuler di Indonesia", url: "https://mifx.com" },
-    { name: "EsaFX (Bappebti & JFX)", desc: "Broker resmi anggota Bursa Berjangka Jakarta", url: "https://www.esafx.co.id" },
-  ],
-  forex: [
-    { name: "Finex Berjangka (Bappebti)", desc: "Trading EUR/USD, GBP/USD, USD/JPY berizin resmi", url: "https://finex.co.id" },
-    { name: "MIFX — Monex (Bappebti)", desc: "Aplikasi trading forex lokal resmi diawasi Bappebti", url: "https://mifx.com" },
-    { name: "EsaFX (Bappebti & JFX)", desc: "Pialang berjangka resmi dengan rekening terpisah", url: "https://www.esafx.co.id" },
-  ],
-  index: [
-    { name: "Finex / MIFX (NASDAQ & S&P 500)", desc: "Kontrak indeks global berizin resmi Bappebti", url: "https://finex.co.id" },
-    { name: "Stockbit / IPOT (IHSG & ETF)", desc: "Investasi indeks saham Indonesia diawasi OJK", url: "https://stockbit.com" },
-  ],
-  crypto: [
-    { name: "Indodax (Bappebti & OJK)", desc: "Bursa jual-beli kripto resmi pertama di Indonesia", url: "https://indodax.com/market" },
-    { name: "Tokocrypto (Bappebti & OJK)", desc: "Exchange kripto berizin resmi dengan likuiditas tinggi", url: "https://www.tokocrypto.com/trade" },
-    { name: "Pintu (Bappebti & OJK)", desc: "Aplikasi jual-beli kripto praktis berizin resmi", url: "https://pintu.co.id" },
-  ],
-  stock: [
-    { name: "Stockbit Sekuritas (OJK)", desc: "Beli saham IDX resmi terdaftar & diawasi OJK", url: "https://stockbit.com" },
-    { name: "Ajaib Sekuritas (OJK)", desc: "Platform saham & reksa dana resmi berizin OJK", url: "https://ajaib.co.id" },
-  ],
-};
-
 let chart = null;
 let candleSeries = null;
 let liveAreaSeries = null;
@@ -94,7 +140,239 @@ let historyLoading = false;
 const historyExhausted = new Set();
 
 // =========================================================================
-// 1. INISIALISASI GRAFIK CANDLESTICK + ZOOM IDEAL + GESER RIWAYAT LAMA
+// 1. SISTEM KEMITRAAN BROKER (INTRODUCING BROKER / AFILIASI & TRACKING)
+// =========================================================================
+function getSavedPartnerLinks() {
+  try {
+    return JSON.parse(localStorage.getItem(PARTNER_LINKS_KEY) || "{}");
+  } catch {
+    return {};
+  }
+}
+
+function getSavedPartnerClicks() {
+  try {
+    return JSON.parse(localStorage.getItem(PARTNER_CLICKS_KEY) || "{}");
+  } catch {
+    return {};
+  }
+}
+
+function resolvePartnerUrl(partner) {
+  const localLinks = getSavedPartnerLinks();
+  const rawUrl = (
+    remotePartnerLinks[partner.id] ||
+    localLinks[partner.id] ||
+    partner.partnerUrl ||
+    partner.defaultUrl
+  ).trim();
+
+  const isAffiliateSet = Boolean(
+    (remotePartnerLinks[partner.id] || localLinks[partner.id] || partner.partnerUrl || "").trim()
+  );
+
+  try {
+    const u = new URL(rawUrl);
+    if (!u.searchParams.has("utm_source")) {
+      u.searchParams.set("utm_source", "radarai");
+      u.searchParams.set("utm_medium", "ib_partner");
+    }
+    return { url: u.toString(), isAffiliateSet };
+  } catch {
+    return { url: rawUrl || partner.defaultUrl, isAffiliateSet };
+  }
+}
+
+function initPartnerFirebaseSync() {
+  try {
+    const dbRef = typeof fbDb !== "undefined" && fbDb ? fbDb : window.firebase?.database?.();
+    if (!dbRef) return;
+
+    dbRef.ref("partner_links").on("value", (snap) => {
+      const val = snap.val();
+      if (val && typeof val === "object") {
+        remotePartnerLinks = val;
+        localStorage.setItem(PARTNER_LINKS_KEY, JSON.stringify(val));
+        renderInAppBrokerLinks();
+      }
+    });
+
+    dbRef.ref("partner_stats").on("value", (snap) => {
+      const val = snap.val();
+      if (val && typeof val === "object") {
+        remotePartnerClicks = val;
+      }
+    });
+  } catch {}
+}
+
+window.trackPartnerReferralClick = function (partnerId) {
+  const clicks = getSavedPartnerClicks();
+  clicks[partnerId] = (Number(clicks[partnerId]) || 0) + 1;
+  localStorage.setItem(PARTNER_CLICKS_KEY, JSON.stringify(clicks));
+
+  try {
+    const dbRef = typeof fbDb !== "undefined" && fbDb ? fbDb : window.firebase?.database?.();
+    if (dbRef) {
+      dbRef.ref(`partner_stats/${partnerId}`).transaction((cur) => (Number(cur) || 0) + 1);
+    }
+  } catch {}
+};
+
+window.setBrokerTabFilter = function (filterMode) {
+  activeBrokerFilter = filterMode;
+  renderInAppBrokerLinks();
+};
+
+function renderInAppBrokerLinks() {
+  const box = document.getElementById("inAppBrokerLinksList");
+  if (!box) return;
+
+  let filtered = BROKER_PARTNERS;
+  if (activeBrokerFilter === "matched") {
+    filtered = BROKER_PARTNERS.filter((b) => b.categories.includes(state.cat));
+    if (!filtered.length) filtered = BROKER_PARTNERS;
+  } else if (activeBrokerFilter !== "all") {
+    filtered = BROKER_PARTNERS.filter((b) => b.categories.includes(activeBrokerFilter));
+  }
+
+  const filterTabs = [
+    { id: "matched", label: "Sesuai Aset" },
+    { id: "all", label: "Semua Mitra" },
+    { id: "commodity", label: "Emas & Forex" },
+    { id: "crypto", label: "Kripto" },
+    { id: "stock", label: "Saham IDX" },
+  ];
+
+  const tabsHtml = `
+    <div style="display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;scrollbar-width:none;">
+      ${filterTabs
+        .map(
+          (t) => `<button type="button" onclick="setBrokerTabFilter('${t.id}')" style="flex:0 0 auto;padding:5px 11px;border-radius:999px;border:1px solid ${
+            activeBrokerFilter === t.id ? "#ffffff" : "rgba(129,140,248,0.3)"
+          };background:${activeBrokerFilter === t.id ? "#ffffff" : "rgba(8,11,24,0.85)"};color:${
+            activeBrokerFilter === t.id ? "#090d1c" : "#cbd5e1"
+          };font-size:11px;font-weight:800;">${t.label}</button>`
+        )
+        .join("")}
+    </div>
+  `;
+
+  const setupBarHtml = state.analysis
+    ? `
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 11px;border-radius:13px;background:rgba(6,9,20,0.82);border:1px solid rgba(52,211,153,0.3);">
+      <div style="font-size:11px;color:#e2e8f0;line-height:1.4;">
+        Setup Aktif: <strong>${state.assetName}</strong> • Entry <strong>${state.analysis.entryFormatted}</strong> • TP <strong style="color:#34d399;">${state.analysis.tpFormatted}</strong>
+      </div>
+      <button type="button" onclick="copyBrokerSignalSetup()" class="copy-sig-btn" style="flex-shrink:0;">📋 Salin</button>
+    </div>`
+    : "";
+
+  const cardsHtml = filtered
+    .map((p) => {
+      const { url, isAffiliateSet } = resolvePartnerUrl(p);
+      return `
+        <a href="${url}" target="_blank" rel="noopener noreferrer" onclick="trackPartnerReferralClick('${p.id}')"
+           style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px;border-radius:15px;background:rgba(37,99,235,0.14);border:1px solid rgba(129,140,248,0.35);text-decoration:none;color:#ffffff;">
+          <div style="min-width:0;">
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:3px;">
+              <strong style="font-size:13.5px;color:#ffffff;">${p.name}</strong>
+              <span style="font-size:10px;padding:2px 7px;border-radius:999px;background:rgba(16,185,129,0.2);color:#34d399;font-weight:800;">${p.regulator}</span>
+              ${
+                isAffiliateSet
+                  ? `<span style="font-size:10px;padding:2px 7px;border-radius:999px;background:rgba(245,158,11,0.22);color:#fbbf24;font-weight:800;">✓ Mitra Resmi</span>`
+                  : ""
+              }
+            </div>
+            <span style="display:block;font-size:11.5px;color:#cbd5e1;line-height:1.4;">${p.desc}</span>
+          </div>
+          <span style="padding:7px 12px;border-radius:999px;background:linear-gradient(135deg,#059669,#10b981);color:#ffffff;font-size:11px;font-weight:800;white-space:nowrap;flex-shrink:0;">
+            Buka Akun ↗
+          </span>
+        </a>`;
+    })
+    .join("");
+
+  box.innerHTML = `${tabsHtml}${setupBarHtml}${cardsHtml}`;
+}
+
+window.openPartnerAffiliateManager = function () {
+  let modal = document.getElementById("partnerManagerModal");
+  if (!modal) {
+    modal = document.createElement("div");
+    modal.id = "partnerManagerModal";
+    modal.className = "modal-backdrop";
+    modal.onclick = (e) => {
+      if (e.target === modal) modal.style.display = "none";
+    };
+    document.body.appendChild(modal);
+  }
+
+  const savedLinks = getSavedPartnerLinks();
+  const localClicks = getSavedPartnerClicks();
+
+  const rowsHtml = BROKER_PARTNERS.map((p) => {
+    const curVal = remotePartnerLinks[p.id] || savedLinks[p.id] || p.partnerUrl || "";
+    const clicks = Math.max(Number(remotePartnerClicks[p.id]) || 0, Number(localClicks[p.id]) || 0);
+    return `
+      <div style="padding:10px;border-radius:12px;background:rgba(6,9,20,0.85);border:1px solid rgba(129,140,248,0.24);">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;">
+          <strong style="font-size:12.5px;color:#fff;">${p.name} <small style="color:#94a3b8;">(${p.regulator})</small></strong>
+          <span style="font-size:11px;color:#34d399;font-weight:800;">👆 ${clicks} Klik</span>
+        </div>
+        <input type="url" data-partner-id="${p.id}" value="${curVal}" placeholder="Tempel link IB / Referral ${p.name}..."
+          style="width:100%;min-height:38px;border-radius:10px;background:#0f172a;border:1px solid rgba(129,140,248,0.35);color:#fff;padding:0 10px;font-size:12px;" />
+      </div>
+    `;
+  }).join("");
+
+  modal.style.display = "flex";
+  modal.innerHTML = `
+    <div class="modal-window glass-panel" style="max-width:480px;">
+      <div class="modal-top-bar">
+        <strong style="font-size:14.5px;color:#fbbf24;">🤝 Pengelola Link Kemitraan Broker (IB / Afiliasi)</strong>
+        <button type="button" class="close-modal-btn" onclick="document.getElementById('partnerManagerModal').style.display='none'">✕ Tutup</button>
+      </div>
+      <div class="modal-body-scroll" style="display:flex;flex-direction:column;gap:10px;">
+        <p style="font-size:11.5px;color:#cbd5e1;margin:0;line-height:1.45;">
+          Tempel tautan mitra resmi milikmu dari dashboard IB <strong>Finex, MIFX, Tokocrypto, Indodax, atau Stockbit</strong>. Link otomatis tersimpan dan dipakai oleh seluruh pengguna RadarAI.
+        </p>
+        ${rowsHtml}
+        <button type="button" onclick="savePartnerAffiliateLinks()" style="padding:12px;border-radius:14px;border:none;background:linear-gradient(135deg,#059669,#10b981);color:#fff;font-size:13px;font-weight:800;">
+          💾 Simpan Semua Link Mitra
+        </button>
+      </div>
+    </div>
+  `;
+};
+
+window.savePartnerAffiliateLinks = async function () {
+  const inputs = document.querySelectorAll("#partnerManagerModal input[data-partner-id]");
+  const updated = {};
+  inputs.forEach((inp) => {
+    const id = inp.dataset.partnerId;
+    const val = inp.value.trim();
+    if (id && val) updated[id] = val;
+  });
+
+  localStorage.setItem(PARTNER_LINKS_KEY, JSON.stringify(updated));
+  remotePartnerLinks = updated;
+
+  try {
+    const dbRef = typeof fbDb !== "undefined" && fbDb ? fbDb : window.firebase?.database?.();
+    if (dbRef) {
+      await dbRef.ref("partner_links").set(updated);
+    }
+  } catch {}
+
+  renderInAppBrokerLinks();
+  const modal = document.getElementById("partnerManagerModal");
+  if (modal) modal.style.display = "none";
+  showOrderToast("✅ Link kemitraan broker berhasil disimpan!");
+};
+
+// =========================================================================
+// 2. INISIALISASI GRAFIK CANDLESTICK + ZOOM IDEAL + GESER RIWAYAT LAMA
 // =========================================================================
 function initChart() {
   const container = document.getElementById("tv-chart");
@@ -199,7 +477,6 @@ function initChart() {
   }
 }
 
-// Zoom ke 65-95 lilin terakhir supaya ukuran candlestick tinggi, gemuk & tidak pendek
 function showRecentBars(customBars) {
   if (!chart || !state.lastCandles.length) return;
   const n = state.lastCandles.length;
@@ -210,7 +487,6 @@ function showRecentBars(customBars) {
   });
 }
 
-// Muat lilin sebelumnya otomatis saat pengguna menggeser grafik ke kiri
 function attachInfiniteHistoryScroll() {
   if (!chart) return;
   chart.timeScale().subscribeVisibleLogicalRangeChange(async (range) => {
@@ -220,7 +496,6 @@ function attachInfiniteHistoryScroll() {
     const key = `${state.symbol}_${state.timeframe}`;
     if (historyExhausted.has(key)) return;
 
-    // Hanya kripto Binance yang mendukung pagination endTime mundur tanpa batas
     if (!state.symbol.endsWith("USDT")) {
       historyExhausted.add(key);
       return;
@@ -358,7 +633,7 @@ function initSubCharts(mainEl) {
 }
 
 // =========================================================================
-// 2. SAPAAN PERSONAL & RINGKASAN PASAR HARIAN (BITCOIN, EMAS, FOREX, IHSG)
+// 3. SAPAAN PERSONAL & RINGKASAN PASAR HARIAN (BITCOIN, EMAS, FOREX, IHSG)
 // =========================================================================
 window.promptChangeUserName = function () {
   const next = prompt("Masukkan nama panggilanmu untuk sapaan RadarAI:", state.userName);
@@ -430,7 +705,7 @@ window.speakDailyGreeting = function () {
 };
 
 // =========================================================================
-// 3. PENGAMBIL DATA UNIVERSAL (1000 CANDLE KRIPTO + MULTI-SOURCE GLOBAL)
+// 4. PENGAMBIL DATA UNIVERSAL (1000 CANDLE KRIPTO + MULTI-SOURCE GLOBAL)
 // =========================================================================
 function normalizeCandles(list) {
   const seen = new Set();
@@ -455,7 +730,6 @@ function normalizeCandles(list) {
 }
 
 async function fetchUniversalCandles(symbol, tf) {
-  // 1. Kripto (*USDT) -> Ambil 1000 lilin agar riwayat ke belakang panjang
   if (symbol.endsWith("USDT")) {
     for (const host of ["https://data-api.binance.vision", "https://api1.binance.com"]) {
       try {
@@ -485,7 +759,6 @@ async function fetchUniversalCandles(symbol, tf) {
     }
   }
 
-  // 2. Server Backend (/api/stock -> Twelve Data + Binance Bullion + ECB Forex + Yahoo + Stooq)
   try {
     const res = await fetch(`/api/stock?symbol=${encodeURIComponent(symbol)}&interval=${encodeURIComponent(tf)}`);
     if (res.ok) {
@@ -503,7 +776,6 @@ async function fetchUniversalCandles(symbol, tf) {
     }
   } catch {}
 
-  // 3. Fallback Emas (XAU/USD via PAXGUSDT 500 lilin)
   if (symbol === "GC=F") {
     try {
       const bTf = ["15m", "1h", "4h", "1d"].includes(tf) ? tf : "4h";
@@ -525,7 +797,6 @@ async function fetchUniversalCandles(symbol, tf) {
     } catch {}
   }
 
-  // 4. Fallback Forex (180 hari riwayat ECB + Spot Live)
   if (symbol.endsWith("=X")) {
     try {
       const pair = symbol.replace("=X", "");
@@ -641,15 +912,15 @@ function applyChartData(candles, sourceLabel, livePrice, changePct) {
 
   renderIndicators(candles);
   renderAnalysisUI();
+  renderInAppBrokerLinks();
   renderInAppPositions();
   calculateRiskReward();
 
-  // Zoom ke 65-90 lilin terakhir agar bentuk lilin tinggi & jelas, dan sisanya bisa digeser ke kiri
   showRecentBars();
 }
 
 // =========================================================================
-// 4. INDIKATOR GRAFIK (EMA 9/21, BOLLINGER, FIBONACCI, RSI, MACD)
+// 5. INDIKATOR GRAFIK (EMA 9/21, BOLLINGER, FIBONACCI, RSI, MACD)
 // =========================================================================
 function computeEMASeries(candles, period) {
   if (!candles.length) return [];
@@ -838,7 +1109,7 @@ function toggleFullscreenChart() {
 }
 
 // =========================================================================
-// 5. TAMPILAN ANALISIS TAJAM & JUJUR (TANPA TEKS DUPLIKAT)
+// 6. TAMPILAN ANALISIS TAJAM & JUJUR + VISION AI
 // =========================================================================
 function renderAnalysisUI() {
   if (!state.lastCandles.length || typeof runMarketAnalysis !== "function") return;
@@ -858,7 +1129,6 @@ function renderAnalysisUI() {
   const confTag = document.getElementById("signalConfidenceTag");
   if (confTag) confTag.textContent = `Skor ${a.score}% • R:R ${a.rrRatio}:1 • RSI ${a.rsi}`;
 
-  // Ringkasan 1 kalimat tegas di kartu atas (tidak mengulang paragraf panjang di panel kanan)
   const plainBox = document.getElementById("easyPlainVerdict");
   if (plainBox) {
     if (a.action === "BUY") {
@@ -890,7 +1160,6 @@ function renderAnalysisUI() {
     reasonsBox.innerHTML = a.reasons.map((r) => `<li>${r}</li>`).join("");
   }
 
-  // Penjelasan mendalam di panel Analysis
   const isPro = Boolean(document.getElementById("proModeToggle")?.checked);
   setTxt("modeLabel", isPro ? "Mode Pro" : "Bahasa Manusia");
   const aiEl = document.getElementById("aiGreetingText");
@@ -964,7 +1233,7 @@ function speakAnalysis() {
 }
 
 // =========================================================================
-// 6. WEBSOCKET LIVE BINANCE (KRIPTO REAL-TIME TICK)
+// 7. WEBSOCKET LIVE BINANCE (KRIPTO REAL-TIME TICK)
 // =========================================================================
 function stopBinanceWebSocket() {
   if (binanceWs) {
@@ -1003,7 +1272,7 @@ function connectBinanceWebSocket(symbol, timeframe) {
 }
 
 // =========================================================================
-// 7. SINGLE TERMINAL JUAL-BELI DEMO (Rp 10.000.000) & RIWAYAT TRANSAKSI
+// 8. SINGLE TERMINAL SIMULATOR DEMO (Rp 10.000.000) & RIWAYAT LATIHAN
 // =========================================================================
 const KEY_DEMO_BAL = "radarai_demo_bal_v4";
 const KEY_POS_LIST = "radarai_positions_v3";
@@ -1062,7 +1331,7 @@ function executeInAppOrder(side) {
   const balance = getDemoBalance();
 
   if (nominal < 50000) return showOrderToast("⚠️ Minimal margin Rp 50.000", true);
-  if (nominal > balance) return showOrderToast("⚠️ Saldo Demo tidak mencukupi! Klik Reset.", true);
+  if (nominal > balance) return showOrderToast("⚠️ Saldo Demo tidak mencukupi! Klik Reset Demo.", true);
 
   const entryPrice = state.lastCandles[state.lastCandles.length - 1].close;
   const tpPrice =
@@ -1218,7 +1487,7 @@ function renderInAppHistory() {
 }
 
 // =========================================================================
-// 8. KALKULATOR LOT & RISIKO AMAN (TANPA DUPLIKAT DOMPET)
+// 9. KALKULATOR LOT & RISIKO AMAN (TANPA DUPLIKAT DOMPET)
 // =========================================================================
 function calculateRiskReward() {
   const inp = document.getElementById("capitalInput");
@@ -1252,7 +1521,7 @@ function calculateRiskReward() {
 }
 
 // =========================================================================
-// 9. MARKET QUOTES, NEWS, BROKERS & NAVIGASI
+// 10. MARKET QUOTES, NEWS & NAVIGASI
 // =========================================================================
 function formatAssetPrice(val, cur) {
   if (!Number.isFinite(val) || val <= 0) return "-";
@@ -1260,24 +1529,6 @@ function formatAssetPrice(val, cur) {
   if (cur === "JPY") return `¥${val.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   const dec = val < 10 ? 4 : 2;
   return `$${val.toLocaleString("en-US", { minimumFractionDigits: dec, maximumFractionDigits: dec })}`;
-}
-
-function renderInAppBrokerLinks() {
-  const box = document.getElementById("inAppBrokerLinksList");
-  if (!box) return;
-  const list = OFFICIAL_PLATFORMS[state.cat] || OFFICIAL_PLATFORMS.commodity;
-  box.innerHTML = list
-    .map(
-      (p) => `
-      <a href="${p.url}" target="_blank" rel="noopener noreferrer" style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 12px;border-radius:14px;background:rgba(37,99,235,0.16);border:1px solid rgba(129,140,248,0.35);text-decoration:none;color:#fff;">
-        <div>
-          <strong style="display:block;font-size:13px;">${p.name}</strong>
-          <span style="font-size:11px;color:#cbd5e1;">${p.desc}</span>
-        </div>
-        <span style="padding:5px 11px;border-radius:999px;background:#fff;color:#090d1c;font-size:11px;font-weight:800;white-space:nowrap;">Buka ↗</span>
-      </a>`
-    )
-    .join("");
 }
 
 const QUOTE_WATCHLIST = [
@@ -1485,6 +1736,24 @@ window.addEventListener("DOMContentLoaded", () => {
   const sideName = document.getElementById("sidebarUserName");
   if (sideName) sideName.textContent = state.userName;
 
+  // Pasang pemicu rahasia 5x klik pada judul tab Brokers untuk membuka Pengelola Link IB/Afiliasi
+  const brokersTitle = document.querySelector(".brokers-hub-card .section-head h3");
+  if (brokersTitle) {
+    brokersTitle.style.cursor = "pointer";
+    brokersTitle.onclick = () => {
+      brokerHeaderTapCount++;
+      if (brokerHeaderTapCount >= 5) {
+        brokerHeaderTapCount = 0;
+        const pin = prompt("Masukkan PIN Admin Kemitraan Broker:");
+        if (pin === PARTNER_ADMIN_PIN) {
+          openPartnerAffiliateManager();
+        } else if (pin !== null) {
+          alert("PIN salah.");
+        }
+      }
+    };
+  }
+
   initChart();
   syncDemoBalanceUI();
   renderInAppPositions();
@@ -1492,6 +1761,7 @@ window.addEventListener("DOMContentLoaded", () => {
   renderInAppBrokerLinks();
   renderMarketSessionsAndCalendar();
   if (typeof initFirebaseService === "function") initFirebaseService();
+  initPartnerFirebaseSync();
   loadMarketData();
   loadDailyGreetingPulse();
   loadBrokerQuotesBoard();
