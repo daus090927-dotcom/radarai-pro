@@ -1,36 +1,42 @@
-const CACHE_NAME = "radarai-v24-notifications";
+const CACHE_NAME = "radarai-v25-complete-pro";
+const ASSETS = [
+  "./",
+  "./index.html",
+  "./native.css",
+  "./api-auth.js",
+  "./analyzer.js",
+  "./firebase-agents.js",
+  "./fast-ticks.js",
+  "./academy.js",
+  "./app.js",
+  "./notifications.js",
+  "./manifest.json",
+];
 
 self.addEventListener("install", (event) => {
   self.skipWaiting();
+  event.waitUntil(
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS)).catch(() => {})
+  );
 });
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
       Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
-    )
+    ).then(() => self.clients.claim())
   );
-  self.clients.claim();
 });
 
 self.addEventListener("fetch", (event) => {
-  const req = event.request;
-  if (req.method !== "GET") return;
-
-  // Selalu ambil data API langsung dari internet (jangan pernah pakai cache offline)
-  if (req.url.includes("/api/") || req.url.includes("binance") || req.url.includes("yahoo")) {
-    event.respondWith(fetch(req));
-    return;
-  }
-
-  // Network-first untuk HTML, CSS, dan JS agar update terbaru langsung aktif
+  if (event.request.method !== "GET" || event.request.url.includes("/api/")) return;
   event.respondWith(
-    fetch(req)
+    fetch(event.request)
       .then((res) => {
-        const copy = res.clone();
-        caches.open(CACHE_NAME).then((cache) => cache.put(req, copy)).catch(() => {});
+        const clone = res.clone();
+        caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone)).catch(() => {});
         return res;
       })
-      .catch(() => caches.match(req))
+      .catch(() => caches.match(event.request))
   );
 });

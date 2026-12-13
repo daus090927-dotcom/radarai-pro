@@ -1,6 +1,6 @@
 // =========================================================================
-// ANALYZER.JS — Mesin Kuantitatif Profesional, Tajam & Jujur (v3.0)
-// EMA 9/21/50 + Wilder RSI(14) + MACD + ATR(14) + Real Swing S/R + Audit R:R
+// ANALYZER.JS — Mesin Kuantitatif Tajam, Jujur & Terkalibrasi (v4.0)
+// EMA 9/21/50 + Wilder RSI(14) + MACD + ATR(14) + Swing S/R + Audit R:R
 // =========================================================================
 
 function calculateEMA(closes, period) {
@@ -130,7 +130,6 @@ function runMarketAnalysis(candles, assetInfo, userName = "Trader") {
   const lastVol = volumes[volumes.length - 1];
   const volumeRatio = avgVol > 0 ? lastVol / avgVol : 1;
 
-  // Skor Objektif Berbasis Konfluensi Nyata
   let score = 50;
   const reasons = [];
 
@@ -139,12 +138,12 @@ function runMarketAnalysis(candles, assetInfo, userName = "Trader") {
   const bearTrend = ema9 < ema21 && price < ema21;
   if (bullTrend) {
     score += price > ema50 ? 18 : 12;
-    reasons.push(`Tren Naik: EMA9 di atas EMA21 dan harga bertahan di atas rata-rata menengah.`);
+    reasons.push(`Tren Naik Valid: EMA9 berada di atas EMA21 dan harga bertahan di atas garis rata-rata menengah.`);
   } else if (bearTrend) {
     score -= price < ema50 ? 18 : 12;
-    reasons.push(`Tren Turun: Penjual mendominasi, harga tertekan di bawah EMA21.`);
+    reasons.push(`Tren Turun Aktif: Penjual mendominasi, harga tertekan di bawah EMA21.`);
   } else {
-    reasons.push(`Tren Mendatar (Sideways): EMA9 dan EMA21 saling berimpitan tanpa arah tegas.`);
+    reasons.push(`Pasar Mendatar (Sideways): EMA9 dan EMA21 saling berimpitan tanpa arah dominan.`);
   }
 
   // 2. Momentum (RSI Wilder & MACD)
@@ -155,18 +154,18 @@ function runMarketAnalysis(candles, assetInfo, userName = "Trader") {
   if (rsi >= 72) {
     score -= 16;
     overheatedWarning = true;
-    reasons.push(`⚠️ Peringatan Jujur: RSI ${rsi.toFixed(1)} sudah jenuh beli (mahal) — rawan koreksi, jangan FOMO.`);
+    reasons.push(`⚠️ Peringatan Jujur: RSI ${rsi.toFixed(1)} sudah jenuh beli (mahal) — rawan koreksi, jangan kejar harga.`);
   } else if (rsi <= 28) {
     score += 14;
     reasons.push(`Area Diskon: RSI ${rsi.toFixed(1)} jenuh jual — pantau konfirmasi lilin hijau pantulan.`);
   } else if (rsi >= 48 && rsi <= 66) {
     score += 6;
-    reasons.push(`Momentum Sehat: RSI ${rsi.toFixed(1)} masih punya ruang bergerak normal.`);
+    reasons.push(`Momentum Sehat: RSI ${rsi.toFixed(1)} masih punya ruang gerak normal.`);
   } else {
-    reasons.push(`Momentum Lemah: RSI ${rsi.toFixed(1)} cenderung pasif.`);
+    reasons.push(`Momentum Netral: RSI ${rsi.toFixed(1)} belum menunjukkan dorongan kuat.`);
   }
 
-  // 3. Volume
+  // 3. Volume Transaksi
   if (volumeRatio >= 1.25) {
     score += bullTrend ? 8 : bearTrend ? -8 : 0;
     reasons.push(`Arus Transaksi Ramai: Volume ${volumeRatio.toFixed(1)}x di atas rata-rata.`);
@@ -174,7 +173,7 @@ function runMarketAnalysis(candles, assetInfo, userName = "Trader") {
 
   score = Math.min(88, Math.max(18, Math.round(score)));
 
-  // Hitung Level Entry, TP, SL berbasis ATR & S/R Nyata
+  // 4. Perhitungan Entry, Take Profit, Stop Loss & Titik Batal
   const isBullBias = score >= 62 && !overheatedWarning;
   const isBearBias = score <= 38;
 
@@ -195,7 +194,7 @@ function runMarketAnalysis(candles, assetInfo, userName = "Trader") {
   const tpPercent = +Math.min(18, Math.max(0.5, (rewardDist / price) * 100)).toFixed(2);
   const slPercent = +Math.min(8, Math.max(0.3, (riskDist / price) * 100)).toFixed(2);
 
-  // Keputusan Akhir yang JUJUR: Jika R:R < 1.3 atau pasar datar, tolak entry (WAIT)
+  // 5. Keputusan Jujur: Tolak entry jika R:R sempit atau pasar sideways
   let action = "WAIT";
   let status = "SIDEWAYS";
   let actionLabel = "🟡 WAIT & SEE (TUNGGU)";
@@ -211,7 +210,7 @@ function runMarketAnalysis(candles, assetInfo, userName = "Trader") {
   } else if (overheatedWarning) {
     action = "WAIT";
     status = "OVERBOUGHT";
-    actionLabel = "⚠️ RAWAN KOREKSI (JANGAN KEJAR)";
+    actionLabel = "⚠️ RAWAN KOREKSI (TUNGGU)";
   } else if (rrRatio < 1.3) {
     reasons.push(`⚠️ Rasio Untung:Rugi (${rrRatio}:1) terlalu sempit — tunggu harga mundur ke area lebih murah.`);
   }
@@ -232,18 +231,18 @@ function runMarketAnalysis(candles, assetInfo, userName = "Trader") {
   if (action === "BUY") {
     riseWindow = `Bertahan di atas ${supFmt} → target ${tpFmt}`;
     dropWindow = `Skenario batal jika jebol ${slFmt}`;
-    humanText = `Halo <strong>${userName}</strong>, per ${today} struktur <strong>${assetInfo.name}</strong> mendukung <strong>BELI TERUKUR</strong> di area <strong>${entryFmt}</strong> (R:R ${rrRatio}:1). Target untung di <strong>${tpFmt}</strong> (+${tpPercent}%), dan wajib batasi rugi di <strong>${slFmt}</strong> (-${slPercent}%). Analisis ini berbasis data real-time, bukan jaminan profit.`;
+    humanText = `Halo <strong>${userName}</strong>, per ${today} struktur <strong>${assetInfo.name}</strong> mendukung <strong>BELI TERUKUR</strong> di area <strong>${entryFmt}</strong> (R:R ${rrRatio}:1). Target profit di <strong>${tpFmt}</strong> (+${tpPercent}%), dan wajib pasang Stop Loss di <strong>${slFmt}</strong> (-${slPercent}%). Analisis berbasis data real-time, bukan jaminan profit.`;
     proText = `[BUY | Skor ${score}% | R:R ${rrRatio}:1] EMA9 ${fmt(ema9)} > EMA21 ${fmt(ema21)}, RSI(14) ${rsi.toFixed(1)}, ATR ${fmt(atr)}. Entry ${entryFmt}, TP ${tpFmt}, SL ${slFmt}. Invalidasi < ${invFmt}.`;
   } else if (action === "SELL") {
     riseWindow = `Sinyal balik baru valid jika tembus ${fmt(ema21)}`;
     dropWindow = `Tekanan jual aktif menuju ${tpFmt}`;
-    humanText = `Halo <strong>${userName}</strong>, per ${today} <strong>${assetInfo.name}</strong> sedang <strong>TERTEKAN TURUN</strong> (skor ${score}%). Hindari menangkap pisau jatuh; untuk posisi SELL/Short, target di <strong>${tpFmt}</strong> dengan batas rugi <strong>${slFmt}</strong>. Jika hanya main spot, tunggu pantulan aman.`;
+    humanText = `Halo <strong>${userName}</strong>, per ${today} <strong>${assetInfo.name}</strong> sedang <strong>TERTEKAN TURUN</strong> (skor ${score}%). Hindari membeli melawan arus; untuk posisi SELL, target di <strong>${tpFmt}</strong> dengan batas rugi <strong>${slFmt}</strong>.`;
     proText = `[SELL | Skor ${score}% | R:R ${rrRatio}:1] EMA9 ${fmt(ema9)} < EMA21 ${fmt(ema21)}, RSI(14) ${rsi.toFixed(1)}, MACD ${macd.hist < 0 ? "Negatif" : "Netral"}. Target ${tpFmt}, SL ${slFmt}.`;
   } else {
     riseWindow = `Tunggu tembus atap ${resFmt}`;
     dropWindow = `Waspada jika jebol lantai ${supFmt}`;
     humanText = `Halo <strong>${userName}</strong>, secara jujur saat ini <strong>${assetInfo.name}</strong> <strong>BELUM IDEAL UNTUK MASUK PENUH</strong> (${overheatedWarning ? "harga sudah terlalu panas / RSI tinggi" : "arah pasar masih mendatar"}). Lebih aman menunggu harga menyentuh lantai <strong>${supFmt}</strong> atau menembus atap <strong>${resFmt}</strong> dengan volume kuat.`;
-    proText = `[WAIT | Skor ${score}% | R:R ${rrRatio}:1] RSI(14) ${rsi.toFixed(1)}, rentang konsolidasi ${supFmt} – ${resFmt}. Disiplin menunggu breakout/retest terkonfirmasi.`;
+    proText = `[WAIT | Skor ${score}% | R:R ${rrRatio}:1] RSI(14) ${rsi.toFixed(1)}, rentang konsolidasi ${supFmt} – ${resFmt}. Disiplin menunggu konfirmasi.`;
   }
 
   return {

@@ -1,5 +1,5 @@
 // =========================================================================
-// APP.JS — RadarAI Professional Analysis & Trading Engine (Unified v3.0)
+// APP.JS — RadarAI Professional Analysis & In-App Trading Engine (v4.0)
 // Mendukung Emas, Perak, Minyak, Forex, Indeks, Kripto & Saham IDX/US
 // =========================================================================
 
@@ -17,11 +17,6 @@ const state = {
   showIndicators: true,
   showBB: true,
   showFibo: true,
-  showMonteCarlo: false,
-  showRSI: true,
-  showMACD: true,
-  drawTool: "none",
-  pendingPoint: null,
 };
 
 const IDX_TICKERS = [
@@ -92,9 +87,6 @@ let macdSignalSeries = null;
 let macdHistSeries = null;
 
 let binanceWs = null;
-let orderBookWs = null;
-let stockCache = {};
-let autoVoiceEnabled = false;
 let deferredInstallPrompt = null;
 let currentWalletModalAction = "DEPOSIT";
 
@@ -433,7 +425,7 @@ async function loadMarketData() {
   }
 
   if (badge) {
-    badge.textContent = "⚠️ Gagal Muat Data";
+    badge.textContent = "⚠️ Data Belum Tersedia";
     badge.className = "status-badge sim";
   }
   const plainBox = document.getElementById("easyPlainVerdict");
@@ -694,7 +686,6 @@ function renderAnalysisUI() {
   state.analysis = a;
   drawSupportResistanceLines(a.support, a.resistance);
 
-  // Header kartu sinyal utama
   const dirBadge = document.getElementById("signalDirectionBadge");
   if (dirBadge) {
     dirBadge.textContent = a.actionLabel;
@@ -726,7 +717,6 @@ function renderAnalysisUI() {
     reasonsBox.innerHTML = a.reasons.map((r) => `<li>${r}</li>`).join("");
   }
 
-  // Panel Analisis AI kanan
   const isPro = Boolean(document.getElementById("proModeToggle")?.checked);
   setTxt("modeLabel", isPro ? "Mode Pro" : "Bahasa Manusia");
   const aiEl = document.getElementById("aiGreetingText");
@@ -839,12 +829,13 @@ function connectBinanceWebSocket(symbol, timeframe) {
 }
 
 // =========================================================================
-// 6. TERMINAL TRADING IN-APP (DEMO Rp 10JT & REAL TRACKING + AUTO TP/SL)
+// 6. TERMINAL JUAL-BELI IN-APP (DEMO Rp 10JT & REAL + RIWAYAT TRANSAKSI)
 // =========================================================================
 const KEY_ACCT_MODE = "radarai_acct_mode_v3";
 const KEY_DEMO_BAL = "radarai_demo_bal_v3";
 const KEY_REAL_BAL = "radarai_real_bal_v3";
 const KEY_POS_LIST = "radarai_positions_v3";
+const KEY_HIST_LIST = "radarai_history_v3";
 
 const getAccountMode = () => (localStorage.getItem(KEY_ACCT_MODE) === "REAL" ? "REAL" : "DEMO");
 const getDemoBalance = () => { const v = parseFloat(localStorage.getItem(KEY_DEMO_BAL)); return Number.isFinite(v) ? v : 10000000; };
@@ -853,6 +844,8 @@ const setDemoBalance = (v) => { localStorage.setItem(KEY_DEMO_BAL, String(Math.m
 const setRealBalance = (v) => { localStorage.setItem(KEY_REAL_BAL, String(Math.max(0, Math.round(v)))); syncAccountBalancesUI(); };
 const getPositionsList = () => { try { return JSON.parse(localStorage.getItem(KEY_POS_LIST) || "[]"); } catch { return []; } };
 const savePositionsList = (list) => localStorage.setItem(KEY_POS_LIST, JSON.stringify(list));
+const getHistoryList = () => { try { return JSON.parse(localStorage.getItem(KEY_HIST_LIST) || "[]"); } catch { return []; } };
+const saveHistoryList = (list) => localStorage.setItem(KEY_HIST_LIST, JSON.stringify(list.slice(0, 15)));
 
 function formatShortRp(n) {
   if (n >= 1000000) return `Rp ${(n / 1000000).toFixed(n % 1000000 === 0 ? 0 : 1)}jt`;
@@ -877,7 +870,7 @@ function syncAccountBalancesUI() {
 
   const title = document.getElementById("orderPanelTitle");
   const balTxt = document.getElementById("activeAccountBalanceText");
-  if (title) title.textContent = mode === "REAL" ? "💰 Terminal Order — Catatan Akun Real" : "⚡ Terminal Order — Akun Demo";
+  if (title) title.textContent = mode === "REAL" ? "💰 Jual-Beli Langsung — Catatan Real" : "⚡ Jual-Beli Langsung — Akun Demo";
   if (balTxt) {
     balTxt.textContent = `Saldo: Rp ${(mode === "REAL" ? real : demo).toLocaleString("id-ID")}`;
     balTxt.style.color = mode === "REAL" ? "#fbbf24" : "#34d399";
@@ -944,6 +937,8 @@ function resetActiveDemoOrDeposit() {
   if (getAccountMode() === "REAL") openWalletModal("DEPOSIT");
   else {
     setDemoBalance(10000000);
+    saveHistoryList([]);
+    renderInAppHistory();
     showOrderToast("✅ Saldo Akun Demo di-reset ke Rp 10.000.000");
   }
 }
@@ -956,7 +951,7 @@ function showOrderToast(msg, isError = false) {
   fb.style.border = `1px solid ${isError ? "rgba(251,113,133,0.5)" : "rgba(52,211,153,0.45)"}`;
   fb.style.color = isError ? "#fda4af" : "#6ee7b7";
   fb.textContent = msg;
-  setTimeout(() => (fb.style.display = "none"), 3500);
+  setTimeout(() => (fb.style.display = "none"), 3600);
 }
 
 function executeInAppOrder(side) {
@@ -974,8 +969,22 @@ function executeInAppOrder(side) {
   }
 
   const entryPrice = state.lastCandles[state.lastCandles.length - 1].close;
-  const tpPrice = state.analysis?.tpPrice || (side === "BUY" ? entryPrice * 1.02 : entryPrice * 0.98);
-  const slPrice = state.analysis?.slPrice || (side === "BUY" ? entryPrice * 0.99 : entryPrice * 1.01);
+  const tpPrice =
+    side === "BUY"
+      ? state.analysis?.tpPrice && state.analysis.tpPrice > entryPrice
+        ? state.analysis.tpPrice
+        : entryPrice * 1.015
+      : state.analysis?.tpPrice && state.analysis.tpPrice < entryPrice
+      ? state.analysis.tpPrice
+      : entryPrice * 0.985;
+  const slPrice =
+    side === "BUY"
+      ? state.analysis?.slPrice && state.analysis.slPrice < entryPrice
+        ? state.analysis.slPrice
+        : entryPrice * 0.992
+      : state.analysis?.slPrice && state.analysis.slPrice > entryPrice
+      ? state.analysis.slPrice
+      : entryPrice * 1.008;
 
   if (mode === "REAL") setRealBalance(balance - nominal);
   else setDemoBalance(balance - nominal);
@@ -1000,7 +1009,7 @@ function executeInAppOrder(side) {
   showOrderToast(`✅ [${mode}] Order ${side} ${state.assetName} (${lot} Lot) aktif!`);
 }
 
-function closeInAppPosition(id) {
+window.closeInAppPosition = function (id) {
   const list = getPositionsList();
   const idx = list.findIndex((p) => p.id === id);
   if (idx === -1) return;
@@ -1015,15 +1024,27 @@ function closeInAppPosition(id) {
   if (pos.accountMode === "REAL") setRealBalance(getRealBalance() + ret);
   else setDemoBalance(getDemoBalance() + ret);
 
+  const hist = getHistoryList();
+  hist.unshift({
+    name: pos.name,
+    side: pos.side,
+    lot: pos.lot,
+    pnlRp,
+    time: new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }),
+  });
+  saveHistoryList(hist);
+
   list.splice(idx, 1);
   savePositionsList(list);
   renderInAppPositions();
+  renderInAppHistory();
+
   showOrderToast(
     pnlRp >= 0
       ? `💰 Profit +Rp ${pnlRp.toLocaleString("id-ID")} dikunci ke saldo ${pos.accountMode}!`
       : `🛡️ Posisi ditutup (-Rp ${Math.abs(pnlRp).toLocaleString("id-ID")}).`
   );
-}
+};
 
 function renderInAppPositions() {
   const container = document.getElementById("inAppOpenPositions");
@@ -1043,7 +1064,7 @@ function renderInAppPositions() {
 
   const filtered = all.filter((p) => (p.accountMode || "DEMO") === mode);
   if (!filtered.length) {
-    container.innerHTML = `<div style="font-size:11.5px;color:#94a3b8;text-align:center;padding:6px 0;">Belum ada posisi terbuka di ${mode === "REAL" ? "Catatan Akun Real" : "Akun Demo"}.</div>`;
+    container.innerHTML = `<div style="font-size:11.5px;color:#94a3b8;text-align:center;padding:6px 0;">Belum ada posisi aktif di ${mode === "REAL" ? "Catatan Akun Real" : "Akun Demo"}.</div>`;
     return;
   }
 
@@ -1061,8 +1082,8 @@ function renderInAppPositions() {
               <span style="padding:2px 7px;border-radius:6px;font-size:10px;font-weight:800;background:${pos.side === "BUY" ? "rgba(16,185,129,0.22)" : "rgba(244,63,94,0.22)"};color:${pos.side === "BUY" ? "#34d399" : "#fda4af"};">${pos.side} ${pos.lot}L</span>
               <strong style="font-size:12.5px;color:#fff;">${pos.name}</strong>
             </div>
-            <div style="font-size:11px;color:#94a3b8;margin-top:2px;">
-              Margin Rp ${pos.nominal.toLocaleString("id-ID")} • Entry ${formatAssetPrice(pos.entryPrice, pos.cur)}
+            <div style="font-size:10.5px;color:#94a3b8;margin-top:2px;">
+              Entry ${formatAssetPrice(pos.entryPrice, pos.cur)} • TP ${formatAssetPrice(pos.tpPrice, pos.cur)} • SL ${formatAssetPrice(pos.slPrice, pos.cur)}
             </div>
           </div>
           <div style="display:flex;align-items:center;gap:8px;">
@@ -1072,6 +1093,37 @@ function renderInAppPositions() {
         </div>`;
     })
     .join("");
+}
+
+function renderInAppHistory() {
+  const box = document.getElementById("inAppTradeHistory");
+  if (!box) return;
+  const hist = getHistoryList();
+  if (!hist.length) {
+    box.innerHTML = "";
+    return;
+  }
+  const wins = hist.filter((h) => h.pnlRp > 0).length;
+  const wr = Math.round((wins / hist.length) * 100);
+
+  box.innerHTML = `
+    <div style="margin-top:10px;padding-top:10px;border-top:1px solid rgba(129,140,248,0.2);">
+      <div style="display:flex;justify-content:space-between;font-size:11px;color:#cbd5e1;margin-bottom:6px;">
+        <strong>📜 Riwayat Transaksi Terakhir</strong>
+        <span>Win Rate: <strong style="color:#34d399;">${wr}%</strong> (${wins}/${hist.length})</span>
+      </div>
+      ${hist
+        .slice(0, 4)
+        .map(
+          (h) => `
+          <div style="display:flex;justify-content:space-between;font-size:11px;padding:4px 8px;border-radius:8px;background:rgba(15,23,42,0.7);margin-bottom:4px;">
+            <span><strong>${h.side}</strong> ${h.name} (${h.time})</span>
+            <strong class="mono-num" style="color:${h.pnlRp >= 0 ? "#34d399" : "#fb7185"};">${h.pnlRp >= 0 ? "+" : "-"}Rp ${Math.abs(h.pnlRp).toLocaleString("id-ID")}</strong>
+          </div>`
+        )
+        .join("")}
+    </div>
+  `;
 }
 
 // =========================================================================
@@ -1350,6 +1402,7 @@ window.addEventListener("DOMContentLoaded", () => {
   initChart();
   syncAccountBalancesUI();
   renderInAppPositions();
+  renderInAppHistory();
   renderInAppBrokerLinks();
   renderMarketSessionsAndCalendar();
   if (typeof initFirebaseService === "function") initFirebaseService();

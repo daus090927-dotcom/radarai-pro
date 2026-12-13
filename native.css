@@ -1,5 +1,6 @@
 /* ==========================================================================
-   RadarAI — native.css (v3.0 Complete Responsive UI — PC, Tablet & HP)
+   RadarAI — native.css (v4.0 Complete Self-Contained Responsive UI)
+   Tampilan Bersih, Modern, Anti-Berantakan di HP, Tablet & PC
    ========================================================================== */
 
 :root {
@@ -10,13 +11,16 @@
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
 
   --bg-obsidian: #050811;
-  --bg-card-top: #0e1428;
-  --bg-card-bot: #080c19;
-  --bg-pill-dark: #131b36;
+  --bg-card-top: #0f162e;
+  --bg-card-bot: #090d1c;
+  --bg-pill-dark: #131c38;
   --blue-vivid: #2563eb;
   --violet-vivid: #6d28d9;
-  --border-subtle: rgba(99, 102, 241, 0.22);
-  --border-glow: rgba(129, 140, 248, 0.45);
+  --emerald-bull: #10b981;
+  --rose-bear: #f43f5e;
+  --amber-warn: #f59e0b;
+  --border-subtle: rgba(99, 102, 241, 0.24);
+  --border-glow: rgba(129, 140, 248, 0.48);
 }
 
 *,
@@ -36,16 +40,22 @@ body {
 }
 
 body {
-  margin: 0;
+  margin: 0 !important;
+  padding: 0 !important;
   background-color: var(--bg-obsidian) !important;
   background-image:
     radial-gradient(circle at 18% -5%, rgba(37, 99, 235, 0.24), transparent 45%),
     radial-gradient(circle at 85% 85%, rgba(109, 40, 217, 0.16), transparent 44%) !important;
-  color: #f8fafc;
-  font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  color: #f8fafc !important;
+  font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif !important;
   overscroll-behavior-y: none;
   -webkit-font-smoothing: antialiased;
   touch-action: manipulation;
+}
+
+.mono-num,
+.mono-price {
+  font-family: "JetBrains Mono", monospace !important;
 }
 
 .bg-orb,
@@ -54,9 +64,44 @@ body {
   display: none !important;
 }
 
-/* ---------- Logo Aplikasi (Mencegah Gambar Membesar 512px) ---------- */
-.brand-box {
+button,
+select,
+input {
+  font-family: inherit;
+}
+
+button {
   cursor: pointer;
+  touch-action: manipulation;
+  transition: transform 0.14s var(--ease), opacity 0.16s ease, background 0.18s ease;
+}
+
+button:active {
+  transform: scale(0.97);
+}
+
+/* ---------- Logo Aplikasi (Ukuran Terkunci Presisi) ---------- */
+.brand-box {
+  display: flex !important;
+  align-items: center !important;
+  gap: 10px !important;
+  cursor: pointer;
+  margin-bottom: 14px;
+}
+
+.brand-title {
+  margin: 0 !important;
+  font-size: 16px !important;
+  font-weight: 800 !important;
+  color: #ffffff !important;
+  line-height: 1.15 !important;
+}
+
+.brand-sub {
+  display: block !important;
+  font-size: 11px !important;
+  color: #93c5fd !important;
+  font-weight: 600 !important;
 }
 
 .brand-logo {
@@ -122,7 +167,6 @@ body {
   color: #94a3b8 !important;
   font-size: 11.5px !important;
   font-weight: 800 !important;
-  cursor: pointer !important;
   white-space: nowrap !important;
 }
 
@@ -144,7 +188,6 @@ body {
   color: #ffffff !important;
   font-size: 11.5px !important;
   font-weight: 800 !important;
-  cursor: pointer !important;
   white-space: nowrap !important;
   flex-shrink: 0 !important;
 }
@@ -154,7 +197,8 @@ body {
 #chartWrapper,
 #rsiChartWrapper,
 #macdChartWrapper,
-.main-stage > div,
+.main-stage > section,
+.main-stage > header,
 .right-panel > div {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
@@ -162,23 +206,61 @@ body {
   border: 1px solid var(--border-subtle) !important;
   box-shadow: 0 10px 26px rgba(2, 4, 14, 0.62) !important;
   border-radius: 18px !important;
+  padding: 15px !important;
   width: 100% !important;
   max-width: 100% !important;
   min-width: 0 !important;
+  margin: 0 !important;
 }
 
-.market-header,
-.main-stage > .glass-panel:first-child {
+.market-header {
   background: linear-gradient(135deg, #1e3a8a 0%, #311068 55%, #0b1021 100%) !important;
   border: 1px solid var(--border-glow) !important;
 }
 
-.mono-price {
-  color: #ffffff !important;
-  letter-spacing: -0.03em;
+.section-head {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 8px !important;
+  margin-bottom: 10px !important;
 }
 
-/* ---------- Tab Kategori & Pill Aset ---------- */
+.section-head h3 {
+  margin: 0 !important;
+  font-size: 14px !important;
+  font-weight: 800 !important;
+  color: #ffffff !important;
+}
+
+.hint-text {
+  font-size: 11px !important;
+  color: #94a3b8 !important;
+}
+
+.status-badge {
+  display: inline-flex !important;
+  align-items: center !important;
+  padding: 3px 9px !important;
+  border-radius: 999px !important;
+  font-size: 10.5px !important;
+  font-weight: 800 !important;
+  white-space: nowrap !important;
+}
+
+.status-badge.live {
+  background: rgba(16, 185, 129, 0.2) !important;
+  border: 1px solid rgba(52, 211, 153, 0.45) !important;
+  color: #34d399 !important;
+}
+
+.status-badge.sim {
+  background: rgba(245, 158, 11, 0.2) !important;
+  border: 1px solid rgba(251, 191, 36, 0.45) !important;
+  color: #fbbf24 !important;
+}
+
+/* ---------- Baris Kategori, Pencarian & Pill Instrumen ---------- */
 .asset-cat-tabs,
 #assetSelectorList,
 #watchlistContainer {
@@ -203,7 +285,6 @@ body {
   white-space: nowrap !important;
   border-radius: 999px !important;
   font-weight: 700 !important;
-  cursor: pointer !important;
 }
 
 .cat-tab {
@@ -220,8 +301,17 @@ body {
   border-color: #ffffff !important;
 }
 
-.asset-pill,
+.asset-pill {
+  padding: 6px 12px !important;
+  font-size: 11.5px !important;
+  background: rgba(11, 15, 32, 0.9) !important;
+  border: 1px solid rgba(99, 102, 241, 0.28) !important;
+  color: #cbd5e1 !important;
+}
+
 .tf-btn {
+  padding: 6px 11px !important;
+  font-size: 11.5px !important;
   background: rgba(11, 15, 32, 0.9) !important;
   border: 1px solid rgba(99, 102, 241, 0.28) !important;
   color: #cbd5e1 !important;
@@ -234,32 +324,112 @@ body {
   color: #ffffff !important;
 }
 
-.search-asset-form input,
-.input-group input {
+.search-asset-form {
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+}
+
+.search-asset-form input {
+  min-width: 210px;
+  min-height: 36px !important;
+  padding: 0 13px !important;
   border-radius: 999px !important;
   background: rgba(6, 9, 20, 0.88) !important;
   border: 1px solid rgba(129, 140, 248, 0.32) !important;
   color: #ffffff !important;
+  font-size: 12px !important;
 }
 
 .search-asset-form button,
 .primary-btn,
 .desktop-only-profile .google-btn {
+  min-height: 36px !important;
+  padding: 0 14px !important;
   border-radius: 999px !important;
   background: #ffffff !important;
   color: #090d1c !important;
+  font-size: 12px !important;
   font-weight: 800 !important;
   border: none !important;
-  cursor: pointer !important;
+}
+
+.primary-btn {
+  width: 100% !important;
+  min-height: 40px !important;
 }
 
 .sim-buy-btn {
+  width: 100% !important;
+  min-height: 40px !important;
   background: linear-gradient(135deg, var(--blue-vivid), var(--violet-vivid)) !important;
   color: #ffffff !important;
   border: none !important;
   border-radius: 999px !important;
+  font-size: 12.5px !important;
   font-weight: 800 !important;
-  cursor: pointer !important;
+}
+
+/* ---------- Display Harga & Timeframe ---------- */
+.price-display {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  flex-wrap: wrap !important;
+  gap: 10px !important;
+  margin-top: 12px !important;
+}
+
+.asset-title-row {
+  display: flex !important;
+  align-items: center !important;
+  flex-wrap: wrap !important;
+  gap: 8px !important;
+}
+
+.asset-title-row h2 {
+  margin: 0 !important;
+  font-size: 18px !important;
+  font-weight: 800 !important;
+  color: #ffffff !important;
+}
+
+.price-numbers {
+  display: flex !important;
+  align-items: baseline !important;
+  flex-wrap: wrap !important;
+  gap: 10px !important;
+  margin-top: 4px !important;
+}
+
+.mono-price {
+  font-size: 28px !important;
+  font-weight: 800 !important;
+  color: #ffffff !important;
+  letter-spacing: -0.03em;
+}
+
+.change-pill {
+  padding: 3px 9px !important;
+  border-radius: 999px !important;
+  font-size: 11.5px !important;
+  font-weight: 800 !important;
+}
+
+.change-pill.positive {
+  background: rgba(16, 185, 129, 0.22) !important;
+  color: #34d399 !important;
+}
+
+.change-pill.negative {
+  background: rgba(244, 63, 94, 0.22) !important;
+  color: #fb7185 !important;
+}
+
+.timeframe-group {
+  display: flex !important;
+  align-items: center !important;
+  gap: 5px !important;
 }
 
 /* ---------- Kartu Sinyal Tajam & Grid 4 Kotak ---------- */
@@ -311,7 +481,6 @@ body {
   color: #e2e8f0 !important;
   font-size: 11px !important;
   font-weight: 700 !important;
-  cursor: pointer !important;
 }
 
 .quick-analysis-grid {
@@ -372,7 +541,6 @@ body {
   color: #e0e7ff !important;
   font-size: 11px !important;
   font-weight: 700 !important;
-  cursor: pointer !important;
 }
 
 body:not(.show-pro-tools) #indicatorControlBar,
@@ -396,7 +564,6 @@ body.show-pro-tools #indicatorControlBar {
   color: #cbd5e1 !important;
   font-size: 11px !important;
   font-weight: 700 !important;
-  cursor: pointer !important;
 }
 
 #indicatorControlBar button.active {
@@ -405,9 +572,9 @@ body.show-pro-tools #indicatorControlBar {
   border-color: rgba(199, 210, 254, 0.6) !important;
 }
 
-/* ---------- Terminal Order Beli & Jual ---------- */
+/* ---------- Terminal Order Beli & Jual Langsung di Aplikasi ---------- */
 .inapp-trade-card {
-  padding: 14px !important;
+  padding: 15px !important;
 }
 
 .nominal-chips {
@@ -425,7 +592,6 @@ body.show-pro-tools #indicatorControlBar {
   color: #e2e8f0 !important;
   font-size: 11px !important;
   font-weight: 700 !important;
-  cursor: pointer !important;
   text-align: center;
 }
 
@@ -437,22 +603,23 @@ body.show-pro-tools #indicatorControlBar {
 
 .btn-order-buy,
 .btn-order-sell {
-  padding: 12px 10px !important;
+  padding: 13px 10px !important;
   border-radius: 13px !important;
   color: #ffffff !important;
   font-size: 13px !important;
   font-weight: 800 !important;
-  cursor: pointer !important;
 }
 
 .btn-order-buy {
   border: 1px solid rgba(52, 211, 153, 0.55) !important;
   background: linear-gradient(135deg, #059669, #10b981) !important;
+  box-shadow: 0 6px 18px rgba(16, 185, 129, 0.28);
 }
 
 .btn-order-sell {
   border: 1px solid rgba(251, 113, 133, 0.55) !important;
   background: linear-gradient(135deg, #be123c, #f43f5e) !important;
+  box-shadow: 0 6px 18px rgba(244, 63, 94, 0.28);
 }
 
 .active-pos-item {
@@ -476,7 +643,210 @@ body.show-pro-tools #indicatorControlBar {
   border: none !important;
   font-size: 11px !important;
   font-weight: 800 !important;
-  cursor: pointer !important;
+}
+
+/* ---------- Kartu Analisis AI, Skenario & Kalkulator Risiko ---------- */
+.ai-header {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  flex-wrap: wrap !important;
+  gap: 8px !important;
+  margin-bottom: 10px !important;
+}
+
+.ai-badge {
+  padding: 4px 10px !important;
+  border-radius: 999px !important;
+  background: rgba(37, 99, 235, 0.24) !important;
+  border: 1px solid rgba(129, 140, 248, 0.4) !important;
+  color: #93c5fd !important;
+  font-size: 11.5px !important;
+  font-weight: 800 !important;
+}
+
+.ai-controls {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+}
+
+.mode-switch {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 5px !important;
+  font-size: 11px !important;
+  color: #cbd5e1 !important;
+  cursor: pointer;
+}
+
+.ai-message {
+  font-size: 12.5px !important;
+  line-height: 1.55 !important;
+  color: #e2e8f0 !important;
+  margin: 0 0 10px !important;
+}
+
+.date-schedule-grid,
+.rr-grid {
+  display: grid !important;
+  grid-template-columns: 1fr 1fr !important;
+  gap: 8px !important;
+  margin-bottom: 10px !important;
+}
+
+.date-box,
+.rr-box {
+  padding: 9px 10px !important;
+  border-radius: 13px !important;
+  background: rgba(6, 9, 20, 0.78) !important;
+  border: 1px solid rgba(129, 140, 248, 0.22) !important;
+}
+
+.date-box span,
+.rr-box span {
+  display: block;
+  font-size: 10.5px;
+  color: #94a3b8;
+  margin-bottom: 3px;
+}
+
+.date-box strong,
+.rr-box strong {
+  display: block;
+  font-size: 12px;
+  color: #ffffff;
+}
+
+.rr-box.profit strong {
+  color: #34d399 !important;
+}
+
+.rr-box.loss strong {
+  color: #fb7185 !important;
+}
+
+.signal-meter {
+  margin-top: 6px;
+}
+
+.meter-label {
+  display: flex !important;
+  justify-content: space-between !important;
+  font-size: 11.5px !important;
+  color: #cbd5e1 !important;
+  margin-bottom: 5px !important;
+}
+
+.meter-track {
+  width: 100% !important;
+  height: 8px !important;
+  border-radius: 999px !important;
+  background: rgba(15, 23, 42, 0.95) !important;
+  overflow: hidden !important;
+}
+
+.meter-fill {
+  height: 100% !important;
+  border-radius: 999px !important;
+  background: linear-gradient(90deg, #2563eb, #10b981) !important;
+  transition: width 0.35s ease;
+}
+
+.wallet-banner {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  padding: 8px 11px !important;
+  border-radius: 12px !important;
+  background: rgba(6, 9, 20, 0.8) !important;
+  border: 1px solid rgba(129, 140, 248, 0.2) !important;
+  font-size: 12px !important;
+  margin-bottom: 10px !important;
+}
+
+.input-group label {
+  display: block;
+  font-size: 11px;
+  color: #94a3b8;
+  margin-bottom: 4px;
+}
+
+.input-group input {
+  width: 100% !important;
+  min-height: 40px !important;
+  padding: 0 12px !important;
+  border-radius: 999px !important;
+  background: rgba(6, 9, 20, 0.88) !important;
+  border: 1px solid rgba(129, 140, 248, 0.32) !important;
+  color: #ffffff !important;
+  font-size: 13px !important;
+  font-weight: 700 !important;
+}
+
+.rr-verdict {
+  font-size: 11.5px !important;
+  font-weight: 700 !important;
+  margin-bottom: 10px !important;
+  line-height: 1.4 !important;
+}
+
+.reset-wallet-btn {
+  padding: 4px 10px !important;
+  border-radius: 999px !important;
+  background: rgba(255, 255, 255, 0.1) !important;
+  border: 1px solid rgba(255, 255, 255, 0.2) !important;
+  color: #e2e8f0 !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+}
+
+.vpos-item {
+  padding: 9px 10px;
+  border-radius: 12px;
+  background: rgba(6, 9, 20, 0.82);
+  border: 1px solid rgba(129, 140, 248, 0.2);
+  margin-top: 8px;
+  font-size: 11.5px;
+}
+
+.vpos-top,
+.vpos-bottom {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+
+.vpos-bottom {
+  margin-top: 5px;
+  font-size: 10.5px;
+  color: #94a3b8;
+}
+
+.vpos-pnl.pos {
+  color: #34d399;
+  font-weight: 800;
+}
+
+.vpos-pnl.neg {
+  color: #fb7185;
+  font-weight: 800;
+}
+
+.empty-pos-hint,
+.academy-desc,
+.disclaimer-box {
+  font-size: 11.5px !important;
+  color: #94a3b8 !important;
+  line-height: 1.45 !important;
+}
+
+.disclaimer-box {
+  padding: 10px 12px !important;
+  border-radius: 14px !important;
+  background: rgba(15, 23, 42, 0.65) !important;
+  border: 1px solid rgba(129, 140, 248, 0.16) !important;
 }
 
 /* ---------- Market Quotes & Kalender Ekonomi ---------- */
@@ -489,7 +859,7 @@ body.show-pro-tools #indicatorControlBar {
 
 .quote-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto 56px;
+  grid-template-columns: minmax(0, 1fr) auto 58px;
   align-items: center;
   gap: 8px;
   padding: 9px 11px;
@@ -524,11 +894,21 @@ body.show-pro-tools #indicatorControlBar {
   border: 1px solid rgba(99, 102, 241, 0.18);
 }
 
-/* ---------- Navigasi ---------- */
+/* ---------- Navigasi & Profil ---------- */
+.nav-links {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
 .nav-btn {
-  cursor: pointer !important;
+  display: flex !important;
+  align-items: center !important;
+  border: none !important;
+  background: transparent !important;
   border-radius: 14px !important;
   color: #94a3b8 !important;
+  font-size: 13px !important;
   font-weight: 700 !important;
 }
 
@@ -543,7 +923,6 @@ body.show-pro-tools #indicatorControlBar {
   justify-content: center !important;
   width: 20px !important;
   height: 20px !important;
-  font-size: 0 !important;
 }
 
 .nav-btn .nav-icon svg {
@@ -553,13 +932,196 @@ body.show-pro-tools #indicatorControlBar {
   display: block !important;
 }
 
-.voice-btn,
-#voiceBtn {
+.desktop-only-profile {
+  margin-top: auto;
+  padding-top: 14px;
+  border-top: 1px solid rgba(129, 140, 248, 0.2);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.user-card-mini {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.avatar-circle {
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #2563eb, #6d28d9);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 13px;
+  color: #fff;
+  flex-shrink: 0;
+}
+
+.user-meta strong {
+  display: block;
+  font-size: 12.5px;
+  color: #fff;
+}
+
+.user-meta span {
+  display: block;
+  font-size: 11px;
+}
+
+.logout-btn {
+  padding: 7px 12px;
+  border-radius: 999px;
+  background: rgba(244, 63, 94, 0.2);
+  border: 1px solid rgba(251, 113, 133, 0.4);
+  color: #fda4af;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.voice-btn {
+  padding: 5px 11px !important;
   background: rgba(37, 99, 235, 0.22) !important;
   border: 1px solid var(--border-glow) !important;
   color: #e0e7ff !important;
   border-radius: 999px !important;
-  cursor: pointer !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+}
+
+/* ---------- Modal Akademi & Dompet ---------- */
+.modal-backdrop {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 9990 !important;
+  background: rgba(5, 8, 17, 0.86) !important;
+  backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.modal-window {
+  width: 100%;
+  max-width: 540px;
+  max-height: 88dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.modal-top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(129, 140, 248, 0.2);
+  margin-bottom: 10px;
+}
+
+.modal-body-scroll {
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.level-tabs {
+  display: flex;
+  gap: 5px;
+  overflow-x: auto;
+}
+
+.lvl-tab {
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(129, 140, 248, 0.3);
+  background: rgba(15, 23, 42, 0.9);
+  color: #cbd5e1;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.lvl-tab.active {
+  background: #2563eb;
+  color: #fff;
+}
+
+.close-modal-btn {
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  border: none;
+  color: #fff;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.lesson-title {
+  font-size: 16px;
+  margin: 8px 0;
+  color: #fff;
+}
+
+.lesson-text {
+  font-size: 13px;
+  line-height: 1.55;
+  color: #cbd5e1;
+}
+
+.lesson-tip {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(37, 99, 235, 0.16);
+  border: 1px solid rgba(129, 140, 248, 0.3);
+  font-size: 12px;
+  color: #e0e7ff;
+  margin: 10px 0;
+}
+
+.quiz-box {
+  padding: 12px;
+  border-radius: 14px;
+  background: rgba(6, 9, 20, 0.85);
+  border: 1px solid rgba(129, 140, 248, 0.24);
+  margin-bottom: 12px;
+}
+
+.quiz-svg {
+  width: 100%;
+  max-height: 100px;
+  margin: 6px 0;
+}
+
+.quiz-options {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.quiz-opt-btn {
+  text-align: left;
+  padding: 9px 12px;
+  border-radius: 11px;
+  background: rgba(15, 23, 42, 0.92);
+  border: 1px solid rgba(129, 140, 248, 0.3);
+  color: #f8fafc;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.quiz-feedback {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  font-size: 12px;
+  background: rgba(16, 185, 129, 0.18);
+  color: #6ee7b7;
 }
 
 body #chartWrapper.fullscreen-mode {
@@ -598,15 +1160,8 @@ body #chartWrapper.fullscreen-mode {
     gap: 12px !important;
   }
 
-  .glass-panel,
-  #chartWrapper {
-    padding: 14px 12px !important;
-  }
-
   .search-asset-form {
-    display: flex !important;
     width: 100% !important;
-    gap: 6px !important;
   }
 
   .search-asset-form input {
@@ -616,16 +1171,9 @@ body #chartWrapper.fullscreen-mode {
     min-height: 40px !important;
   }
 
-  .search-asset-form button {
-    flex: 0 0 auto !important;
-    padding: 0 14px !important;
-    min-height: 40px !important;
-  }
-
   .price-display {
-    display: flex !important;
     flex-direction: column !important;
-    gap: 10px !important;
+    align-items: stretch !important;
   }
 
   .mono-price {
@@ -636,14 +1184,13 @@ body #chartWrapper.fullscreen-mode {
     display: grid !important;
     grid-template-columns: repeat(5, 1fr) !important;
     width: 100% !important;
-    gap: 5px !important;
   }
 
   .tf-btn {
     width: 100% !important;
     min-height: 36px !important;
     padding: 0 !important;
-    font-size: 11px !important;
+    text-align: center !important;
   }
 
   #tv-chart {
@@ -682,20 +1229,13 @@ body #chartWrapper.fullscreen-mode {
   }
 
   .nav-btn {
-    display: flex !important;
     flex-direction: column !important;
-    align-items: center !important;
     justify-content: center !important;
     width: 100% !important;
     min-height: 46px !important;
     padding: 4px 1px !important;
-    border-radius: 14px !important;
     font-size: 9.8px !important;
     gap: 3px !important;
-  }
-
-  .nav-btn.active::before {
-    display: none !important;
   }
 
   .modal-backdrop {
@@ -707,14 +1247,13 @@ body #chartWrapper.fullscreen-mode {
     max-width: none;
     max-height: 92dvh;
     border-radius: 26px 26px 0 0 !important;
-    background: #0f1429 !important;
-    border-top: 1px solid var(--border-glow) !important;
     padding: 16px 14px calc(16px + var(--safe-b));
   }
 
   body.mobile-tab-chart .right-panel,
   body.mobile-tab-chart .trending-strip,
-  body.mobile-tab-chart .brokers-hub-card {
+  body.mobile-tab-chart .brokers-hub-card,
+  body.mobile-tab-chart #radarNotificationCard {
     display: none !important;
   }
 
@@ -738,6 +1277,7 @@ body #chartWrapper.fullscreen-mode {
   body.mobile-tab-brokers #chartWrapper,
   body.mobile-tab-brokers .inapp-trade-card,
   body.mobile-tab-brokers .trending-strip,
+  body.mobile-tab-brokers #radarNotificationCard,
   body.mobile-tab-brokers .right-panel {
     display: none !important;
   }
@@ -770,7 +1310,8 @@ body #chartWrapper.fullscreen-mode {
     position: sticky;
     top: 0;
     height: calc(100dvh - 80px);
-    padding: 14px 8px;
+    display: flex;
+    flex-direction: column;
   }
 
   .brand-box > div:last-child,
@@ -779,46 +1320,51 @@ body #chartWrapper.fullscreen-mode {
   }
 
   .nav-btn {
-    flex-direction: column;
-    justify-content: center;
+    flex-direction: column !important;
+    justify-content: center !important;
     gap: 4px !important;
-    padding: 10px 4px;
-    font-size: 10.5px;
+    padding: 10px 4px !important;
+    font-size: 10.5px !important;
   }
 
   .main-stage,
   .right-panel {
     grid-column: 2;
-    height: auto;
-    overflow: visible;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
   }
 }
 
 @media (min-width: 1100px) {
   .app-layout {
     display: grid !important;
-    grid-template-columns: 220px minmax(0, 1fr) 360px !important;
+    grid-template-columns: 220px minmax(0, 1fr) 365px !important;
     height: calc(100dvh - 52px) !important;
-    gap: 18px !important;
-    padding: 16px 20px !important;
+    gap: 16px !important;
+    padding: 14px 18px !important;
     overflow: hidden !important;
   }
 
   .nav-shell {
-    padding: 18px 14px;
+    display: flex;
+    flex-direction: column;
     height: 100%;
     overflow-y: auto;
   }
 
   .main-stage,
   .right-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
     height: 100%;
     overflow-y: auto;
     padding-right: 4px;
   }
 
   .nav-btn {
-    padding: 11px 14px;
+    padding: 11px 14px !important;
     gap: 10px !important;
   }
 }
