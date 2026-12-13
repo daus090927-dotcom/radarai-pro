@@ -1,17 +1,27 @@
-// api/cron-radar.js — Evaluasi akurasi sinyal AI
-// - Dengan header "Authorization: Bearer CRON_SECRET" (dikirim otomatis oleh Vercel Cron): evaluasi & simpan statistik
-// - Tanpa header (dipanggil aplikasi): hanya MEMBACA statistik tersimpan. Tidak ada angka karangan.
+// api/cron-radar.js — Evaluasi akurasi sinyal AI + Tes Alarm ntfy.sh
 const { db, safeEqual, cors } = require("./_lib/fb");
 
-const MIN_SAMPLE = 30; // di bawah ini, win rate belum layak ditampilkan
+const MIN_SAMPLE = 30;
 
 async function getLivePrice(symbol) {
   try {
     if (symbol.endsWith("USDT")) {
-      const r = await fetch(`https://api.binance.com/api/v3/ticker/price?symbol=${encodeURIComponent(symbol)}`, { signal: AbortSignal.timeout(4000) });
-      return parseFloat((await r.json()).price) || null;
+      for (const host of ["https://data-api.binance.vision", "https://api.binance.com"]) {
+        try {
+          const r = await fetch(`${host}/api/v3/ticker/price?symbol=${encodeURIComponent(symbol)}`, {
+            signal: AbortSignal.timeout(4000),
+          });
+          if (!r.ok) continue;
+          const p = parseFloat((await r.json()).price);
+          if (Number.isFinite(p) && p > 0) return p;
+        } catch {}
+      }
+      return null;
     }
-    const r = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=1d&range=2d`, { signal: AbortSignal.timeout(4500) });
+    const r = await fetch(
+      `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=1d&range=2d`,
+      { signal: AbortSignal.timeout(4500) }
+    );
     return parseFloat((await r.json())?.chart?.result?.[0]?.meta?.regularMarketPrice) || null;
   } catch {
     return null;
@@ -23,16 +33,29 @@ module.exports = async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
 
   try {
+    // Mode tes notifikasi ke HP (ntfy.sh)
+    if (String(req.query.test || "") === "1") {
+      const topic = String(req.query.topic || "radarai-alert").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 50);
+      if (topic) {
+        await fetch(`https://ntfy.sh/${encodeURIComponent(topic)}`, {
+          method: "POST",
+          headers: { Title: "RadarAI: Tes Alarm Aktif!", Priority: "high" },
+          body: "Notifikasi layar kunci RadarAI berhasil terhubung ke perangkat kamu.",
+          signal: AbortSignal.timeout(4500),
+        });
+        return res.status(200).json({ ok: true, sent: true, topic });
+      }
+    }
+
     const secret = process.env.CRON_SECRET;
     const bearer = String(req.headers.authorization || "").replace(/^Bearer /, "");
     const isCron = Boolean(secret) && safeEqual(bearer, secret);
 
-    // ===== Mode baca (aplikasi) =====
     if (!isCron) {
       const stats = (await db().ref("radar_stats").get()).val() || {};
       return res.status(200).json({
         ok: true,
-        winRate: stats.sufficient ? stats.winRate : null, // null = data belum cukup
+        winRate: stats.sufficient ? stats.winRate : null,
         wins: stats.wins || 0,
         losses: stats.losses || 0,
         pending: stats.pending || 0,
@@ -42,7 +65,6 @@ module.exports = async function handler(req, res) {
       });
     }
 
-    // ===== Mode evaluasi (cron) =====
     const signals = (await db().ref("radar_signals").get()).val() || {};
     let wins = 0, losses = 0, pending = 0;
     const now = Date.now();

@@ -1,7 +1,6 @@
 // =========================================================
 // FIREBASE-AGENTS.JS — Cloud Sync, Google Login, Jurnal Win Rate,
-// Papan Peringkat (Leaderboard) Komunitas, Jembatan Uang Asli,
-// 4 Karyawan AI & Otak Gemini AI Asli (/api/ai-analyst)
+// Leaderboard Komunitas, Watchlist & Gemini AI Analyst
 // =========================================================
 
 const firebaseConfig = {
@@ -21,7 +20,7 @@ let currentUser = null;
 let communityLeaderboard = [];
 
 let userCloudData = {
-  favorites: ["BTCUSDT", "SOLUSDT", "BBCA.JK"],
+  favorites: ["GC=F", "EURUSD=X", "BTCUSDT", "BBCA.JK"],
   paperBalance: 10000000,
   positions: {},
   tradeHistory: [],
@@ -79,28 +78,42 @@ function initFirebaseService() {
 
 function updateAuthUI(user) {
   const loginBtn = document.getElementById("googleLoginBtn");
-  const userBadge = document.getElementById("userProfileBadge");
+  const logoutBtn = document.getElementById("googleLogoutBtn");
+  const nameEl = document.getElementById("sidebarUserName");
+  const statusEl = document.getElementById("sidebarUserStatus");
+  const avatarEl = document.getElementById("sidebarAvatar");
 
   if (user) {
-    if (loginBtn) {
-      loginBtn.textContent = `Keluar (${user.displayName?.split(" ")[0] || "Akun"})`;
-      loginBtn.onclick = logoutGoogle;
+    const firstName = (user.displayName || "Trader").split(" ")[0];
+    if (nameEl) nameEl.textContent = firstName;
+    if (statusEl) {
+      statusEl.textContent = "Cloud Tersinkron";
+      statusEl.style.color = "#34d399";
     }
-    if (userBadge) {
-      userBadge.textContent = `● Cloud Aktif: ${user.email}`;
+    if (avatarEl) avatarEl.textContent = firstName.charAt(0).toUpperCase();
+    if (loginBtn) loginBtn.style.display = "none";
+    if (logoutBtn) {
+      logoutBtn.style.display = "block";
+      logoutBtn.onclick = logoutUser;
     }
   } else {
+    if (nameEl) nameEl.textContent = "Mode Bebas";
+    if (statusEl) {
+      statusEl.textContent = "Tanpa Login";
+      statusEl.style.color = "#34d399";
+    }
+    if (avatarEl) avatarEl.textContent = "✓";
     if (loginBtn) {
-      loginBtn.textContent = "Masuk dengan Google";
+      loginBtn.style.display = "block";
+      loginBtn.textContent = "☁️ Backup Cloud";
       loginBtn.onclick = loginWithGoogle;
     }
-    if (userBadge) {
-      userBadge.textContent = "Mode Tamu (Lokal)";
-    }
+    if (logoutBtn) logoutBtn.style.display = "none";
   }
 }
 
 async function loginWithGoogle() {
+  window.__allowUserGoogleLogin = true;
   if (!fbAuth) {
     alert("Firebase Auth siap setelah aplikasi dibuka lewat server / Vercel.");
     return;
@@ -109,18 +122,23 @@ async function loginWithGoogle() {
     const provider = new firebase.auth.GoogleAuthProvider();
     await fbAuth.signInWithPopup(provider);
   } catch (err) {
-    alert("Gagal login Google: " + err.message);
+    if (err?.code !== "auth/popup-closed-by-user") {
+      alert("Gagal login Google: " + err.message);
+    }
+  } finally {
+    window.__allowUserGoogleLogin = false;
   }
 }
 
-async function logoutGoogle() {
+async function logoutUser() {
   if (!fbAuth) return;
   await fbAuth.signOut();
   if (typeof state !== "undefined") {
-    state.userName = "Daus";
+    state.userName = "Trader";
     if (typeof renderAnalysisUI === "function") renderAnalysisUI();
   }
 }
+const logoutGoogle = logoutUser;
 
 function syncFromFirebaseCloud(uid) {
   if (!fbDb) return;
@@ -149,9 +167,6 @@ function pushToFirebaseCloud() {
   }
 }
 
-// =========================================================
-// PAPAN PERINGKAT TRADER (LEADERBOARD WIN RATE KOMUNITAS)
-// =========================================================
 function publishStatsToLeaderboard() {
   if (!fbDb || !currentUser) return;
   const history = userCloudData.tradeHistory || [];
@@ -213,7 +228,7 @@ function toggleFavoriteAsset() {
 }
 
 function updateFavoriteButtonUI() {
-  const favBtn = document.getElementById("favToggleBtn");
+  const favBtn = document.getElementById("favAssetBtn") || document.getElementById("favToggleBtn");
   if (!favBtn || typeof state === "undefined") return;
   const isFav = userCloudData.favorites.includes(state.symbol);
   favBtn.textContent = isFav ? "★ Tersimpan" : "☆ Simpan";
@@ -225,151 +240,42 @@ function renderFavoritesList() {
   if (!container) return;
 
   if (!userCloudData.favorites.length) {
-    container.innerHTML = `<small style="opacity:0.7">Belum ada saham/kripto favorit.</small>`;
+    container.innerHTML = `<small style="opacity:0.7">Belum ada aset favorit tersimpan.</small>`;
     return;
   }
 
   container.innerHTML = "";
   userCloudData.favorites.forEach((sym) => {
     const chip = document.createElement("button");
+    chip.type = "button";
     chip.className = "asset-pill";
-    const cleanLabel = sym.replace("USDT", "").replace(".JK", "");
+    chip.style.fontSize = "11px";
+    chip.style.padding = "4px 10px";
+    const cleanLabel = sym.replace("USDT", "").replace(".JK", "").replace("=F", "").replace("=X", "");
     chip.textContent = `★ ${cleanLabel}`;
     chip.onclick = () => {
-      const isStock = sym.endsWith(".JK") || (typeof US_TICKERS !== "undefined" && US_TICKERS.includes(sym));
-      state.symbol = sym;
-      state.assetName = isStock ? `Saham ${cleanLabel}` : `${cleanLabel} (${cleanLabel}/USDT)`;
-      state.isStock = isStock;
-      state.currency = sym.endsWith(".JK") ? "IDR" : "USD";
-      const titleEl = document.getElementById("activeAssetName");
-      if (titleEl) titleEl.textContent = state.assetName;
-      if (typeof loadMarketData === "function") loadMarketData();
+      const existingPill = document.querySelector(`.asset-pill[data-symbol="${sym}"]`);
+      if (existingPill && typeof selectAsset === "function") {
+        selectAsset(existingPill);
+        return;
+      }
+      const isCrypto = sym.endsWith("USDT");
+      const isIdr = sym.endsWith(".JK") || sym === "^JKSE" || sym === "USDIDR=X";
+      const isJpy = sym === "USDJPY=X";
+      if (typeof switchToAsset === "function") {
+        switchToAsset(sym, cleanLabel, !isCrypto, isIdr ? "IDR" : isJpy ? "JPY" : "USD");
+      }
     };
     container.appendChild(chip);
   });
 }
 
 // =========================================================
-// AKUN LATIHAN VIRTUAL + JURNAL WIN RATE & EVALUASI AI
+// JURNAL WIN RATE & LEADERBOARD KOMUNITAS
 // =========================================================
-function executePaperBuy() {
-  if (typeof state === "undefined" || !state.lastCandles?.length) return;
-  const currentPrice = state.lastCandles[state.lastCandles.length - 1].close;
-  const orderAmountIDR = 1000000;
-
-  if (userCloudData.paperBalance < orderAmountIDR) {
-    alert("Saldo latihan tidak cukup! Reset saldo jika ingin mulai ulang.");
-    return;
-  }
-
-  userCloudData.paperBalance -= orderAmountIDR;
-  const prevPos = userCloudData.positions[state.symbol] || { investedIDR: 0, entryPrice: currentPrice };
-  const totalInvested = prevPos.investedIDR + orderAmountIDR;
-  const avgEntry = ((prevPos.investedIDR * prevPos.entryPrice) + (orderAmountIDR * currentPrice)) / totalInvested;
-
-  userCloudData.positions[state.symbol] = {
-    name: state.assetName,
-    investedIDR: totalInvested,
-    entryPrice: avgEntry
-  };
-
-  pushToFirebaseCloud();
-  updatePaperPortfolioUI();
-}
-
-function executePaperSell() {
-  if (typeof state === "undefined" || !state.lastCandles?.length) return;
-  const pos = userCloudData.positions[state.symbol];
-  if (!pos || pos.investedIDR <= 0) {
-    alert(`Kamu belum punya posisi latihan di ${state.symbol}.`);
-    return;
-  }
-
-  const currentPrice = state.lastCandles[state.lastCandles.length - 1].close;
-  const ratio = currentPrice / pos.entryPrice;
-  const payoutIDR = Math.round(pos.investedIDR * ratio);
-  const profitIDR = payoutIDR - pos.investedIDR;
-  const pnlPct = ((currentPrice - pos.entryPrice) / pos.entryPrice) * 100;
-
-  const aiNote =
-    profitIDR > 0
-      ? "Bagus! Kamu berhasil mengunci profit sesuai momentum pasar."
-      : "Tutup rugi lebih awal menjaga modalmu tetap aman dari penurunan lebih dalam.";
-
-  userCloudData.tradeHistory.unshift({
-    symbol: state.symbol,
-    profitIDR,
-    pct: pnlPct,
-    time: new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }),
-    note: aiNote
-  });
-  userCloudData.tradeHistory = userCloudData.tradeHistory.slice(0, 15);
-
-  userCloudData.paperBalance += payoutIDR;
-  delete userCloudData.positions[state.symbol];
-
-  pushToFirebaseCloud();
-  publishStatsToLeaderboard();
-  updatePaperPortfolioUI();
-}
-
-function resetPaperAccount() {
-  userCloudData.paperBalance = 10000000;
-  userCloudData.positions = {};
-  userCloudData.tradeHistory = [];
-  pushToFirebaseCloud();
-  updatePaperPortfolioUI();
-}
-
 function updatePaperPortfolioUI() {
-  const balEl = document.getElementById("paperBalanceText");
-  if (balEl) {
-    balEl.textContent = `Rp ${Math.round(userCloudData.paperBalance).toLocaleString("id-ID")}`;
-  }
-
-  const posEl = document.getElementById("paperPositionText");
+  const posEl = document.getElementById("paperPositionText") || document.getElementById("virtualPositionsList");
   if (!posEl) return;
-
-  let activePosHtml = "Belum ada posisi aktif di aset ini.";
-  if (typeof state !== "undefined") {
-    const pos = userCloudData.positions[state.symbol];
-    if (pos && state.lastCandles?.length) {
-      const curP = state.lastCandles[state.lastCandles.length - 1].close;
-      const pnlPct = ((curP - pos.entryPrice) / pos.entryPrice) * 100;
-      const curVal = Math.round(pos.investedIDR * (curP / pos.entryPrice));
-      activePosHtml = `Posisi ${state.symbol}: <strong>Rp ${curVal.toLocaleString("id-ID")}</strong> (${pnlPct >= 0 ? "+" : ""}${pnlPct.toFixed(2)}%)`;
-    }
-  }
-
-  const history = userCloudData.tradeHistory || [];
-  const totalTrades = history.length;
-  const wins = history.filter((t) => t.profitIDR > 0).length;
-  const winRate = totalTrades > 0 ? Math.round((wins / totalTrades) * 100) : 0;
-
-  const historyHtml = totalTrades
-    ? `
-      <div style="margin-top:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,0.08);">
-        <div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:4px;">
-          <span>📊 Win Rate Latihan: <strong style="color:#00e676;">${winRate}%</strong> (${wins}/${totalTrades})</span>
-        </div>
-        ${history
-          .slice(0, 3)
-          .map(
-            (h) => `
-          <div style="font-size:11px;padding:4px 6px;margin-bottom:4px;border-radius:6px;background:rgba(255,255,255,0.03);">
-            <strong>${h.symbol}</strong> (${h.time}):
-            <span style="color:${h.profitIDR >= 0 ? "#00e676" : "#ff3d57"};font-weight:700;">
-              ${h.profitIDR >= 0 ? "+" : ""}Rp ${h.profitIDR.toLocaleString("id-ID")} (${h.pct.toFixed(2)}%)
-            </span>
-            <div style="opacity:0.75;font-size:10.5px;">${h.note}</div>
-          </div>`
-          )
-          .join("")}
-      </div>`
-    : "";
-
-  posEl.innerHTML = `${activePosHtml}${historyHtml}`;
-  renderRealMoneyBridgeAndPortfolio(posEl);
   renderLeaderboardCard(posEl);
 }
 
@@ -415,93 +321,6 @@ function renderLeaderboardCard(anchorEl) {
         `;
       })
       .join("");
-}
-
-// =========================================================
-// JEMBATAN UANG ASLI LEGAL (BURSA RESMI OJK/BAPPEBTI + CATAT PORTOFOLIO)
-// =========================================================
-function renderRealMoneyBridgeAndPortfolio(anchorEl) {
-  if (!anchorEl) return;
-  let realBox = document.getElementById("realMoneyBridgeBox");
-  if (!realBox) {
-    realBox = document.createElement("div");
-    realBox.id = "realMoneyBridgeBox";
-    realBox.style.cssText = `
-      margin-top: 12px; padding: 12px; border-radius: 12px;
-      background: rgba(0, 230, 118, 0.06); border: 1px solid rgba(0, 230, 118, 0.25);
-    `;
-    anchorEl.parentNode.appendChild(realBox);
-  }
-
-  const isIDX = typeof state !== "undefined" && state.isStock && state.currency === "IDR";
-  const assetLabel = typeof state !== "undefined" ? state.symbol.replace(".JK", "").replace("USDT", "") : "Aset";
-
-  const brokerButtons = isIDX
-    ? `
-      <a href="https://stockbit.com" target="_blank" rel="noopener" style="flex:1;text-align:center;text-decoration:none;padding:6px 8px;border-radius:8px;background:#00e676;color:#06121e;font-weight:700;font-size:11px;">Beli di Stockbit (OJK)</a>
-      <a href="https://ajaib.co.id" target="_blank" rel="noopener" style="flex:1;text-align:center;text-decoration:none;padding:6px 8px;border-radius:8px;background:rgba(0,210,255,0.2);border:1px solid #00d2ff;color:#00d2ff;font-weight:700;font-size:11px;">Beli di Ajaib (OJK)</a>
-    `
-    : `
-      <a href="https://www.tokocrypto.com" target="_blank" rel="noopener" style="flex:1;text-align:center;text-decoration:none;padding:6px 8px;border-radius:8px;background:#00e676;color:#06121e;font-weight:700;font-size:11px;">Tokocrypto (Resmi)</a>
-      <a href="https://pintu.co.id" target="_blank" rel="noopener" style="flex:1;text-align:center;text-decoration:none;padding:6px 8px;border-radius:8px;background:rgba(0,210,255,0.2);border:1px solid #00d2ff;color:#00d2ff;font-weight:700;font-size:11px;">Pintu / Indodax</a>
-    `;
-
-  const savedReals = userCloudData.realPortfolio || [];
-  const realListHtml = savedReals.length
-    ? savedReals
-        .map((item, idx) => {
-          let pnlText = "";
-          if (typeof state !== "undefined" && state.symbol === item.symbol && state.lastCandles?.length) {
-            const cur = state.lastCandles[state.lastCandles.length - 1].close;
-            const diffPct = ((cur - item.entryPrice) / item.entryPrice) * 100;
-            const estVal = Math.round(item.capitalIDR * (cur / item.entryPrice));
-            pnlText = `<span style="color:${diffPct >= 0 ? "#00e676" : "#ff3d57"};font-weight:700;"> → Rp ${estVal.toLocaleString("id-ID")} (${diffPct >= 0 ? "+" : ""}${diffPct.toFixed(2)}%)</span>`;
-          }
-          return `
-            <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;padding:5px 7px;margin-top:4px;border-radius:7px;background:rgba(15,23,42,0.7);">
-              <div><strong>${item.symbol.replace(".JK", "").replace("USDT", "")}</strong>: Modal Rp ${item.capitalIDR.toLocaleString("id-ID")}${pnlText}</div>
-              <button type="button" onclick="removeRealPortfolioItem(${idx})" style="background:none;border:none;color:#ff3d57;cursor:pointer;font-size:11px;">✕</button>
-            </div>
-          `;
-        })
-        .join("")
-    : `<div style="font-size:11px;opacity:0.75;margin-top:4px;">Belum ada catatan pembelian uang asli.</div>`;
-
-  realBox.innerHTML = `
-    <div style="font-size:12px;font-weight:700;color:#00e676;margin-bottom:4px;">💵 Eksekusi Uang Asli (${assetLabel})</div>
-    <div style="font-size:11px;opacity:0.85;margin-bottom:7px;">Dana asli tetap aman di rekening bursa resmi berizin OJK/Bappebti:</div>
-    <div style="display:flex;gap:6px;margin-bottom:10px;">${brokerButtons}</div>
-    <div style="font-size:11.5px;font-weight:700;color:#cbd5e1;margin-bottom:4px;">💼 Catat Modal Asli Kamu (Pantau Untung/Rugi Live):</div>
-    <form onsubmit="addRealPortfolioItem(event)" style="display:flex;gap:5px;">
-      <input type="number" id="realCapitalInput" placeholder="Modal Rp (mis. 500000)" required style="flex:1;padding:5px 8px;border-radius:7px;border:1px solid rgba(255,255,255,0.15);background:rgba(15,23,42,0.85);color:#fff;font-size:11px;" />
-      <button type="submit" style="padding:5px 10px;border-radius:7px;border:none;background:#00d2ff;color:#06121e;font-weight:700;font-size:11px;cursor:pointer;">+ Catat</button>
-    </form>
-    ${realListHtml}
-  `;
-}
-
-function addRealPortfolioItem(e) {
-  e.preventDefault();
-  if (typeof state === "undefined" || !state.lastCandles?.length) return;
-  const input = document.getElementById("realCapitalInput");
-  const capital = parseInt(input.value, 10);
-  if (!capital || capital <= 0) return;
-
-  const entryPrice = state.lastCandles[state.lastCandles.length - 1].close;
-  userCloudData.realPortfolio.push({
-    symbol: state.symbol,
-    capitalIDR: capital,
-    entryPrice
-  });
-  input.value = "";
-  pushToFirebaseCloud();
-  updatePaperPortfolioUI();
-}
-
-function removeRealPortfolioItem(index) {
-  userCloudData.realPortfolio.splice(index, 1);
-  pushToFirebaseCloud();
-  updatePaperPortfolioUI();
 }
 
 // =========================================================

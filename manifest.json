@@ -1,20 +1,17 @@
 {
   "id": "/",
-  "name": "RadarAI — Analisis Saham & Kripto",
+  "name": "RadarAI — Analisis Profesional & Trading",
   "short_name": "RadarAI",
-  "description": "Asisten analisis saham dan kripto berbahasa Indonesia dengan skenario pasar, simulasi untung-rugi, dan akademi belajar.",
+  "description": "Aplikasi analisis pasar tajam & jujur (Emas, Forex, Indeks, Kripto, Saham IDX) dilengkapi simulator trading real-time.",
   "lang": "id",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#07090e",
-  "theme_color": "#07090e",
+  "background_color": "#050811",
+  "theme_color": "#050811",
   "categories": ["finance", "education"],
   "icons": [
-    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "icons/maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
-    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    { "src": "/favicon.jpg", "sizes": "512x512", "type": "image/jpeg", "purpose": "any" }
   ]
 }

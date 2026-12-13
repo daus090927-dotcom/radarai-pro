@@ -1,9 +1,7 @@
 /**
- * RadarAI Live Tick Accelerator (v2)
- * Menyuntikkan harga transaksi asli (@trade) ke candle yang SEDANG berjalan.
- * Perbaikan: tidak menimpa candle yang sudah tutup, hanya memakai trade
- * di dalam jendela waktu candle aktif, 1 socket saja, jeda saat tab tersembunyi,
- * dan dibatasi ~10 pembaruan/detik agar hemat baterai.
+ * RadarAI Live Tick Accelerator (v2.1)
+ * Menyuntikkan harga transaksi asli (@trade) ke candle yang SEDANG berjalan
+ * melalui mirror resmi data-stream.binance.vision (aman dari blokir DNS operator HP).
  */
 (function () {
   if (window.__radarTicksActive) return;
@@ -12,20 +10,17 @@
   const MIN_INTERVAL_MS = 100;
   let activeWs = null;
   let activeSymbol = null;
-  let lastPacket = null; // { wrapped, stream, raw, k }
+  let lastPacket = null;
   let tradeSocket = null;
-  let latest = null; // { price, time }
+  let latest = null;
   let scheduled = false;
   let lastPush = 0;
   let retry = 0;
 
   function markBadge() {
-    const nodes = document.querySelectorAll("span, div, small");
-    for (const el of nodes) {
-      if (el.children.length === 0 && el.textContent.includes("Live Binance") && !el.textContent.includes("Tick")) {
-        el.textContent = el.textContent.replace("Live Binance", "Live Binance • Tick");
-        break;
-      }
+    const badge = document.getElementById("apiStatusBadge");
+    if (badge && badge.textContent.includes("Live Binance") && !badge.textContent.includes("Tick")) {
+      badge.textContent = badge.textContent.replace("Live Binance", "Live Binance • Tick");
     }
   }
 
@@ -41,17 +36,15 @@
     if (!activeWs || activeWs.readyState !== 1 || !lastPacket || !latest) return;
 
     const k = lastPacket.k;
-    // Hanya terapkan trade yang terjadi di dalam jendela candle aktif
     if (latest.time < k.t || latest.time > k.T) return;
 
     const price = latest.price;
-    const out = JSON.parse(JSON.stringify(lastPacket.raw)); // salinan: tidak mengubah paket asli
+    const out = JSON.parse(JSON.stringify(lastPacket.raw));
     out.k.c = String(price);
     if (price > parseFloat(out.k.h)) out.k.h = String(price);
     if (price < parseFloat(out.k.l)) out.k.l = String(price);
     out.k.x = false;
 
-    // Simpan high/low baru agar paket berikutnya konsisten
     lastPacket.raw.k.h = out.k.h;
     lastPacket.raw.k.l = out.k.l;
 
@@ -69,7 +62,7 @@
     stopFeed();
     activeSymbol = clean;
 
-    tradeSocket = new WebSocket(`wss://stream.binance.com:9443/ws/${clean}@trade`);
+    tradeSocket = new WebSocket(`wss://data-stream.binance.vision/ws/${clean}@trade`);
     tradeSocket.onopen = () => (retry = 0);
     tradeSocket.onmessage = (ev) => {
       try {
@@ -98,7 +91,6 @@
     }
   }
 
-  // Hemat baterai: matikan feed saat tab tersembunyi
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) {
       const sym = activeSymbol;
@@ -123,12 +115,11 @@
         startFeed(match[1]);
 
         ws.addEventListener("message", (event) => {
-          if (!event.isTrusted) return; // abaikan event buatan sendiri
+          if (!event.isTrusted) return;
           try {
             const parsed = JSON.parse(event.data);
             const raw = parsed && parsed.e === "kline" ? parsed : parsed && parsed.data && parsed.data.e === "kline" ? parsed.data : null;
             if (!raw || !raw.k) return;
-            // Candle sudah tutup -> jangan disentuh sampai candle baru datang
             if (raw.k.x === true) {
               lastPacket = null;
               return;
