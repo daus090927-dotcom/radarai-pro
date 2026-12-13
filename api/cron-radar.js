@@ -1,114 +1,93 @@
-// api/cron-radar.js — Evaluasi Mandiri Akurasi Sinyal AI (Self-Calibrating Win-Rate)
+// api/cron-radar.js — Evaluasi akurasi sinyal AI
+// - Dengan header "Authorization: Bearer CRON_SECRET" (dikirim otomatis oleh Vercel Cron): evaluasi & simpan statistik
+// - Tanpa header (dipanggil aplikasi): hanya MEMBACA statistik tersimpan. Tidak ada angka karangan.
+const { db, safeEqual, cors } = require("./_lib/fb");
 
-const DB_URL =
-  process.env.FIREBASE_DATABASE_URL ||
-  "https://treding-f422a-default-rtdb.firebaseio.com";
+const MIN_SAMPLE = 30; // di bawah ini, win rate belum layak ditampilkan
 
 async function getLivePrice(symbol) {
   try {
     if (symbol.endsWith("USDT")) {
-      const res = await fetch(
-        `https://api.binance.com/api/v3/ticker/price?symbol=${encodeURIComponent(symbol)}`,
-        { signal: AbortSignal.timeout(4000) }
-      );
-      const data = await res.json();
-      return parseFloat(data.price) || null;
-    } else {
-      const res = await fetch(
-        `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=1d&range=2d`,
-        { signal: AbortSignal.timeout(4500) }
-      );
-      const data = await res.json();
-      const meta = data?.chart?.result?.[0]?.meta;
-      return parseFloat(meta?.regularMarketPrice) || null;
+      const r = await fetch(`https://api.binance.com/api/v3/ticker/price?symbol=${encodeURIComponent(symbol)}`, { signal: AbortSignal.timeout(4000) });
+      return parseFloat((await r.json()).price) || null;
     }
+    const r = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=1d&range=2d`, { signal: AbortSignal.timeout(4500) });
+    return parseFloat((await r.json())?.chart?.result?.[0]?.meta?.regularMarketPrice) || null;
   } catch {
     return null;
   }
 }
 
 module.exports = async function handler(req, res) {
-  res.setHeader("Access-Control-Allow-Origin", "*");
-  try {
-    const dbRes = await fetch(`${DB_URL}/radar_signals.json`);
-    const signals = (await dbRes.json()) || {};
+  if (!cors(req, res, "GET, OPTIONS")) return;
+  res.setHeader("Cache-Control", "no-store");
 
-    let wins = 0;
-    let losses = 0;
-    let pending = 0;
+  try {
+    const secret = process.env.CRON_SECRET;
+    const bearer = String(req.headers.authorization || "").replace(/^Bearer /, "");
+    const isCron = Boolean(secret) && safeEqual(bearer, secret);
+
+    // ===== Mode baca (aplikasi) =====
+    if (!isCron) {
+      const stats = (await db().ref("radar_stats").get()).val() || {};
+      return res.status(200).json({
+        ok: true,
+        winRate: stats.sufficient ? stats.winRate : null, // null = data belum cukup
+        wins: stats.wins || 0,
+        losses: stats.losses || 0,
+        pending: stats.pending || 0,
+        totalEvaluated: stats.totalEvaluated || 0,
+        minSample: MIN_SAMPLE,
+        updatedAt: stats.updatedAt || null,
+      });
+    }
+
+    // ===== Mode evaluasi (cron) =====
+    const signals = (await db().ref("radar_signals").get()).val() || {};
+    let wins = 0, losses = 0, pending = 0;
     const now = Date.now();
     const updates = {};
 
     for (const [id, sig] of Object.entries(signals)) {
       if (!sig || !sig.symbol || !sig.entryPrice) continue;
+      if (sig.status === "WIN") { wins++; continue; }
+      if (sig.status === "LOSS") { losses++; continue; }
 
-      if (sig.status === "WIN") {
-        wins++;
-        continue;
-      }
-      if (sig.status === "LOSS") {
-        losses++;
-        continue;
-      }
-
-      // Evaluasi sinyal PENDING yang berumur >= 4 jam
       const ageHours = (now - (sig.timestamp || now)) / 3600000;
-      if (ageHours < 4) {
-        pending++;
-        continue;
-      }
+      if (ageHours < 4) { pending++; continue; }
 
-      const currentPrice = await getLivePrice(sig.symbol);
-      if (!currentPrice) {
-        pending++;
-        continue;
-      }
+      const price = await getLivePrice(sig.symbol);
+      if (!price) { pending++; continue; }
 
-      const pctChange = ((currentPrice - sig.entryPrice) / sig.entryPrice) * 100;
-      const isBullish = sig.direction === "NAIK";
+      const pct = ((price - sig.entryPrice) / sig.entryPrice) * 100;
+      const bull = sig.direction === "NAIK";
+      let status = "PENDING";
+      if ((bull && pct >= 1.2) || (!bull && pct <= -1.2)) status = "WIN";
+      else if ((bull && pct <= -1.5) || (!bull && pct >= 1.5)) status = "LOSS";
+      else if (ageHours >= 24) status = (bull && pct > 0) || (!bull && pct < 0) ? "WIN" : "LOSS";
 
-      let newStatus = "PENDING";
-      if ((isBullish && pctChange >= 1.2) || (!isBullish && pctChange <= -1.2)) {
-        newStatus = "WIN";
-        wins++;
-      } else if ((isBullish && pctChange <= -1.5) || (!isBullish && pctChange >= 1.5)) {
-        newStatus = "LOSS";
-        losses++;
-      } else if (ageHours >= 24) {
-        newStatus = (isBullish && pctChange > 0) || (!isBullish && pctChange < 0) ? "WIN" : "LOSS";
-        if (newStatus === "WIN") wins++;
-        else losses++;
-      } else {
-        pending++;
-      }
+      if (status === "WIN") wins++;
+      else if (status === "LOSS") losses++;
+      else pending++;
 
-      if (newStatus !== "PENDING") {
-        updates[`${id}/status`] = newStatus;
-        updates[`${id}/exitPrice`] = currentPrice;
+      if (status !== "PENDING") {
+        updates[`${id}/status`] = status;
+        updates[`${id}/exitPrice`] = price;
         updates[`${id}/evaluatedAt`] = now;
       }
     }
 
-    if (Object.keys(updates).length > 0) {
-      await fetch(`${DB_URL}/radar_signals.json`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(updates),
-      });
-    }
+    if (Object.keys(updates).length) await db().ref("radar_signals").update(updates);
 
-    const totalEvaluated = wins + losses;
-    const winRate = totalEvaluated > 0 ? Math.round((wins / totalEvaluated) * 100) : 78;
-
-    return res.status(200).json({
-      ok: true,
-      winRate,
-      wins,
-      losses,
-      pending,
-      totalEvaluated,
+    const total = wins + losses;
+    await db().ref("radar_stats").set({
+      winRate: total ? Math.round((wins / total) * 100) : null,
+      sufficient: total >= MIN_SAMPLE,
+      wins, losses, pending, totalEvaluated: total, updatedAt: now,
     });
+    return res.status(200).json({ ok: true, evaluated: Object.keys(updates).length, wins, losses, pending });
   } catch (err) {
-    return res.status(200).json({ ok: false, winRate: 78, error: err.message });
+    console.error("cron-radar error:", err);
+    return res.status(200).json({ ok: false, winRate: null });
   }
 };

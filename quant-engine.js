@@ -477,7 +477,7 @@
     const listEl = document.getElementById("aiWorkforceList");
     if (!listEl) return;
 
-    const winRateText = winRateStats?.winRate ? `${winRateStats.winRate}% Akurat` : "78% Akurat";
+    const winRateText = Number.isFinite(winRateStats?.winRate) ? `${winRateStats.winRate}% Akurat (${winRateStats.totalEvaluated} sinyal)` : "Akurasi: data belum cukup";
     const modelTags = (activeModels || ["Gemini", "Meta Llama"]).join(" × ");
     const regimeBadge =
       quant.regime === "TRENDING"
@@ -540,7 +540,7 @@
       fetchWhaleWall(symbol),
       fetchFuturesDerivatives(symbol),
       fetchMacroFilter(symbol),
-      fetch("/api/cron-radar").then((r) => r.json()).catch(() => ({ winRate: 78 })),
+      fetch("/api/cron-radar").then((r) => r.json()).catch(() => ({ winRate: null })),
     ]);
 
     const mainCandles = c4h.length ? c4h : c15m;

@@ -7,7 +7,6 @@
   // UBAH DATA REKENING & WHATSAPP ADMIN DI SINI
   const MERCHANT_CONFIG = {
     whatsappAdmin: "6281234567890", // Ganti dengan nomor WA kamu (format 628xxx)
-    adminPin: "090927", // PIN rahasia untuk menyetujui pembayaran / buat voucher VIP
     qrisMerchantName: "RADARAI OFFICIAL",
     banks: {
       BCA: { bank: "Bank BCA", noRek: "1234567890", atasNama: "FIRDAUS" },
@@ -316,7 +315,12 @@
         renderInvoiceScreen(json.order);
         startOrderStatusWatcher(json.order);
       } else {
-        alert("Gagal membuat tagihan. Silakan coba lagi.");
+        if (json?.error === "LOGIN_REQUIRED") {
+          alert(json.message || "Masuk dengan Google dulu untuk berlangganan VIP.");
+          if (typeof window.triggerOptionalLogin === "function") window.triggerOptionalLogin();
+        } else {
+          alert(json?.error && json.error !== "SERVER_ERROR" ? json.error : "Gagal membuat tagihan. Silakan coba lagi.");
+        }
       }
     } catch {
       alert("Koneksi terganggu. Periksa jaringan internet kamu.");
@@ -413,20 +417,6 @@
   function startOrderStatusWatcher(order) {
     if (pollingTimerId) clearInterval(pollingTimerId);
 
-    // 1. Pantau real-time lewat Firebase SDK jika aktif
-    try {
-      if (window.firebase && firebase.database) {
-        firebase
-          .database()
-          .ref(`vip_orders/${order.orderId}/status`)
-          .on("value", (snap) => {
-            if (snap.val() === "PAID") {
-              handleOrderPaidSuccess(order);
-            }
-          });
-      }
-    } catch {}
-
     // 2. Pantau berkala lewat API server setiap 5 detik
     pollingTimerId = setInterval(() => {
       checkVipOrderNow(true);
@@ -453,6 +443,7 @@
     if (pollingTimerId) clearInterval(pollingTimerId);
     if (countdownTimerId) clearInterval(countdownTimerId);
     activateVipLocally(order.planId || selectedPlanId, order.orderId, order.days);
+    refreshVipFromServer(); // status resmi dari server menimpa cache lokal
     closeVipCheckoutModal();
     alert(`🎉 Selamat! Pembayaran terverifikasi. Akses RadarAI VIP (${order.planName || "Aktif"}) sudah terbuka penuh!`);
   }
@@ -469,26 +460,29 @@
   /* ========================================================================
      4. KODE VOUCHER & MODE ADMIN RAHASIA (TAP JUDUL MODAL 5X)
      ======================================================================== */
-  window.redeemVipVoucherCode = function () {
+  window.redeemVipVoucherCode = async function () {
     const inp = document.getElementById("vipVoucherInput");
     const code = String(inp?.value || "").trim().toUpperCase();
     if (!code) return;
-
-    // Format voucher resmi: VIP-7D-XXXX, VIP-30D-XXXX, VIP-SULTAN-XXXX
-    if (code.startsWith("VIP-7D-")) {
-      activateVipLocally("weekly", code, 7);
-      closeVipCheckoutModal();
-      alert("✅ Voucher VIP 7 Hari berhasil diaktifkan!");
-    } else if (code.startsWith("VIP-30D-") || code === "RADARVIP30") {
-      activateVipLocally("monthly", code, 30);
-      closeVipCheckoutModal();
-      alert("✅ Voucher VIP 30 Hari berhasil diaktifkan!");
-    } else if (code.startsWith("VIP-SULTAN-")) {
-      activateVipLocally("lifetime", code, 3650);
-      closeVipCheckoutModal();
-      alert("✅ Voucher VIP Sultan (Selamanya) berhasil diaktifkan!");
-    } else {
-      alert("❌ Kode voucher tidak valid atau sudah kedaluwarsa.");
+    try {
+      const res = await fetch("/api/vip-payment", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "redeem", code }),
+      });
+      const json = await res.json();
+      if (json?.error === "LOGIN_REQUIRED") {
+        alert(json.message);
+        if (typeof window.triggerOptionalLogin === "function") window.triggerOptionalLogin();
+      } else if (json?.ok) {
+        await refreshVipFromServer();
+        closeVipCheckoutModal();
+        alert("✅ Voucher berhasil diaktifkan!");
+      } else {
+        alert("❌ " + (json?.error || "Kode voucher tidak valid atau sudah dipakai."));
+      }
+    } catch {
+      alert("Koneksi terganggu. Coba lagi.");
     }
   };
 
@@ -501,43 +495,74 @@
     }
   };
 
-  window.adminApproveCurrentOrder = async function () {
-    const pin = document.getElementById("vipAdminPinInput")?.value || "";
-    if (pin !== MERCHANT_CONFIG.adminPin) {
-      alert("PIN Admin salah.");
-      return;
-    }
-    if (!activeInvoiceOrder) {
-      activateVipLocally(selectedPlanId, `ADMIN-DIRECT-${Date.now()}`);
-      closeVipCheckoutModal();
-      alert("✅ VIP langsung diaktifkan di perangkat ini!");
-      return;
-    }
+  async function adminCall(payload) {
+    const secret = document.getElementById("vipAdminPinInput")?.value || "";
+    const res = await fetch("/api/vip-payment", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Admin-Secret": secret },
+      body: JSON.stringify(payload),
+    });
+    return res.json();
+  }
 
+  window.adminApproveCurrentOrder = async function () {
+    if (!activeInvoiceOrder) {
+      alert("Buat tagihan dulu, lalu setujui orderannya.");
+      return;
+    }
     try {
-      if (window.firebase && firebase.database) {
-        await firebase.database().ref(`vip_orders/${activeInvoiceOrder.orderId}`).update({
-          status: "PAID",
-          paidAt: Date.now(),
-        });
+      const j = await adminCall({ action: "admin_approve", orderId: activeInvoiceOrder.orderId });
+      alert(j?.ok ? "✅ Order disetujui. VIP aktif untuk pembeli." : "❌ " + (j?.error || "Gagal / tidak diizinkan"));
+    } catch {
+      alert("Koneksi terganggu.");
+    }
+  };
+
+  window.adminGenerateVoucher = async function () {
+    try {
+      const j = await adminCall({ action: "admin_voucher", planId: selectedPlanId });
+      const out = document.getElementById("vipAdminOutput");
+      if (j?.ok) {
+        if (out) out.textContent = `Kode VIP Siap Kirim: ${j.code}`;
+        if (navigator.clipboard) navigator.clipboard.writeText(j.code).catch(() => {});
+      } else {
+        alert("❌ " + (j?.error || "Gagal / tidak diizinkan"));
+      }
+    } catch {
+      alert("Koneksi terganggu.");
+    }
+  };
+
+  /* Sinkronkan status VIP dari server (sumber kebenaran). Cache lokal hanya untuk tampilan. */
+  async function refreshVipFromServer() {
+    try {
+      const res = await fetch("/api/vip-payment?action=verify");
+      const j = await res.json();
+      if (j?.ok && j.active && j.vip) {
+        localStorage.setItem(STORAGE_VIP_KEY, JSON.stringify({ active: true, ...j.vip }));
+      } else if (j?.ok) {
+        localStorage.removeItem(STORAGE_VIP_KEY);
       }
     } catch {}
-    handleOrderPaidSuccess(activeInvoiceOrder);
-  };
+    applyVipGateState();
+  }
 
-  window.adminGenerateVoucher = function () {
-    const pin = document.getElementById("vipAdminPinInput")?.value || "";
-    if (pin !== MERCHANT_CONFIG.adminPin) {
-      alert("PIN Admin salah.");
-      return;
+  function watchAuthForVip() {
+    try {
+      if (!window.firebase || !firebase.apps?.length) return false;
+      firebase.auth().onAuthStateChanged((user) => {
+        if (!user) {
+          localStorage.removeItem(STORAGE_VIP_KEY);
+          applyVipGateState();
+        } else {
+          refreshVipFromServer();
+        }
+      });
+      return true;
+    } catch {
+      return false;
     }
-    const rand = Math.random().toString(36).substring(2, 6).toUpperCase();
-    const prefix = selectedPlanId === "weekly" ? "VIP-7D" : selectedPlanId === "lifetime" ? "VIP-SULTAN" : "VIP-30D";
-    const voucher = `${prefix}-${rand}`;
-    const out = document.getElementById("vipAdminOutput");
-    if (out) out.textContent = `Kode VIP Siap Kirim: ${voucher}`;
-    if (navigator.clipboard) navigator.clipboard.writeText(voucher).catch(() => {});
-  };
+  }
 
   /* ========================================================================
      5. INISIALISASI TOMBOL VIP DI HEADER ATAS & PENJAGA GATE
@@ -564,6 +589,7 @@
   window.addEventListener("DOMContentLoaded", () => {
     injectTopbarVipButton();
     applyVipGateState();
+    if (!watchAuthForVip()) setTimeout(watchAuthForVip, 1500);
     setInterval(applyVipGateState, 1500);
   });
 })();
