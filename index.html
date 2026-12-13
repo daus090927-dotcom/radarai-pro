@@ -6,9 +6,9 @@
   <meta name="theme-color" content="#050811" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>RadarAI — Analisis Jujur & Terminal Trading</title>
+  <title>RadarAI — Kokpit Analisis Pasar & Simulator Trading</title>
 
-  <meta name="description" content="RadarAI — Terminal analisis pasar tajam & jujur (Emas, Forex, Indeks, Kripto, Saham IDX) dilengkapi order langsung di dalam aplikasi dan pemberitahuan otomatis." />
+  <meta name="description" content="RadarAI — Kokpit analisis pasar jujur & real-time (Emas, Forex, Indeks, Kripto, Saham IDX) dilengkapi simulator demo dan alarm otomatis." />
   <link rel="icon" type="image/jpeg" sizes="512x512" href="/favicon.jpg" />
   <link rel="apple-touch-icon" href="/favicon.jpg" />
   <link rel="manifest" href="manifest.json" />
@@ -49,20 +49,20 @@
   <link rel="stylesheet" href="native.css" />
 </head>
 <body class="mobile-tab-chart">
-  <!-- TOP BAR TUNGGAL: SAKELAR AKUN DEMO vs CATATAN AKUN REAL -->
+  <!-- TOP BAR BERSIH: SALDO DEMO + PINTASAN BROKER RESMI -->
   <header class="super-topbar">
     <div style="display:flex;align-items:center;gap:8px;min-width:0;">
       <div class="brand-logo"><img src="/favicon.jpg" alt="RadarAI" /></div>
       <div class="account-switcher-pill">
-        <button type="button" id="btnSwitchDemo" class="acct-pill-btn active demo" onclick="switchAccountType('DEMO')">
+        <button type="button" class="acct-pill-btn active demo" onclick="handleSidebarNav('chart', document.querySelector('.nav-btn[data-target=\'chart\']'))">
           Demo • <span id="topDemoBal">Rp 10jt</span>
         </button>
-        <button type="button" id="btnSwitchReal" class="acct-pill-btn real" onclick="switchAccountType('REAL')">
-          Akun Real • <span id="topRealBal">Rp 0</span>
+        <button type="button" class="acct-pill-btn" onclick="handleSidebarNav('brokers', document.querySelector('.nav-btn[data-target=\'brokers\']'))">
+          Broker Resmi ↗
         </button>
       </div>
     </div>
-    <button type="button" class="deposit-top-btn" onclick="openWalletModal('DEPOSIT')">+ Catat Modal</button>
+    <button type="button" class="deposit-top-btn" onclick="speakDailyGreeting()">🔊 Briefing</button>
   </header>
 
   <div class="app-layout">
@@ -72,7 +72,7 @@
         <div class="brand-logo"><img src="/favicon.jpg" alt="RadarAI" /></div>
         <div>
           <h1 class="brand-title">RadarAI</h1>
-          <span class="brand-sub">Analisa & Trading</span>
+          <span class="brand-sub">Analisa & Simulator</span>
         </div>
       </div>
 
@@ -100,11 +100,11 @@
       </div>
 
       <div class="user-profile-box desktop-only-profile">
-        <div class="user-card-mini">
-          <div id="sidebarAvatar" class="avatar-circle">✓</div>
+        <div class="user-card-mini" onclick="promptChangeUserName()" style="cursor:pointer;" title="Klik untuk ubah nama">
+          <div id="sidebarAvatar" class="avatar-circle">D</div>
           <div class="user-meta">
-            <strong id="sidebarUserName">Mode Bebas</strong>
-            <span id="sidebarUserStatus" style="color:#34d399;">Tanpa Login</span>
+            <strong id="sidebarUserName">Daus</strong>
+            <span id="sidebarUserStatus" style="color:#34d399;">Ketuk ubah nama</span>
           </div>
         </div>
         <button id="googleLoginBtn" class="google-btn" style="font-size:11px;" onclick="loginWithGoogle()">☁️ Backup Cloud</button>
@@ -113,8 +113,19 @@
       </div>
     </nav>
 
-    <!-- KOLOM UTAMA: ANALISIS TAJAM, GRAFIK, JUAL-BELI IN-APP, BROKERS & NEWS -->
+    <!-- KOLOM UTAMA: SAPAAN HARIAN, ANALISIS JUJUR, GRAFIK, SIMULATOR & BROKERS -->
     <main class="main-stage">
+      <!-- SAPAAN PERSONAL & UPDATE PASAR HARI INI -->
+      <section class="glass-panel" style="padding:12px 14px !important;">
+        <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;">
+          <div id="dailyPersonalGreetingText" style="font-size:12.5px;color:#f8fafc;line-height:1.45;">
+            👋 Selamat datang! Memeriksa pergerakan pasar hari ini...
+          </div>
+          <button type="button" onclick="promptChangeUserName()" class="copy-sig-btn" style="flex-shrink:0;">✏️ Nama</button>
+        </div>
+        <div id="dailyMarketPulseChips" style="display:flex;gap:6px;overflow-x:auto;margin-top:8px;scrollbar-width:none;"></div>
+      </section>
+
       <header class="market-header glass-panel">
         <div style="display:flex;flex-direction:column;gap:10px;">
           <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;">
@@ -178,7 +189,7 @@
           </div>
         </div>
 
-        <!-- KARTU ANALISIS TAJAM & JUJUR -->
+        <!-- RINGKASAN SINYAL TAJAM & JUJUR -->
         <div class="broker-signal-banner" id="brokerSignalCard">
           <div class="bs-top">
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
@@ -218,25 +229,25 @@
         </div>
       </header>
 
-      <!-- GRAFIK LIVE CANDLESTICK -->
+      <!-- GRAFIK LIVE CANDLESTICK (GESER KIRI UNTUK RIWAYAT LAMA) -->
       <section id="chartWrapper" class="chart-card glass-panel" data-section="chart">
         <div class="chart-clean-header">
-          <span class="chart-clean-title">📈 Grafik Live Candlestick</span>
+          <span class="chart-clean-title">📈 Grafik Live Candlestick <small style="color:#94a3b8;font-weight:500;">(Geser kiri untuk riwayat)</small></span>
           <button type="button" class="pro-tools-toggle-btn" id="toggleProToolsBtn" onclick="toggleProChartTools()">⚙️ Indikator</button>
         </div>
         <div id="tv-chart"></div>
       </section>
 
-      <!-- TERMINAL JUAL-BELI LANGSUNG DI DALAM APLIKASI -->
+      <!-- TERMINAL SIMULATOR JUAL-BELI TUNGGAL (UANG DEMO Rp 10.000.000) -->
       <section id="inAppTradeCard" class="glass-panel inapp-trade-card">
         <div class="section-head" style="margin-bottom:8px;">
-          <h3 id="orderPanelTitle">⚡ Jual-Beli Langsung — Akun Demo</h3>
-          <span style="font-size:12px;color:#34d399;font-weight:800;" id="activeAccountBalanceText">Saldo: Rp 10.000.000</span>
+          <h3>⚡ Simulator Trading Live (Akun Demo)</h3>
+          <span style="font-size:12px;color:#34d399;font-weight:800;" id="activeAccountBalanceText">Saldo Demo: Rp 10.000.000</span>
         </div>
 
         <div style="display:grid;grid-template-columns:1.2fr 0.8fr;gap:8px;margin-bottom:8px;">
           <div>
-            <label for="inAppOrderNominal" style="font-size:11px;color:#94a3b8;display:block;margin-bottom:4px;">Margin Transaksi (Rp)</label>
+            <label for="inAppOrderNominal" style="font-size:11px;color:#94a3b8;display:block;margin-bottom:4px;">Margin Latihan (Rp)</label>
             <input type="text" id="inAppOrderNominal" inputmode="numeric" value="500.000" style="width:100%;min-height:42px;border-radius:13px;background:rgba(6,9,20,0.9);border:1px solid rgba(129,140,248,0.35);color:#fff;padding:0 12px;font-size:14px;font-weight:700;" />
           </div>
           <div>
@@ -259,7 +270,7 @@
           <button type="button" class="chip-amt" onclick="setInAppNominal(100000)">Rp 100rb</button>
           <button type="button" class="chip-amt" onclick="setInAppNominal(500000)">Rp 500rb</button>
           <button type="button" class="chip-amt" onclick="setInAppNominal(1000000)">Rp 1 Juta</button>
-          <button type="button" class="chip-amt" onclick="resetActiveDemoOrDeposit()">↻ Reset</button>
+          <button type="button" class="chip-amt" onclick="resetDemoAccount()">↻ Reset Demo</button>
         </div>
 
         <div class="order-action-btns">
@@ -272,29 +283,15 @@
         <div id="inAppTradeHistory"></div>
       </section>
 
-      <!-- PILAR BROKERS RESMI -->
+      <!-- PILAR BROKERS RESMI (TEMPAT EKSEKUSI UANG ASLI) -->
       <section class="glass-panel brokers-hub-card" data-section="brokers">
         <div class="section-head">
-          <h3>🏦 Brokers Resmi (OJK & Bappebti)</h3>
-          <div style="display:flex;gap:6px;">
-            <button type="button" onclick="openWalletModal('DEPOSIT')" style="padding:5px 11px;border-radius:999px;background:#10b981;border:none;color:#fff;font-size:11px;font-weight:800;">+ Catat Modal</button>
-            <button type="button" onclick="openWalletModal('WITHDRAW')" style="padding:5px 11px;border-radius:999px;background:rgba(255,255,255,0.14);border:1px solid rgba(255,255,255,0.28);color:#fff;font-size:11px;font-weight:700;">Tarik</button>
-          </div>
+          <h3>🏦 Eksekusi Uang Asli via Broker Resmi</h3>
+          <span class="status-badge live">OJK & Bappebti</span>
         </div>
 
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px;">
-          <div class="qa-box">
-            <span>💼 Catatan Modal Real</span>
-            <strong id="hubRealBalanceText" style="color:#fbbf24;font-size:14px;">Rp 0</strong>
-          </div>
-          <div class="qa-box">
-            <span>🎮 Saldo Akun Demo</span>
-            <strong id="hubDemoBalanceText" style="color:#60a5fa;font-size:14px;">Rp 10.000.000</strong>
-          </div>
-        </div>
-
-        <p style="font-size:11.5px;color:#94a3b8;margin:0 0 8px;">
-          Eksekusi uang asli aman melalui pialang & bursa resmi berizin sesuai aset yang sedang dianalisis:
+        <p style="font-size:12px;color:#cbd5e1;margin:0 0 10px;line-height:1.5;">
+          Gunakan analisis RadarAI untuk menentukan titik <strong>Entry, TP & SL</strong>, lalu buka posisi uang asli secara aman di aplikasi pialang/bursa resmi di bawah ini:
         </p>
         <div id="inAppBrokerLinksList" style="display:flex;flex-direction:column;gap:8px;"></div>
       </section>
@@ -312,11 +309,11 @@
       </section>
     </main>
 
-    <!-- KOLOM KANAN: ANALYSIS AI, KALENDER EKONOMI, TOOLS & AKADEMI -->
+    <!-- KOLOM KANAN: PENJELASAN MENDALAM, TIM AI, KALENDER EKONOMI, KALKULATOR LOT & AKADEMI -->
     <aside class="right-panel" data-section="ai">
       <div class="glass-panel ai-card">
         <div class="ai-header">
-          <div class="ai-badge">🤖 Analysis AI Utama</div>
+          <div class="ai-badge">🤖 Analisis Detail & Skenario</div>
           <div class="ai-controls">
             <button class="voice-btn" id="voiceBtn" onclick="speakAnalysis()">🔊 Suara</button>
             <label class="mode-switch">
@@ -366,36 +363,31 @@
         <div id="econCalendarList" class="econ-list"></div>
       </div>
 
+      <!-- KALKULATOR UKURAN LOT & RISIKO AMAN (TANPA DOMPET GANDA) -->
       <div class="glass-panel risk-card">
         <div class="section-head">
-          <h3>🛠️ Tools: Kalkulator Risiko & Lot</h3>
-          <button class="reset-wallet-btn" onclick="resetVirtualWallet()">↻ Reset</button>
+          <h3>📐 Kalkulator Lot & Risiko Aman</h3>
+          <span class="hint-text">Position Sizing</span>
         </div>
 
-        <div class="wallet-banner">
-          <span>Saldo Virtual Tools:</span>
-          <strong id="virtualBalanceText" class="mono-num">Rp 10.000.000</strong>
-        </div>
-
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">
+        <div style="display:grid;grid-template-columns:1.2fr 0.8fr;gap:8px;margin-bottom:8px;">
           <div class="input-group" style="margin:0;">
-            <label for="capitalInput">Modal (Rp)</label>
-            <input type="text" id="capitalInput" inputmode="numeric" value="1.500.000" oninput="calculateRiskReward(); updateBrokerLotPreview();" />
+            <label for="capitalInput">Total Modal Kamu (Rp)</label>
+            <input type="text" id="capitalInput" inputmode="numeric" value="1.500.000" oninput="calculateRiskReward()" />
           </div>
           <div class="input-group" style="margin:0;">
-            <label for="lotSizeSelect">Ukuran Lot</label>
-            <select id="lotSizeSelect" onchange="updateBrokerLotPreview()" style="width:100%;min-height:40px;border-radius:999px;background:rgba(6,9,20,0.85);border:1px solid rgba(129,140,248,0.28);color:#fff;padding:0 12px;font-weight:700;">
-              <option value="0.01" selected>0.01 Lot (Micro)</option>
-              <option value="0.05">0.05 Lot</option>
-              <option value="0.10">0.10 Lot (Mini)</option>
-              <option value="0.50">0.50 Lot</option>
+            <label for="riskPercentSelect">Maks. Risiko / Trade</label>
+            <select id="riskPercentSelect" onchange="calculateRiskReward()" style="width:100%;min-height:40px;border-radius:999px;background:rgba(6,9,20,0.85);border:1px solid rgba(129,140,248,0.28);color:#fff;padding:0 12px;font-weight:700;">
+              <option value="1">1% (Konservatif)</option>
+              <option value="2" selected>2% (Standar Pro)</option>
+              <option value="5">5% (Agresif)</option>
             </select>
           </div>
         </div>
 
         <div class="rr-grid">
           <div class="rr-box profit">
-            <span id="tpLabel">Target Profit</span>
+            <span id="tpLabel">Target Untung</span>
             <strong id="estProfitText" class="mono-num">+Rp 0</strong>
           </div>
           <div class="rr-box loss">
@@ -404,10 +396,7 @@
           </div>
         </div>
 
-        <div class="rr-verdict" id="rrVerdict">Menghitung kelayakan risiko...</div>
-
-        <button class="sim-buy-btn" onclick="executeVirtualBuy()">⚡ Uji Entry di Tools</button>
-        <div id="virtualPositionsList" class="vpos-list"></div>
+        <div class="rr-verdict" id="rrVerdict">Menghitung ukuran entry aman...</div>
       </div>
 
       <div class="glass-panel academy-mini" data-section="academy">
@@ -423,38 +412,9 @@
       </div>
 
       <div class="disclaimer-box">
-        ℹ️ RadarAI adalah terminal analisis teknikal & simulator latihan berbasis data pasar asli. Transaksi uang asli tetap menjadi tanggung jawab masing-masing di pialang berizin OJK/Bappebti.
+        ℹ️ RadarAI adalah kokpit analisis pasar & simulator latihan berbasis data real-time. Eksekusi uang asli dilakukan langsung melalui pialang/bursa resmi berizin OJK & Bappebti.
       </div>
     </aside>
-  </div>
-
-  <!-- MODAL CATATAN MODAL REAL -->
-  <div id="walletModal" class="modal-backdrop" style="display:none;" onclick="if(event.target===this) closeWalletModal()">
-    <div class="modal-window glass-panel" style="max-width:440px;">
-      <div class="modal-top-bar">
-        <strong id="walletModalTitle" style="font-size:15px;color:#fff;">💳 Catat Modal Akun Real</strong>
-        <button class="close-modal-btn" onclick="closeWalletModal()">✕ Tutup</button>
-      </div>
-      <div class="modal-body-scroll" style="display:flex;flex-direction:column;gap:10px;">
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-          <button type="button" id="tabWalletDep" onclick="openWalletModal('DEPOSIT')" style="padding:9px;border-radius:12px;border:none;background:#10b981;color:#fff;font-weight:800;">+ Tambah Modal</button>
-          <button type="button" id="tabWalletWd" onclick="openWalletModal('WITHDRAW')" style="padding:9px;border-radius:12px;border:1px solid rgba(255,255,255,0.25);background:transparent;color:#fff;font-weight:800;">Tarik</button>
-        </div>
-        <div>
-          <label style="font-size:11.5px;color:#cbd5e1;display:block;margin-bottom:4px;">Nominal (Rp):</label>
-          <input type="text" id="walletNominalInput" inputmode="numeric" value="500.000" style="width:100%;min-height:42px;border-radius:12px;background:#060914;border:1px solid rgba(129,140,248,0.35);color:#fff;padding:0 12px;font-size:15px;font-weight:800;" />
-        </div>
-        <div class="nominal-chips" style="margin:2px 0;">
-          <button type="button" class="chip-amt" onclick="document.getElementById('walletNominalInput').value='100.000'">100rb</button>
-          <button type="button" class="chip-amt" onclick="document.getElementById('walletNominalInput').value='500.000'">500rb</button>
-          <button type="button" class="chip-amt" onclick="document.getElementById('walletNominalInput').value='1.000.000'">1 Jt</button>
-          <button type="button" class="chip-amt" onclick="document.getElementById('walletNominalInput').value='5.000.000'">5 Jt</button>
-        </div>
-        <button type="button" id="walletSubmitBtn" onclick="submitWalletTransaction()" style="padding:12px;border-radius:14px;border:none;background:linear-gradient(135deg,#059669,#10b981);color:#fff;font-size:13.5px;font-weight:800;">
-          Simpan ke Dompet Real
-        </button>
-      </div>
-    </div>
   </div>
 
   <!-- MODAL AKADEMI -->

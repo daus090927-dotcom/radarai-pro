@@ -1,4 +1,4 @@
-const CACHE_NAME = "radarai-v25-complete-pro";
+const CACHE_NAME = "radarai-v26-clean-history-greeting";
 const ASSETS = [
   "./",
   "./index.html",
