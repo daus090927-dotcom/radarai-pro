@@ -1,4 +1,4 @@
-const CACHE_NAME = "radarai-v20-vip-qris";
+const CACHE_NAME = "radarai-v24-notifications";
 
 self.addEventListener("install", (event) => {
   self.skipWaiting();
