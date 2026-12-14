@@ -1,4 +1,4 @@
-// api/stock.js — Twelve Data + Multi-Source Feed (1000 Candles + Fast 5s Live Cache)
+// api/stock.js — Twelve Data + Multi-Source Feed (1000 Candles + Accurate Daily % Change)
 
 const memoryCache = new Map();
 const CACHE_TTL_MS = 5 * 1000;
@@ -6,15 +6,19 @@ const CACHE_TTL_MS = 5 * 1000;
 const SYMBOL_ALIASES = {
   EMAS: "GC=F", GOLD: "GC=F", XAUUSD: "GC=F", "XAU/USD": "GC=F",
   PERAK: "SI=F", SILVER: "SI=F", XAGUSD: "SI=F", "XAG/USD": "SI=F",
-  MINYAK: "CL=F", OIL: "CL=F", WTI: "CL=F",
+  MINYAK: "CL=F", OIL: "CL=F", WTI: "CL=F", USOIL: "CL=F",
   EURUSD: "EURUSD=X", "EUR/USD": "EURUSD=X",
   GBPUSD: "GBPUSD=X", "GBP/USD": "GBPUSD=X",
   USDJPY: "USDJPY=X", "USD/JPY": "USDJPY=X",
   USDIDR: "USDIDR=X", "USD/IDR": "USDIDR=X", RUPIAH: "USDIDR=X",
   AUDUSD: "AUDUSD=X", "AUD/USD": "AUDUSD=X",
+  USDCAD: "USDCAD=X", "USD/CAD": "USDCAD=X",
+  USDCHF: "USDCHF=X", "USD/CHF": "USDCHF=X",
+  EURJPY: "EURJPY=X", "EUR/JPY": "EURJPY=X",
+  GBPJPY: "GBPJPY=X", "GBP/JPY": "GBPJPY=X",
   IHSG: "^JKSE", JKSE: "^JKSE",
   NASDAQ: "^IXIC", IXIC: "^IXIC",
-  SP500: "^GSPC", "S&P500": "^GSPC", GSPC: "^GSPC",
+  SP500: "SPY", "S&P500": "SPY", GSPC: "^GSPC",
   DOWJONES: "^DJI", DJI: "^DJI",
 };
 
@@ -26,6 +30,10 @@ const TWELVE_DATA_SYMBOLS = {
   "USDJPY=X": "USD/JPY",
   "USDIDR=X": "USD/IDR",
   "AUDUSD=X": "AUD/USD",
+  "USDCAD=X": "USD/CAD",
+  "USDCHF=X": "USD/CHF",
+  "EURJPY=X": "EUR/JPY",
+  "GBPJPY=X": "GBP/JPY",
   SPY: "SPY",
   QQQ: "QQQ",
   AAPL: "AAPL",
@@ -40,7 +48,7 @@ const TWELVE_DATA_SYMBOLS = {
 const STOOQ_MAP = {
   "GC=F": "gc.f", "SI=F": "si.f", "CL=F": "cl.f",
   "EURUSD=X": "eurusd", "GBPUSD=X": "gbpusd", "USDJPY=X": "usdjpy",
-  "USDIDR=X": "usdidr", "AUDUSD=X": "audusd",
+  "USDIDR=X": "usdidr", "AUDUSD=X": "audusd", "USDCAD=X": "usdcad",
   "^IXIC": "^ndq", "^GSPC": "^spx", "^DJI": "^dji",
   SPY: "spy.us", QQQ: "qqq.us",
 };
@@ -80,7 +88,7 @@ function mapIntervals(tfRaw) {
   if (tf === "4h" || tf === "2h") {
     return { tdInterval: "4h", yahooInterval: "1h", yahooRange: "2y", groupBy4: true, binanceTf: "4h" };
   }
-  return { tdInterval: "1day", yahooInterval: "1d", yahooRange: "5y", groupBy4: false, binanceTf: "1d" };
+  return { tdInterval: "1day", yahooInterval: "1d", yahooRange: "2y", groupBy4: false, binanceTf: "1d" };
 }
 
 function aggregateFourHour(candles) {
@@ -215,7 +223,7 @@ async function fetchForexLive(symbol) {
 
   try {
     const end = new Date();
-    const start = new Date(Date.now() - 1095 * 86400 * 1000);
+    const start = new Date(Date.now() - 730 * 86400 * 1000);
     const fmt = (d) => d.toISOString().slice(0, 10);
     const [histRes, spotRes] = await Promise.allSettled([
       fetch(`https://api.frankfurter.app/${fmt(start)}..${fmt(end)}?from=${base}&to=${quote}`, { signal: AbortSignal.timeout(5500) }),
@@ -306,11 +314,12 @@ async function fetchYahoo(symbol, yahooInterval, yahooRange, groupBy4) {
       if (candles.length >= 3) {
         const last = candles[candles.length - 1];
         const prev = candles[candles.length - 2] || last;
+        // Gunakan penutupan lilin sebelumnya (prev.close), BUKAN chartPreviousClose 2-5 tahun lalu
         return {
           source: "Yahoo Market",
           currency: meta.currency || (symbol.endsWith(".JK") || symbol === "^JKSE" ? "IDR" : "USD"),
           price: Number(meta.regularMarketPrice) || last.close,
-          previousClose: Number(meta.chartPreviousClose || meta.previousClose) || prev.close,
+          previousClose: prev.close,
           candles: candles.slice(-1000),
         };
       }
@@ -333,7 +342,7 @@ async function fetchStooq(symbol) {
     const lines = csv.trim().split(/\r?\n/).slice(1);
     const candles = [];
 
-    for (const line of lines.slice(-900)) {
+    for (const line of lines.slice(-700)) {
       const [d, oS, hS, lS, cS, vS] = line.split(",");
       if (!d || !cS || cS === "N/D") continue;
       const t = Math.floor(new Date(`${d}T00:00:00Z`).getTime() / 1000);
@@ -391,7 +400,7 @@ module.exports = async function handler(req, res) {
       feed = await fetchYahoo(symbol, yahooInterval, yahooRange, groupBy4);
     }
     if (!feed && yahooInterval !== "1d") {
-      feed = await fetchYahoo(symbol, "1d", "5y", false);
+      feed = await fetchYahoo(symbol, "1d", "2y", false);
     }
     if (!feed) {
       feed = await fetchStooq(symbol);

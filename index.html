@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>RadarAI — Saham Perusahaan, Trading Emas/Forex/Kripto & Intelijen Pasar</title>
 
-  <meta name="description" content="RadarAI — Satu aplikasi untuk analisis saham perusahaan IDX, trading Emas/Forex/Kripto, Data Ekonomi, Berita, Kalender Suku Bunga, Sentimen Pasar, dan koneksi Exness." />
+  <meta name="description" content="RadarAI — Satu aplikasi untuk analisis saham perusahaan IDX & US, trading Emas/Forex/Kripto, Data Ekonomi, Berita, Kalender Suku Bunga, Sentimen Pasar, dan koneksi Exness." />
   <link rel="icon" type="image/jpeg" sizes="512x512" href="/favicon.jpg" />
   <link rel="apple-touch-icon" href="/favicon.jpg" />
   <link rel="manifest" href="manifest.json" />
@@ -162,14 +162,14 @@
         </div>
       </section>
 
-      <!-- PUSAT INFORMASI PASAR 5-IN-1 (DATA EKONOMI, BERITA, SUKU BUNGA, PERGERAKAN HARGA, SENTIMEN) -->
+      <!-- PUSAT INFORMASI PASAR 5-IN-1 -->
       <section class="home-tab-section pasar-tab-section glass-panel" data-section="pasar">
         <div class="section-head" style="margin-bottom:6px;">
           <h3>🧭 Pusat Informasi Pasar (5-in-1)</h3>
           <span class="status-badge gold">Semua di Satu App</span>
         </div>
         <p style="font-size:11px;color:#94a3b8;margin:0 0 8px;">
-          Semua kebutuhan analisis trader dikumpulkan jadi satu agar tidak perlu pindah-pindah aplikasi:
+          Semua informasi penting dikumpulkan jadi satu agar tidak perlu pindah-pindah aplikasi:
         </p>
 
         <div id="marketIntelTabsRow" class="chart-overlay-pills" style="padding-top:0;padding-bottom:8px;">
@@ -204,7 +204,7 @@
           <button type="button" class="qmenu-item" onclick="handleSidebarNav('pasar', document.querySelector('.nav-btn[data-target=\'pasar\']'))">
             <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
             <strong>Saham & Pasar</strong>
-            <small>cek semua aset</small>
+            <small>30 aset live</small>
           </button>
           <button type="button" class="qmenu-item" onclick="openAcademyModal(1)">
             <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
@@ -214,7 +214,7 @@
           <button type="button" class="qmenu-item" onclick="openBrokerShortcutModal()">
             <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
             <strong>Exness & Broker</strong>
-            <small>server & akun</small>
+            <small>server & link</small>
           </button>
         </div>
 
@@ -227,15 +227,23 @@
         </div>
       </section>
 
-      <!-- ==================== TAB PASAR ==================== -->
+      <!-- ==================== TAB PASAR (30 SAHAM PERUSAHAAN & TRADING) ==================== -->
       <section class="pasar-tab-section glass-panel" data-section="pasar">
         <div class="section-head">
           <h3>Saham Perusahaan & Pasar Trading</h3>
-          <span class="status-badge gold">Jelas Bedanya</span>
+          <span class="status-badge live">● Live Ticker</span>
+        </div>
+
+        <div id="pasarFilterTabsRow" class="chart-overlay-pills" style="padding-top:0;padding-bottom:8px;">
+          <button type="button" class="ov-pill active" onclick="filterPasarBoardCategory('all', this)">Semua (30)</button>
+          <button type="button" class="ov-pill" onclick="filterPasarBoardCategory('stock', this)">🏢 Saham Perusahaan</button>
+          <button type="button" class="ov-pill" onclick="filterPasarBoardCategory('commodity', this)">🥇 Emas & Komoditas</button>
+          <button type="button" class="ov-pill" onclick="filterPasarBoardCategory('crypto', this)">🪙 Trading Kripto</button>
+          <button type="button" class="ov-pill" onclick="filterPasarBoardCategory('forex', this)">💱 Trading Forex</button>
         </div>
 
         <form class="search-asset-form" style="margin-bottom:10px;" onsubmit="searchUniversalAsset(event)">
-          <input type="text" id="customSymbolInput" placeholder="Cari saham perusahaan (BBCA, BBRI) atau trading (XAUUSD, BTC)..." />
+          <input type="text" id="customSymbolInput" placeholder="Cari saham (BMRI, NVDA) atau trading (XAUUSD, XRP)..." />
           <button type="submit">Cari</button>
         </form>
 
@@ -250,20 +258,23 @@
             <button class="asset-pill" data-cat="crypto" data-symbol="BTCUSDT" data-name="BTC/USD (Bitcoin)" data-type="crypto" data-currency="USD" onclick="selectAsset(this)">BTCUSDT</button>
             <button class="asset-pill" data-cat="stock" data-symbol="BBCA.JK" data-name="Saham Bank BCA (BBCA)" data-type="stock" data-currency="IDR" onclick="selectAsset(this)">BBCA</button>
             <button class="asset-pill" data-cat="stock" data-symbol="BBRI.JK" data-name="Saham Bank BRI (BBRI)" data-type="stock" data-currency="IDR" onclick="selectAsset(this)">BBRI</button>
+            <button class="asset-pill" data-cat="stock" data-symbol="BMRI.JK" data-name="Saham Bank Mandiri (BMRI)" data-type="stock" data-currency="IDR" onclick="selectAsset(this)">BMRI</button>
             <button class="asset-pill" data-cat="stock" data-symbol="TLKM.JK" data-name="Saham Telkom (TLKM)" data-type="stock" data-currency="IDR" onclick="selectAsset(this)">TLKM</button>
+            <button class="asset-pill" data-cat="stock" data-symbol="ASII.JK" data-name="Saham Astra (ASII)" data-type="stock" data-currency="IDR" onclick="selectAsset(this)">ASII</button>
+            <button class="asset-pill" data-cat="stock" data-symbol="NVDA" data-name="Saham NVIDIA (NVDA)" data-type="stock" data-currency="USD" onclick="selectAsset(this)">NVDA</button>
             <button class="asset-pill" data-cat="forex" data-symbol="EURUSD=X" data-name="EUR/USD" data-type="stock" data-currency="USD" onclick="selectAsset(this)">EURUSD</button>
             <button class="asset-pill" data-cat="forex" data-symbol="GBPUSD=X" data-name="GBP/USD" data-type="stock" data-currency="USD" onclick="selectAsset(this)">GBPUSD</button>
             <button class="asset-pill" data-cat="forex" data-symbol="USDJPY=X" data-name="USD/JPY" data-type="stock" data-currency="JPY" onclick="selectAsset(this)">USDJPY</button>
             <button class="asset-pill" data-cat="crypto" data-symbol="ETHUSDT" data-name="ETH/USD (Ethereum)" data-type="crypto" data-currency="USD" onclick="selectAsset(this)">ETHUSDT</button>
             <button class="asset-pill" data-cat="crypto" data-symbol="SOLUSDT" data-name="SOL/USD (Solana)" data-type="crypto" data-currency="USD" onclick="selectAsset(this)">SOLUSDT</button>
+            <button class="asset-pill" data-cat="crypto" data-symbol="XRPUSDT" data-name="XRP/USD (Ripple)" data-type="crypto" data-currency="USD" onclick="selectAsset(this)">XRPUSDT</button>
             <button class="asset-pill" data-cat="index" data-symbol="^JKSE" data-name="IHSG" data-type="stock" data-currency="IDR" onclick="selectAsset(this)">IHSG</button>
             <button class="asset-pill" data-cat="index" data-symbol="^IXIC" data-name="NASDAQ 100" data-type="stock" data-currency="USD" onclick="selectAsset(this)">NASDAQ</button>
           </div>
 
-          <!-- PENJELASAN JELAS JENIS ASET (SAHAM PERUSAHAAN VS TRADING) -->
           <div style="padding:8px 10px;border-radius:11px;background:#0a0b10;border:1px solid rgba(56,189,248,0.28);">
-            <strong id="assetCategoryExplainBadge" style="display:block;font-size:11px;color:#38bdf8;">🥇 Emas & Komoditas Dunia</strong>
-            <span id="assetCategoryExplainDesc" style="display:block;font-size:10.5px;color:#94a3b8;margin-top:2px;">Harga emas fisik global (bukan saham perusahaan) — diperdagangkan via broker berjangka.</span>
+            <strong id="assetCategoryExplainBadge" style="display:block;font-size:11px;color:#38bdf8;">🥇 Trading Emas & Komoditas</strong>
+            <span id="assetCategoryExplainDesc" style="display:block;font-size:10.5px;color:#94a3b8;margin-top:2px;">Harga emas fisik global (bukan saham perusahaan) — aktif Senin–Jumat 24 jam.</span>
           </div>
 
           <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;">

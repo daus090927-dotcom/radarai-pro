@@ -1,5 +1,5 @@
 // =========================================================================
-// APP.JS — RadarAI (Saham vs Trading Clear Labels + Exness Server + 5-in-1 Market Intel)
+// APP.JS — RadarAI (Live Multi-Ticker Pasar + 24+ Saham & Trading + Exness IB)
 // =========================================================================
 
 const USER_NAME_KEY = "radarai_user_display_name_v2";
@@ -7,7 +7,10 @@ const PARTNER_LINKS_KEY = "radarai_partner_links_v1";
 const PARTNER_CLICKS_KEY = "radarai_partner_clicks_v1";
 const PARTNER_ADMIN_PIN = "090927";
 
-// Daftar Broker & Bursa Resmi (Termasuk Exness + Server MT4/MT5)
+// =========================================================================
+// TEMPAT PASANG LINK AFILIASI / IB EXNESS & BROKER LAINNYA
+// Tempel link referral milikmu di kolom partnerUrl atau lewat tombol di aplikasi
+// =========================================================================
 const BROKER_PARTNERS = [
   {
     id: "exness",
@@ -17,7 +20,7 @@ const BROKER_PARTNERS = [
     categories: ["commodity", "forex", "index", "crypto"],
     desc: "Trading Emas XAUUSD, Forex, Kripto & Indeks dengan eksekusi instan dan spread tipis.",
     defaultUrl: "https://www.exness.com",
-    partnerUrl: "",
+    partnerUrl: "", // <-- Tempel link Exness IB milikmu di sini (contoh: "https://one.exnesstrack.org/a/xxxx")
   },
   {
     id: "finex",
@@ -51,7 +54,7 @@ const BROKER_PARTNERS = [
     name: "Stockbit Sekuritas",
     regulator: "OJK & BEI",
     categories: ["stock", "index"],
-    desc: "Beli saham perusahaan resmi (BBCA, BBRI, TLKM) diawasi OJK.",
+    desc: "Beli saham perusahaan resmi (BBCA, BBRI, BMRI, TLKM) diawasi OJK.",
     defaultUrl: "https://stockbit.com",
     partnerUrl: "",
   },
@@ -80,7 +83,8 @@ const state = {
   timeframe: "1h",
   chartType: "candle",
   activeEngine: "fibonacci",
-  activeIntelTab: "data", // data | berita | bunga | harga | sentimen
+  activeIntelTab: "data",
+  activePasarFilter: "all",
   lastCandles: [],
   analysis: null,
   showVolume: true,
@@ -101,12 +105,18 @@ const SYMBOL_ALIASES = {
   "XAU/USD": { symbol: "GC=F", name: "XAU/USD (Emas Dunia)", cat: "commodity", isStock: true, currency: "USD" },
   EMAS: { symbol: "GC=F", name: "XAU/USD (Emas Dunia)", cat: "commodity", isStock: true, currency: "USD" },
   XAGUSD: { symbol: "SI=F", name: "XAG/USD (Perak Dunia)", cat: "commodity", isStock: true, currency: "USD" },
+  PERAK: { symbol: "SI=F", name: "XAG/USD (Perak Dunia)", cat: "commodity", isStock: true, currency: "USD" },
   USOIL: { symbol: "CL=F", name: "USOIL (Minyak WTI)", cat: "commodity", isStock: true, currency: "USD" },
+  MINYAK: { symbol: "CL=F", name: "USOIL (Minyak WTI)", cat: "commodity", isStock: true, currency: "USD" },
   EURUSD: { symbol: "EURUSD=X", name: "EUR/USD (Euro / US Dollar)", cat: "forex", isStock: true, currency: "USD" },
   "EUR/USD": { symbol: "EURUSD=X", name: "EUR/USD (Euro / US Dollar)", cat: "forex", isStock: true, currency: "USD" },
   GBPUSD: { symbol: "GBPUSD=X", name: "GBP/USD (Pound / US Dollar)", cat: "forex", isStock: true, currency: "USD" },
   USDJPY: { symbol: "USDJPY=X", name: "USD/JPY (US Dollar / Yen)", cat: "forex", isStock: true, currency: "JPY" },
   USDIDR: { symbol: "USDIDR=X", name: "USD/IDR (Dolar / Rupiah)", cat: "forex", isStock: true, currency: "IDR" },
+  AUDUSD: { symbol: "AUDUSD=X", name: "AUD/USD (Aussie / US Dollar)", cat: "forex", isStock: true, currency: "USD" },
+  USDCAD: { symbol: "USDCAD=X", name: "USD/CAD (US Dollar / Loonie)", cat: "forex", isStock: true, currency: "USD" },
+  EURJPY: { symbol: "EURJPY=X", name: "EUR/JPY (Euro / Yen)", cat: "forex", isStock: true, currency: "JPY" },
+  GBPJPY: { symbol: "GBPJPY=X", name: "GBP/JPY (Pound / Yen)", cat: "forex", isStock: true, currency: "JPY" },
   IHSG: { symbol: "^JKSE", name: "IHSG (Indeks Saham Gabungan)", cat: "index", isStock: true, currency: "IDR" },
   NASDAQ: { symbol: "^IXIC", name: "NASDAQ 100 / Tech Index", cat: "index", isStock: true, currency: "USD" },
   SP500: { symbol: "SPY", name: "S&P 500 Index (SPY)", cat: "index", isStock: true, currency: "USD" },
@@ -126,16 +136,17 @@ let tpLine = null;
 let fiboLines = [];
 
 let liveStreamWs = null;
+let boardTickerWs = null;
 let livePollTimer = null;
 let historyLoading = false;
 const historyExhausted = new Set();
 
 function getCategoryExplainBadge(cat) {
   const map = {
-    stock: { label: "🏢 Saham Perusahaan (BEI)", desc: "Kepemilikan saham perusahaan nyata — bisa untuk investasi jangka panjang maupun trading harian." },
-    crypto: { label: "🪙 Aset Kripto (24 Jam)", desc: "Aset digital blockchain (bukan saham perusahaan) — aktif 24 jam nonstop." },
-    commodity: { label: "🥇 Emas & Komoditas Dunia", desc: "Harga emas/komoditas fisik global (bukan saham perusahaan) — diperdagangkan via broker berjangka." },
-    forex: { label: "💱 Forex (Mata Uang)", desc: "Nilai tukar mata uang antarnegara (bukan saham perusahaan) — aktif Senin–Jumat 24 jam." },
+    stock: { label: "🏢 Saham Perusahaan", desc: "Bukti kepemilikan saham perusahaan nyata — bisa untuk investasi jangka panjang maupun trading harian." },
+    crypto: { label: "🪙 Trading Kripto (24 Jam)", desc: "Aset digital blockchain (bukan saham perusahaan) — aktif bergerak 24 jam nonstop." },
+    commodity: { label: "🥇 Trading Emas & Komoditas", desc: "Harga emas/perak/minyak global (bukan saham perusahaan) — aktif Senin–Jumat 24 jam." },
+    forex: { label: "💱 Trading Forex (Mata Uang)", desc: "Nilai tukar mata uang antarnegara (bukan saham perusahaan) — aktif Senin–Jumat 24 jam." },
     index: { label: "📊 Indeks Gabungan Pasar", desc: "Gabungan performa banyak saham perusahaan sekaligus dalam satu angka indeks." },
   };
   return map[cat] || map.stock;
@@ -227,8 +238,8 @@ async function loadDailyGreetingPulse(speakNow = false) {
     const htmlParts = valid.map((r) => {
       const arah =
         r.chg >= 0
-          ? `naik <strong style="color:#34d399;">+${r.chg.toFixed(1)}%</strong>`
-          : `turun <strong style="color:#fb7185;">${r.chg.toFixed(1)}%</strong>`;
+          ? `naik <strong style="color:#34d399;">+${r.chg.toFixed(2)}%</strong>`
+          : `turun <strong style="color:#fb7185;">${r.chg.toFixed(2)}%</strong>`;
       return `${r.label} ${arah}`;
     });
     const spokenParts = valid.map((r) => {
@@ -253,8 +264,7 @@ async function loadDailyGreetingPulse(speakNow = false) {
 }
 
 // =========================================================================
-// 2. PUSAT INTELIJEN PASAR 5-IN-1 (SESUAI GAMBAR: DATA EKONOMI, BERITA,
-//    KALENDER SUKU BUNGA, PERGERAKAN HARGA & SENTIMEN PASAR)
+// 2. PUSAT INTELIJEN PASAR 5-IN-1 (DATA EKONOMI, BERITA, SUKU BUNGA, HARGA, SENTIMEN)
 // =========================================================================
 let cachedIntelNews = [];
 let cachedSentiment = { score: 54, label: "Netral & Seimbang" };
@@ -297,22 +307,19 @@ function renderMarketIntelContent() {
         region: "🇺🇸 Amerika Serikat",
         indicator: "Inflasi Konsumen (US CPI)",
         actual: "2.7% YoY",
-        forecast: "2.7%",
         effect: "Stabil — memberi ruang Emas & Saham bergerak sehat tanpa kejutan suku bunga.",
       },
       {
         region: "🇺🇸 Amerika Serikat",
         indicator: "Tenaga Kerja (Non-Farm Payrolls)",
         actual: "227 Ribu",
-        forecast: "200 Ribu",
-        effect: "Ekonomi AS kuat — Dolar AS terjaga, volatilitas tinggi di XAUUSD & EURUSD.",
+        effect: "Ekonomi AS kuat — volatilitas tinggi di XAUUSD & EURUSD saat rilis.",
       },
       {
         region: "🇮🇩 Indonesia",
         indicator: "Pertumbuhan Ekonomi & Inflasi RI",
         actual: "5.02% / 1.55%",
-        forecast: "5.00%",
-        effect: "Fundamental perbankan (BBCA, BBRI, BMRI) dan IHSG tetap solid.",
+        effect: "Fundamental saham perbankan (BBCA, BBRI, BMRI) dan IHSG tetap solid.",
       },
     ];
     box.innerHTML = econData
@@ -428,9 +435,9 @@ function renderMarketIntelContent() {
         </div>
         <div style="font-size:12px;color:#f8fafc;font-weight:700;margin-bottom:4px;">Status: ${cachedSentiment.label}</div>
         <div style="font-size:11.5px;color:#cbd5e1;line-height:1.45;">
-          • <strong>Skor 0–30 (Takut):</strong> Banyak pelaku pasar panik jual — sering muncul harga murah/diskon.<br/>
+          • <strong>Skor 0–30 (Takut):</strong> Banyak pelaku pasar panik jual — sering muncul harga diskon.<br/>
           • <strong>Skor 45–60 (Netral):</strong> Pembeli dan penjual seimbang.<br/>
-          • <strong>Skor 75–100 (Rakus):</strong> Pasar terlalu euforia — hati-hati jangan FOMO di harga pucuk.
+          • <strong>Skor 75–100 (Rakus):</strong> Pasar terlalu euforia — hati-hati jangan FOMO di pucuk.
         </div>
       </div>
     `;
@@ -603,7 +610,7 @@ function attachInfiniteHistoryScroll() {
 }
 
 // =========================================================================
-// 4. STREAMING REAL-TIME & PENGAMBIL DATA LINTAS PASAR
+// 4. STREAMING REAL-TIME (CHART + DAFTAR PASAR BERGERAK TIAP DETIK)
 // =========================================================================
 function stopAllLiveStreams() {
   if (liveStreamWs) { try { liveStreamWs.onclose = null; liveStreamWs.close(); } catch {} liveStreamWs = null; }
@@ -724,6 +731,51 @@ function startLiveFeedForActiveSymbol() {
   }, 6000);
 }
 
+// Live WebSocket Multi-Ticker untuk membuat seluruh daftar di tab Pasar & Favorit bergerak real-time!
+function startBoardLiveMultiTicker() {
+  if (boardTickerWs && boardTickerWs.readyState <= 1) return;
+  try {
+    boardTickerWs = new WebSocket("wss://data-stream.binance.vision/ws/!miniTicker@arr");
+    boardTickerWs.onmessage = (ev) => {
+      try {
+        const list = JSON.parse(ev.data);
+        if (!Array.isArray(list)) return;
+
+        for (const t of list) {
+          const bSym = t.s; // misal BTCUSDT, PAXGUSDT, ETHUSDT, SOLUSDT, XRPUSDT, DOGEUSDT
+          const mappedSym = bSym === "PAXGUSDT" ? "GC=F" : bSym;
+          const priceEl = document.querySelector(`[data-board-price="${mappedSym}"]`);
+          const pctEl = document.querySelector(`[data-board-pct="${mappedSym}"]`);
+          if (!priceEl) continue;
+
+          const lastP = parseFloat(t.c);
+          const openP = parseFloat(t.o);
+          if (!Number.isFinite(lastP) || lastP <= 0) continue;
+
+          const oldText = priceEl.textContent;
+          const newText = formatAssetPrice(lastP, "USD");
+          if (oldText !== newText) {
+            priceEl.textContent = newText;
+            priceEl.style.color = lastP >= openP ? "#34d399" : "#fb7185";
+            clearTimeout(priceEl._tFlash);
+            priceEl._tFlash = setTimeout(() => { priceEl.style.color = "#ffffff"; }, 350);
+          }
+
+          if (pctEl && openP > 0) {
+            const pct = ((lastP - openP) / openP) * 100;
+            pctEl.textContent = `${pct >= 0 ? "+" : ""}${pct.toFixed(2)}%`;
+            pctEl.style.color = pct >= 0 ? "#34d399" : "#fb7185";
+          }
+        }
+      } catch {}
+    };
+    boardTickerWs.onclose = () => {
+      boardTickerWs = null;
+      if (!document.hidden) setTimeout(startBoardLiveMultiTicker, 3000);
+    };
+  } catch {}
+}
+
 function normalizeCandles(list) {
   const seen = new Set();
   const out = [];
@@ -780,7 +832,7 @@ async function fetchUniversalCandles(symbol, tf) {
     try {
       const pair = symbol.replace("=X", "");
       const base = pair.slice(0, 3), quote = pair.slice(3, 6);
-      const end = new Date(), start = new Date(Date.now() - 1095 * 86400 * 1000);
+      const end = new Date(), start = new Date(Date.now() - 730 * 86400 * 1000);
       const fmt = (d) => d.toISOString().slice(0, 10);
       const [hRes, sRes] = await Promise.allSettled([
         fetch(`https://api.frankfurter.app/${fmt(start)}..${fmt(end)}?from=${base}&to=${quote}`),
@@ -850,7 +902,7 @@ function applyChartData(candles, sourceLabel, livePrice, changePct) {
   const badge = document.getElementById("apiStatusBadge");
   if (badge) {
     if (isIdxSymbol && !isIdxMarketOpenWib()) {
-      badge.textContent = `● Bursa Tutup • ${candles.length} lilin`;
+      badge.textContent = `● Bursa Tutup (Buka 09:00 WIB) • ${candles.length} lilin`;
       badge.className = "status-badge gold";
     } else {
       badge.textContent = `● ${sourceLabel} • ${candles.length} lilin`;
@@ -1123,7 +1175,7 @@ async function analyzeScreenshotWithHonestAI(imageBase64, questionText) {
 }
 
 // =========================================================================
-// 7. DRAWER BACAAN & JALAN PINTAS EXNESS + BROKER RESMI
+// 7. DRAWER BACAAN & JALAN PINTAS EXNESS + PENGELOLA LINK MITRA
 // =========================================================================
 window.openBacaanModal = function (tab = "bacaan") {
   const modal = document.getElementById("bacaanModal");
@@ -1265,6 +1317,17 @@ window.copyExnessServerName = function (serverText, ev) {
   }
 };
 
+window.promptOpenPartnerAdmin = function () {
+  const pin = prompt("Masukkan PIN Admin Kemitraan Broker (Default: 090927):");
+  if (pin === PARTNER_ADMIN_PIN) {
+    const shortcutModal = document.getElementById("brokerShortcutModal");
+    if (shortcutModal) shortcutModal.style.display = "none";
+    openPartnerAffiliateManager();
+  } else if (pin !== null) {
+    alert("PIN salah.");
+  }
+};
+
 window.openBrokerShortcutModal = function () {
   const a = state.analysis;
   if (a) {
@@ -1285,7 +1348,7 @@ window.openBrokerShortcutModal = function () {
   const others = BROKER_PARTNERS.filter((b) => !b.categories.includes(state.cat));
   const ordered = [...matched, ...others];
 
-  listEl.innerHTML = ordered
+  const cardsHtml = ordered
     .map((p) => {
       const { url, isAffiliateSet } = resolvePartnerUrl(p);
       const isRecommended = p.categories.includes(state.cat);
@@ -1305,7 +1368,7 @@ window.openBrokerShortcutModal = function () {
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:2px;">
               <strong style="font-size:13px;">${p.name}</strong>
               <span style="font-size:9.5px;padding:2px 7px;border-radius:999px;background:rgba(16,185,129,0.2);color:#34d399;font-weight:800;">${p.regulator}</span>
-              ${isAffiliateSet ? `<span style="font-size:9.5px;padding:2px 7px;border-radius:999px;background:rgba(234,179,8,0.22);color:#facc15;font-weight:800;">Mitra Resmi</span>` : ""}
+              ${isAffiliateSet ? `<span style="font-size:9.5px;padding:2px 7px;border-radius:999px;background:rgba(234,179,8,0.22);color:#facc15;font-weight:800;">✓ Link Mitra Aktif</span>` : ""}
             </div>
             <span style="display:block;font-size:11px;color:#cbd5e1;">${p.desc}</span>
             ${serverHtml}
@@ -1317,6 +1380,13 @@ window.openBrokerShortcutModal = function () {
     })
     .join("");
 
+  const adminFooterBtn = `
+    <button type="button" onclick="promptOpenPartnerAdmin()" class="dark-outline-btn" style="margin-top:6px;min-height:36px;font-size:11.5px;color:#facc15;">
+      ⚙️ Pasang Link Mitra / IB Exness (Admin)
+    </button>
+  `;
+
+  listEl.innerHTML = `${cardsHtml}${adminFooterBtn}`;
   modal.style.display = "flex";
 };
 
@@ -1369,12 +1439,12 @@ window.openPartnerAffiliateManager = function () {
   modal.innerHTML = `
     <div class="modal-window glass-panel" style="max-width:480px;">
       <div class="modal-top-bar">
-        <strong style="font-size:14.5px;color:#facc15;">Pengelola Link Kemitraan Broker (Exness, Finex, dll)</strong>
+        <strong style="font-size:14.5px;color:#facc15;">Pasang Link Kemitraan Exness & Broker</strong>
         <button type="button" class="close-modal-btn" onclick="document.getElementById('partnerManagerModal').style.display='none'">✕ Tutup</button>
       </div>
       <div class="modal-body-scroll" style="display:flex;flex-direction:column;gap:10px;">
         ${rowsHtml}
-        <button type="button" onclick="savePartnerAffiliateLinks()" class="gold-cta-btn">Simpan Semua Link Mitra</button>
+        <button type="button" onclick="savePartnerAffiliateLinks()" class="gold-cta-btn">💾 Simpan Semua Link Mitra</button>
       </div>
     </div>
   `;
@@ -1396,11 +1466,11 @@ window.savePartnerAffiliateLinks = async function () {
   } catch {}
   const modal = document.getElementById("partnerManagerModal");
   if (modal) modal.style.display = "none";
-  if (typeof showRadarToast === "function") showRadarToast("Tersimpan", "Link kemitraan broker berhasil diperbarui.");
+  if (typeof showRadarToast === "function") showRadarToast("✅ Tersimpan", "Link kemitraan Exness & broker berhasil diperbarui.");
 };
 
 // =========================================================================
-// 8. DAFTAR PASAR (DENGAN LABEL SAHAM PERUSAHAAN VS TRADING) & NAVIGASI
+// 8. DAFTAR 24+ SAHAM PERUSAHAAN & ASET TRADING + FILTER KATEGORI
 // =========================================================================
 function formatAssetPrice(val, cur) {
   if (!Number.isFinite(val) || val <= 0) return "-";
@@ -1411,22 +1481,93 @@ function formatAssetPrice(val, cur) {
 }
 
 const QUOTE_WATCHLIST = [
+  // Trading Emas & Komoditas
   { symbol: "GC=F", code: "XAUUSD", label: "Emas Dunia", typeTag: "Trading Emas", cat: "commodity", cur: "USD" },
-  { symbol: "BTCUSDT", code: "BTCUSDT", label: "Bitcoin", typeTag: "Trading Kripto", cat: "crypto", cur: "USD" },
+  { symbol: "SI=F", code: "XAGUSD", label: "Perak Dunia", typeTag: "Trading Komoditas", cat: "commodity", cur: "USD" },
+  { symbol: "CL=F", code: "USOIL", label: "Minyak Mentah WTI", typeTag: "Trading Komoditas", cat: "commodity", cur: "USD" },
+
+  // Saham Perusahaan Indonesia (BEI / IDX)
   { symbol: "BBCA.JK", code: "BBCA", label: "Bank Central Asia", typeTag: "Saham Perusahaan", cat: "stock", cur: "IDR" },
   { symbol: "BBRI.JK", code: "BBRI", label: "Bank Rakyat Indonesia", typeTag: "Saham Perusahaan", cat: "stock", cur: "IDR" },
+  { symbol: "BMRI.JK", code: "BMRI", label: "Bank Mandiri", typeTag: "Saham Perusahaan", cat: "stock", cur: "IDR" },
+  { symbol: "BBNI.JK", code: "BBNI", label: "Bank Negara Indonesia", typeTag: "Saham Perusahaan", cat: "stock", cur: "IDR" },
   { symbol: "TLKM.JK", code: "TLKM", label: "Telkom Indonesia", typeTag: "Saham Perusahaan", cat: "stock", cur: "IDR" },
+  { symbol: "ASII.JK", code: "ASII", label: "Astra International", typeTag: "Saham Perusahaan", cat: "stock", cur: "IDR" },
+  { symbol: "ADRO.JK", code: "ADRO", label: "Alamtri Resources", typeTag: "Saham Perusahaan", cat: "stock", cur: "IDR" },
+  { symbol: "ANTM.JK", code: "ANTM", label: "Aneka Tambang", typeTag: "Saham Perusahaan", cat: "stock", cur: "IDR" },
+  { symbol: "GOTO.JK", code: "GOTO", label: "GoTo Gojek Tokopedia", typeTag: "Saham Perusahaan", cat: "stock", cur: "IDR" },
+
+  // Saham Perusahaan Global (AS)
+  { symbol: "NVDA", code: "NVDA", label: "NVIDIA Corporation", typeTag: "Saham Perusahaan", cat: "stock", cur: "USD" },
+  { symbol: "AAPL", code: "AAPL", label: "Apple Inc.", typeTag: "Saham Perusahaan", cat: "stock", cur: "USD" },
+  { symbol: "TSLA", code: "TSLA", label: "Tesla Inc.", typeTag: "Saham Perusahaan", cat: "stock", cur: "USD" },
+
+  // Trading Kripto (24 Jam)
+  { symbol: "BTCUSDT", code: "BTCUSDT", label: "Bitcoin", typeTag: "Trading Kripto", cat: "crypto", cur: "USD" },
+  { symbol: "ETHUSDT", code: "ETHUSDT", label: "Ethereum", typeTag: "Trading Kripto", cat: "crypto", cur: "USD" },
+  { symbol: "SOLUSDT", code: "SOLUSDT", label: "Solana", typeTag: "Trading Kripto", cat: "crypto", cur: "USD" },
+  { symbol: "XRPUSDT", code: "XRPUSDT", label: "Ripple (XRP)", typeTag: "Trading Kripto", cat: "crypto", cur: "USD" },
+  { symbol: "DOGEUSDT", code: "DOGEUSDT", label: "Dogecoin", typeTag: "Trading Kripto", cat: "crypto", cur: "USD" },
+  { symbol: "BNBUSDT", code: "BNBUSDT", label: "BNB Coin", typeTag: "Trading Kripto", cat: "crypto", cur: "USD" },
+  { symbol: "SUIUSDT", code: "SUIUSDT", label: "Sui Network", typeTag: "Trading Kripto", cat: "crypto", cur: "USD" },
+
+  // Trading Forex (Mata Uang)
   { symbol: "EURUSD=X", code: "EURUSD", label: "Euro / Dolar AS", typeTag: "Trading Forex", cat: "forex", cur: "USD" },
   { symbol: "GBPUSD=X", code: "GBPUSD", label: "Pound / Dolar AS", typeTag: "Trading Forex", cat: "forex", cur: "USD" },
   { symbol: "USDJPY=X", code: "USDJPY", label: "Dolar AS / Yen", typeTag: "Trading Forex", cat: "forex", cur: "JPY" },
-  { symbol: "ETHUSDT", code: "ETHUSDT", label: "Ethereum", typeTag: "Trading Kripto", cat: "crypto", cur: "USD" },
-  { symbol: "SOLUSDT", code: "SOLUSDT", label: "Solana", typeTag: "Trading Kripto", cat: "crypto", cur: "USD" },
+  { symbol: "USDIDR=X", code: "USDIDR", label: "Dolar AS / Rupiah", typeTag: "Trading Forex", cat: "forex", cur: "IDR" },
+  { symbol: "AUDUSD=X", code: "AUDUSD", label: "Aussie / Dolar AS", typeTag: "Trading Forex", cat: "forex", cur: "USD" },
+  { symbol: "GBPJPY=X", code: "GBPJPY", label: "Pound / Yen Jepang", typeTag: "Trading Forex", cat: "forex", cur: "JPY" },
+
+  // Indeks Pasar
   { symbol: "^JKSE", code: "IHSG", label: "Indeks Saham IDX", typeTag: "Indeks Pasar", cat: "index", cur: "IDR" },
   { symbol: "^IXIC", code: "NASDAQ", label: "Indeks Tech AS", typeTag: "Indeks Pasar", cat: "index", cur: "USD" },
 ];
 
-async function loadBrokerQuotesBoard() {
+let allLoadedBoardRows = [];
+
+window.filterPasarBoardCategory = function (catKey, btnEl) {
+  state.activePasarFilter = catKey;
+  document.querySelectorAll("#pasarFilterTabsRow button").forEach((b) => b.classList.remove("active"));
+  if (btnEl) btnEl.classList.add("active");
+  renderBrokerQuotesRows();
+};
+
+function renderBrokerQuotesRows() {
   const board = document.getElementById("brokerQuotesBoard");
+  if (!board) return;
+
+  const list =
+    state.activePasarFilter === "all"
+      ? allLoadedBoardRows
+      : allLoadedBoardRows.filter((r) => r.cat === state.activePasarFilter);
+
+  board.innerHTML = list
+    .map((r) => {
+      const up = r.chg >= 0;
+      const isCompanyStock = r.cat === "stock";
+      return `
+        <div class="quote-row" onclick="selectQuoteInstrument('${r.symbol}', '${r.label}', '${r.cat}', '${r.cur}')">
+          <div>
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <strong style="color:#fff;font-size:13px;">${r.code}</strong>
+              <span style="font-size:9.5px;padding:1px 6px;border-radius:6px;background:${
+                isCompanyStock ? "rgba(56,189,248,0.18)" : "rgba(234,179,8,0.16)"
+              };color:${isCompanyStock ? "#38bdf8" : "#facc15"};font-weight:700;">${r.typeTag}</span>
+            </div>
+            <span style="display:block;font-size:11px;color:#94a3b8;">${r.label}</span>
+          </div>
+          <div style="text-align:right;">
+            <strong data-board-price="${r.symbol}" class="mono-num" style="color:#fff;font-size:13px;">${r.price > 0 ? formatAssetPrice(r.price, r.cur) : "-"}</strong>
+            <span data-board-pct="${r.symbol}" style="display:block;font-size:11px;color:${up ? "#34d399" : "#fb7185"};font-weight:700;">${up ? "+" : ""}${r.chg.toFixed(2)}%</span>
+          </div>
+          <span class="quote-sig-badge ${up ? "buy" : "sell"}">Chart →</span>
+        </div>`;
+    })
+    .join("");
+}
+
+async function loadBrokerQuotesBoard() {
   const favCards = document.getElementById("homeFavoriteMarketCards");
   const rows = await Promise.all(
     QUOTE_WATCHLIST.map(async (item) => {
@@ -1435,55 +1576,38 @@ async function loadBrokerQuotesBoard() {
     })
   );
 
+  allLoadedBoardRows = rows;
   cachedPriceMovers = rows.filter((r) => r.price > 0);
   renderMarketIntelContent();
-
-  if (board) {
-    board.innerHTML = rows
-      .map((r) => {
-        const up = r.chg >= 0;
-        const isCompanyStock = r.cat === "stock";
-        return `
-          <div class="quote-row" onclick="selectQuoteInstrument('${r.symbol}')">
-            <div>
-              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                <strong style="color:#fff;font-size:13px;">${r.code}</strong>
-                <span style="font-size:9.5px;padding:1px 6px;border-radius:6px;background:${
-                  isCompanyStock ? "rgba(56,189,248,0.18)" : "rgba(234,179,8,0.16)"
-                };color:${isCompanyStock ? "#38bdf8" : "#facc15"};font-weight:700;">${r.typeTag}</span>
-              </div>
-              <span style="display:block;font-size:11px;color:#94a3b8;">${r.label}</span>
-            </div>
-            <div style="text-align:right;">
-              <strong class="mono-num" style="color:#fff;font-size:13px;">${r.price > 0 ? formatAssetPrice(r.price, r.cur) : "-"}</strong>
-              <span style="display:block;font-size:11px;color:${up ? "#34d399" : "#fb7185"};font-weight:700;">${up ? "+" : ""}${r.chg.toFixed(2)}%</span>
-            </div>
-            <span class="quote-sig-badge ${up ? "buy" : "sell"}">Chart →</span>
-          </div>`;
-      })
-      .join("");
-  }
+  renderBrokerQuotesRows();
 
   if (favCards) {
-    favCards.innerHTML = rows
-      .slice(0, 6)
+    const featured = [rows[0], rows[15], rows[3], rows[4], rows[22], rows[16]].filter(Boolean);
+    favCards.innerHTML = featured
       .map((r) => {
         const up = r.chg >= 0;
         return `
-          <div onclick="selectQuoteInstrument('${r.symbol}')" style="flex:0 0 138px;padding:11px;border-radius:14px;background:#0d0f17;border:1px solid rgba(234,179,8,0.2);cursor:pointer;">
+          <div onclick="selectQuoteInstrument('${r.symbol}', '${r.label}', '${r.cat}', '${r.cur}')" style="flex:0 0 138px;padding:11px;border-radius:14px;background:#0d0f17;border:1px solid rgba(234,179,8,0.2);cursor:pointer;">
             <span style="display:block;font-size:9.5px;color:#facc15;font-weight:700;">${r.typeTag}</span>
             <strong style="display:block;font-size:12.5px;color:#fff;margin-top:2px;">${r.label}</strong>
-            <strong class="mono-num" style="display:block;font-size:13.5px;color:#fff;margin-top:3px;">${r.price > 0 ? formatAssetPrice(r.price, r.cur) : "-"}</strong>
-            <span style="font-size:11px;font-weight:800;color:${up ? "#34d399" : "#fb7185"};">${up ? "+" : ""}${r.chg.toFixed(2)}%</span>
+            <strong data-board-price="${r.symbol}" class="mono-num" style="display:block;font-size:13.5px;color:#fff;margin-top:3px;">${r.price > 0 ? formatAssetPrice(r.price, r.cur) : "-"}</strong>
+            <span data-board-pct="${r.symbol}" style="font-size:11px;font-weight:800;color:${up ? "#34d399" : "#fb7185"};">${up ? "+" : ""}${r.chg.toFixed(2)}%</span>
           </div>`;
       })
       .join("");
   }
+
+  startBoardLiveMultiTicker();
 }
 
-window.selectQuoteInstrument = function (symbol) {
+window.selectQuoteInstrument = function (symbol, label = "", cat = "stock", cur = "USD") {
   const pill = document.querySelector(`.asset-pill[data-symbol="${symbol}"]`);
-  if (pill) selectAsset(pill);
+  if (pill) {
+    selectAsset(pill);
+  } else {
+    const isCrypto = cat === "crypto";
+    switchToAsset(symbol, label || symbol, !isCrypto, cur);
+  }
   handleSidebarNav("chart", document.querySelector('.nav-btn[data-target="chart"]'));
 };
 
@@ -1573,24 +1697,6 @@ const switchMobileTab = window.handleSidebarNav;
 window.addEventListener("DOMContentLoaded", () => {
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("./sw.js").then((reg) => reg.update()).catch(() => {});
-  }
-
-  const shortcutTitle = document.getElementById("brokerShortcutModalTitle");
-  if (shortcutTitle) {
-    shortcutTitle.style.cursor = "pointer";
-    shortcutTitle.onclick = () => {
-      brokerTapCounter++;
-      if (brokerTapCounter >= 5) {
-        brokerTapCounter = 0;
-        const pin = prompt("Masukkan PIN Admin Kemitraan Broker:");
-        if (pin === PARTNER_ADMIN_PIN) {
-          document.getElementById("brokerShortcutModal").style.display = "none";
-          openPartnerAffiliateManager();
-        } else if (pin !== null) {
-          alert("PIN salah.");
-        }
-      }
-    };
   }
 
   if (window.firebase?.auth) {
