@@ -6,9 +6,9 @@
   <meta name="theme-color" content="#07080c" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>RadarAI — Alat Baca Chart Otomatis & Kabar Suara</title>
+  <title>RadarAI — Alat Baca Chart Otomatis, Vision AI & Kabar Suara</title>
 
-  <meta name="description" content="RadarAI — Alat baca chart otomatis dengan 5 mesin analisis jujur, 7 timeframe, kabar suara otomatis, dan jalan pintas eksekusi broker resmi." />
+  <meta name="description" content="RadarAI — Alat baca chart otomatis dengan 5 mesin analisis jujur, 5 jenis grafik, AI Chart Vision upload screenshot, berita saham, dan jalan pintas broker resmi." />
   <link rel="icon" type="image/jpeg" sizes="512x512" href="/favicon.jpg" />
   <link rel="apple-touch-icon" href="/favicon.jpg" />
   <link rel="manifest" href="manifest.json" />
@@ -71,7 +71,7 @@
     </div>
   </div>
 
-  <!-- TOP HEADER ALA ANALISMARKET -->
+  <!-- TOP HEADER -->
   <header class="super-topbar">
     <div style="display:flex;align-items:center;gap:9px;min-width:0;cursor:pointer;" onclick="promptChangeUserName()">
       <div class="brand-logo"><img src="/favicon.jpg" alt="RadarAI" /></div>
@@ -83,12 +83,12 @@
 
     <div style="display:flex;align-items:center;gap:6px;">
       <span class="live-pulse-pill"><span class="live-dot"></span> LIVE</span>
-      <button type="button" class="copy-sig-btn" onclick="speakFullVoiceBriefing()">Suara</button>
+      <button type="button" class="copy-sig-btn" onclick="speakFullVoiceBriefing()">🔊 Suara</button>
     </div>
   </header>
 
   <div class="app-layout">
-    <!-- NAVIGASI 5 PILAR BERSIH (HOME, PASAR, CHART, AKADEMI, KABAR) -->
+    <!-- NAVIGASI 5 PILAR -->
     <nav class="nav-shell glass-panel">
       <div class="brand-box" onclick="handleSidebarNav('home', document.querySelector('.nav-btn[data-target=\'home\']'))">
         <div class="brand-logo"><img src="/favicon.jpg" alt="RadarAI" /></div>
@@ -136,10 +136,10 @@
 
     <!-- KOLOM UTAMA -->
     <main class="main-stage">
-      <!-- ==================== TAB HOME (BERANDA ALA ANALISMARKET) ==================== -->
+      <!-- ==================== TAB HOME ==================== -->
       <section class="home-tab-section glass-panel hero-summary-card" data-section="home">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
-          <strong id="heroCardAssetName" style="font-size:13.5px;color:#ffffff;">XAU/USD (Emas Dunia)</strong>
+          <strong id="heroCardAssetName" style="font-size:13.5px;color:#ffffff;">BTC/USD (Bitcoin)</strong>
           <span id="heroCardSyaratBadge" class="status-badge gold">Pantau • 7 dari 9 Syarat</span>
         </div>
 
@@ -162,19 +162,7 @@
         </div>
       </section>
 
-      <!-- KARTU AKADEMI BANNER -->
-      <section class="home-tab-section glass-panel" style="padding:12px 14px!important;cursor:pointer;" onclick="openAcademyModal(1)" data-section="home">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
-          <div>
-            <span style="font-size:10px;font-weight:800;color:#facc15;letter-spacing:0.04em;">AKADEMI • BELAJAR DARI NOL</span>
-            <strong style="display:block;font-size:13.5px;color:#fff;margin:2px 0;">Mulai dari pelajaran 01</strong>
-            <span style="font-size:11px;color:#94a3b8;">8 modul lengkap + kuis interaktif langsung di app</span>
-          </div>
-          <span style="font-size:18px;color:#facc15;font-weight:800;">→</span>
-        </div>
-      </section>
-
-      <!-- 6 MENU CEPAT DENGAN IKON MINIMALIS -->
+      <!-- 6 MENU CEPAT -->
       <section class="home-tab-section glass-panel" data-section="home">
         <div class="quick-menu-grid">
           <button type="button" class="qmenu-item" onclick="handleSidebarNav('kabar', document.querySelector('.nav-btn[data-target=\'kabar\']'))">
@@ -182,10 +170,10 @@
             <strong>Pantauan</strong>
             <small id="homePantauanCountText">0 dari 10 slot</small>
           </button>
-          <button type="button" class="qmenu-item" onclick="handleSidebarNav('kabar', document.querySelector('.nav-btn[data-target=\'kabar\']')); document.getElementById('radarAlertTargetInput')?.focus();">
-            <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
-            <strong>Pantau baru</strong>
-            <small>pasang alert</small>
+          <button type="button" class="qmenu-item" onclick="handleSidebarNav('chart', document.querySelector('.nav-btn[data-target=\'chart\']')); document.getElementById('chartVisionCard')?.scrollIntoView({behavior:'smooth'});">
+            <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+            <strong>Tanya SS AI</strong>
+            <small>upload grafik</small>
           </button>
           <button type="button" class="qmenu-item" onclick="speakFullVoiceBriefing()">
             <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
@@ -218,7 +206,16 @@
         </div>
       </section>
 
-      <!-- ==================== TAB PASAR (CARI & DAFTAR INSTRUMEN) ==================== -->
+      <!-- BERITA SAHAM & PASAR SEKARANG (TAMPIL DI HOME & PASAR) -->
+      <section class="home-tab-section pasar-tab-section glass-panel" data-section="pasar">
+        <div class="section-head">
+          <h3>📰 Berita Saham & Pasar Sekarang</h3>
+          <button type="button" class="copy-sig-btn" onclick="loadLiveStockNewsFeed()">🔄 Muat Ulang</button>
+        </div>
+        <div id="stockNewsFeedList" class="econ-list"></div>
+      </section>
+
+      <!-- ==================== TAB PASAR ==================== -->
       <section class="pasar-tab-section glass-panel" data-section="pasar">
         <div class="section-head">
           <h3>Daftar Pasar Real-Time</h3>
@@ -226,19 +223,19 @@
         </div>
 
         <form class="search-asset-form" style="margin-bottom:10px;" onsubmit="searchUniversalAsset(event)">
-          <input type="text" id="customSymbolInput" placeholder="Cari pair atau nama (misal: Solana, XAUUSD, BBCA)..." />
+          <input type="text" id="customSymbolInput" placeholder="Cari pair atau saham (misal: BTC, XAUUSD, BBCA, BBRI)..." />
           <button type="submit">Cari</button>
         </form>
 
         <div id="brokerQuotesBoard" class="quotes-board-list"></div>
       </section>
 
-      <!-- ==================== TAB CHART (7 TIMEFRAME + 5 MESIN + GRAFIK LIVE) ==================== -->
+      <!-- ==================== TAB CHART ==================== -->
       <header class="chart-tab-section glass-panel" data-section="chart">
         <div style="display:flex;flex-direction:column;gap:8px;">
           <div id="assetSelectorList">
-            <button class="asset-pill active" data-cat="commodity" data-symbol="GC=F" data-name="XAU/USD (Emas Dunia)" data-type="stock" data-currency="USD" onclick="selectAsset(this)">XAUUSD</button>
-            <button class="asset-pill" data-cat="crypto" data-symbol="BTCUSDT" data-name="BTC/USD (Bitcoin)" data-type="crypto" data-currency="USD" onclick="selectAsset(this)">BTCUSDT</button>
+            <button class="asset-pill active" data-cat="crypto" data-symbol="BTCUSDT" data-name="BTC/USD (Bitcoin)" data-type="crypto" data-currency="USD" onclick="selectAsset(this)">BTCUSDT</button>
+            <button class="asset-pill" data-cat="commodity" data-symbol="GC=F" data-name="XAU/USD (Emas Dunia)" data-type="stock" data-currency="USD" onclick="selectAsset(this)">XAUUSD</button>
             <button class="asset-pill" data-cat="crypto" data-symbol="ETHUSDT" data-name="ETH/USD (Ethereum)" data-type="crypto" data-currency="USD" onclick="selectAsset(this)">ETHUSDT</button>
             <button class="asset-pill" data-cat="crypto" data-symbol="SOLUSDT" data-name="SOL/USD (Solana)" data-type="crypto" data-currency="USD" onclick="selectAsset(this)">SOLUSDT</button>
             <button class="asset-pill" data-cat="forex" data-symbol="EURUSD=X" data-name="EUR/USD" data-type="stock" data-currency="USD" onclick="selectAsset(this)">EURUSD</button>
@@ -255,7 +252,7 @@
           <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;">
             <div>
               <div style="display:flex;align-items:center;gap:6px;">
-                <strong id="activeAssetName" style="font-size:15px;color:#fff;">XAU/USD (Emas Dunia)</strong>
+                <strong id="activeAssetName" style="font-size:15px;color:#fff;">BTC/USD (Bitcoin)</strong>
                 <span id="apiStatusBadge" class="status-badge live">● Live</span>
               </div>
               <div style="display:flex;align-items:baseline;gap:8px;margin-top:2px;">
@@ -266,7 +263,7 @@
             <button type="button" class="copy-sig-btn" onclick="showRecentBars()">Fokus Terbaru</button>
           </div>
 
-          <!-- 7 TIMEFRAME (m1, m5, m15, m30, h1, h4, d1) -->
+          <!-- 7 TIMEFRAME -->
           <div class="timeframe-group">
             <button class="tf-btn" data-tf="1m" onclick="selectTimeframe(this)">m1</button>
             <button class="tf-btn" data-tf="5m" onclick="selectTimeframe(this)">m5</button>
@@ -277,14 +274,25 @@
             <button class="tf-btn" data-tf="1d" onclick="selectTimeframe(this)">d1</button>
           </div>
 
-          <!-- 5 MESIN ANALISA (snr, smc, ema200, ichimoku, fibonacci) -->
+          <!-- 5 MESIN ANALISA -->
           <div id="fiveEnginesTabsRow" class="engine-tabs-row"></div>
         </div>
       </header>
 
-      <!-- KANVAS GRAFIK CANDLESTICK PENUH -->
+      <!-- KANVAS GRAFIK MULTI-MODE (LILIN, HEIKIN ASHI, BATANG, GARIS, AREA) -->
       <section id="chartWrapper" class="chart-tab-section glass-panel" style="padding:10px!important;" data-section="chart">
+        <!-- PILIHAN JENIS GRAFIK -->
+        <div id="chartTypeBar" class="chart-overlay-pills" style="padding-top:0;padding-bottom:8px;">
+          <button type="button" class="ov-pill active" onclick="setChartType('candle', this)">🕯️ Lilin</button>
+          <button type="button" class="ov-pill" onclick="setChartType('heikin', this)">🕯️ Heikin Ashi</button>
+          <button type="button" class="ov-pill" onclick="setChartType('bar', this)">📊 Batang</button>
+          <button type="button" class="ov-pill" onclick="setChartType('line', this)">📈 Garis</button>
+          <button type="button" class="ov-pill" onclick="setChartType('area', this)">🏔️ Area</button>
+        </div>
+
         <div id="tv-chart"></div>
+
+        <!-- OVERLAY GRAFIK -->
         <div class="chart-overlay-pills">
           <button type="button" class="ov-pill active" onclick="toggleChartOverlay('showVolume', this)">volume</button>
           <button type="button" class="ov-pill active" onclick="toggleChartOverlay('showZones', this)">zona</button>
@@ -294,7 +302,7 @@
         </div>
       </section>
 
-      <!-- RINGKASAN RENCANA ENTRY / SL / TP / RR + TOMBOL BACAAN & JALAN PINTAS BROKER -->
+      <!-- RINGKASAN RENCANA & KALIMAT PEMBERITAHUAN JUJUR (PERSIS SCREENSHOT) -->
       <section class="chart-tab-section glass-panel" data-section="chart">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:8px;">
           <div>
@@ -305,6 +313,10 @@
             <span id="planAtrBadge" class="status-badge gold">ATR -</span>
             <span id="planFeeBadge" class="status-badge live">Biaya -</span>
           </div>
+        </div>
+
+        <div id="detailedHonestVerdictText" style="padding:10px 12px;border-radius:13px;background:#0a0b10;border:1px solid rgba(234,179,8,0.25);font-size:12.5px;line-height:1.55;color:#f8fafc;margin-bottom:10px;">
+          Memuat pembacaan data real-time...
         </div>
 
         <div class="quick-analysis-grid" style="margin-bottom:10px;">
@@ -323,16 +335,47 @@
           </button>
         </div>
       </section>
+
+      <!-- KARTU AI CHART VISION: UPLOAD SCREENSHOT & TANYA JAWAB JUJUR -->
+      <section id="chartVisionCard" class="chart-tab-section glass-panel" data-section="chart">
+        <div class="section-head">
+          <h3>👁️ Tanya AI Pakai Screenshot & Audit Jujur</h3>
+          <span class="status-badge gold">Gemini Vision</span>
+        </div>
+
+        <p style="font-size:11.5px;color:#cbd5e1;margin:0 0 8px;line-height:1.45;">
+          Unggah screenshot grafik dari broker manapun (Stockbit, Indodax, MetaTrader) atau pindai chart di atas untuk mendapatkan jawaban jujur soal posisi aman atau jebakan.
+        </p>
+
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-bottom:8px;">
+          <button type="button" class="dark-outline-btn" style="min-height:38px;font-size:11.5px;" onclick="scanCurrentChartWithVisionAI()">
+            📸 Scan Chart Ini
+          </button>
+          <label class="gold-cta-btn" style="min-height:38px;font-size:11.5px;cursor:pointer;">
+            🖼️ Upload Screenshot
+            <input type="file" id="chartVisionUploadInput" accept="image/*" onchange="handleUploadedChartScreenshot(event)" style="display:none;" />
+          </label>
+        </div>
+
+        <form onsubmit="askVisionTextOnlyHonest(event)" style="display:flex;gap:6px;margin-bottom:8px;">
+          <input type="text" id="chartVisionQuestionInput" placeholder="Tanya bebas (misal: Aman beli sekarang atau tunggu koreksi?)..."
+            style="flex:1;min-height:38px;border-radius:12px;background:#08090e;border:1px solid rgba(234,179,8,0.3);color:#fff;padding:0 12px;font-size:12px;" />
+          <button type="submit" style="padding:0 14px;min-height:38px;border-radius:12px;border:none;background:#eab308;color:#090a0f;font-size:11.5px;font-weight:800;">Tanya</button>
+        </form>
+
+        <div id="chartVisionReplyBox" style="padding:10px 12px;border-radius:12px;background:#0a0b10;border:1px solid rgba(234,179,8,0.18);font-size:12px;line-height:1.5;color:#cbd5e1;">
+          Upload gambar grafik atau ketik pertanyaanmu di atas untuk dianalisis dengan jujur.
+        </div>
+      </section>
     </main>
 
     <!-- KOLOM KANAN: KABAR PANTAUAN, KALENDER & AKADEMI -->
     <aside class="right-panel">
-      <!-- PANEL KABAR & PANTAUAN OTOMATIS -->
       <div class="kabar-panel-only glass-panel" data-section="kabar">
         <div class="section-head">
           <h3>Pantauan & Kabar Suara</h3>
           <button type="button" id="toggleAutoVoiceBtn" onclick="toggleAutoVoiceBrief()" class="copy-sig-btn" style="color:#facc15;">
-            Suara Auto: AKTIF
+            🔊 Suara Auto: AKTIF
           </button>
         </div>
 
@@ -357,16 +400,14 @@
         </div>
       </div>
 
-      <!-- KALENDER EKONOMI -->
       <div class="kabar-panel-only glass-panel" data-section="kabar">
         <div class="section-head">
-          <h3>Kalender Ekonomi</h3>
+          <h3>Kalender Ekonomi & Jam Bursa</h3>
           <span class="hint-text">WIB</span>
         </div>
         <div id="econCalendarList" class="econ-list"></div>
       </div>
 
-      <!-- AKADEMI ANALISA TEKNIKAL -->
       <div class="academy-panel-only glass-panel" data-section="academy">
         <div class="section-head">
           <h3>Akademi Analisa Teknikal</h3>

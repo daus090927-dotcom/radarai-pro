@@ -1,5 +1,5 @@
 // =========================================================================
-// APP.JS — RadarAI (AnalisMarket UI/UX + Live Candlesticks + Deep History + Broker Shortcut)
+// APP.JS — RadarAI (Multi-Chart Types + 1000 Candles + SS Vision + Stock News)
 // =========================================================================
 
 const USER_NAME_KEY = "radarai_user_display_name_v2";
@@ -7,7 +7,6 @@ const PARTNER_LINKS_KEY = "radarai_partner_links_v1";
 const PARTNER_CLICKS_KEY = "radarai_partner_clicks_v1";
 const PARTNER_ADMIN_PIN = "090927";
 
-// Broker & Bursa Resmi untuk Jalan Pintas Eksekusi Uang Asli
 const BROKER_PARTNERS = [
   {
     id: "finex",
@@ -71,12 +70,13 @@ let brokerTapCounter = 0;
 
 const state = {
   userName: localStorage.getItem(USER_NAME_KEY) || "",
-  symbol: "GC=F",
-  assetName: "XAU/USD (Emas Dunia)",
-  cat: "commodity",
-  isStock: true,
+  symbol: "BTCUSDT",
+  assetName: "BTC/USD (Bitcoin)",
+  cat: "crypto",
+  isStock: false,
   currency: "USD",
   timeframe: "1h",
+  chartType: "candle", // candle | heikin | bar | line | area
   activeEngine: "fibonacci",
   lastCandles: [],
   analysis: null,
@@ -111,6 +111,9 @@ const SYMBOL_ALIASES = {
 
 let chart = null;
 let candleSeries = null;
+let barSeries = null;
+let lineSeries = null;
+let areaSeries = null;
 let volumeSeries = null;
 let ema9Series = null;
 let ema21Series = null;
@@ -125,7 +128,7 @@ let historyLoading = false;
 const historyExhausted = new Set();
 
 // =========================================================================
-// 1. GERBANG LOGIN & SAPAAN SUARA PERSONAL ("HALO [NAMA]")
+// 1. GERBANG LOGIN & SAPAAN PERSONAL ("HALO [NAMA]" + SUARA OTOMATIS)
 // =========================================================================
 function checkAndShowLoginGate() {
   const gate = document.getElementById("userLoginGate");
@@ -224,15 +227,14 @@ async function loadDailyGreetingPulse(speakNow = false) {
       greetBox.innerHTML = `${timeGreet}, <strong>Halo ${user}</strong>! Hari ini ${htmlParts.join(", ")}.`;
     }
 
-    const spokenText = `Halo ${user}! ${timeGreet}. Kabar pasar hari ini: ${spokenParts.join(", ")}.`;
     if (speakNow && typeof window.speakFullVoiceBriefing === "function") {
-      window.speakFullVoiceBriefing(spokenText);
+      window.speakFullVoiceBriefing(`Halo ${user}! ${timeGreet}. Kabar pasar hari ini: ${spokenParts.join(", ")}.`);
     }
   }
 }
 
 // =========================================================================
-// 2. GRAFIK CANDLESTICK REAL-TIME + SCROLL RIWAYAT LAMA TAK TERBATAS
+// 2. GRAFIK MULTI-MODE (LILIN, HEIKIN ASHI, BATANG, GARIS, AREA) + 1000+ LILIN
 // =========================================================================
 function initChart() {
   const container = document.getElementById("tv-chart");
@@ -286,6 +288,26 @@ function initChart() {
     wickDownColor: "#f43f5e",
   });
 
+  barSeries = chart.addBarSeries({
+    upColor: "#10b981",
+    downColor: "#f43f5e",
+    visible: false,
+  });
+
+  lineSeries = chart.addLineSeries({
+    color: "#facc15",
+    lineWidth: 2.2,
+    visible: false,
+  });
+
+  areaSeries = chart.addAreaSeries({
+    topColor: "rgba(234, 179, 8, 0.35)",
+    bottomColor: "rgba(234, 179, 8, 0.0)",
+    lineColor: "#facc15",
+    lineWidth: 2,
+    visible: false,
+  });
+
   ema9Series = chart.addLineSeries({
     color: "#38bdf8",
     lineWidth: 1.6,
@@ -320,6 +342,49 @@ function initChart() {
   }
 }
 
+function computeHeikinAshi(candles) {
+  if (!candles || !candles.length) return [];
+  const ha = [];
+  for (let i = 0; i < candles.length; i++) {
+    const c = candles[i];
+    const haClose = (c.open + c.high + c.low + c.close) / 4;
+    const haOpen = i === 0 ? (c.open + c.close) / 2 : (ha[i - 1].open + ha[i - 1].close) / 2;
+    const haHigh = Math.max(c.high, haOpen, haClose);
+    const haLow = Math.min(c.low, haOpen, haClose);
+    ha.push({ time: c.time, open: haOpen, high: haHigh, low: haLow, close: haClose });
+  }
+  return ha;
+}
+
+window.setChartType = function (type, btn) {
+  state.chartType = type;
+  document.querySelectorAll("#chartTypeBar button").forEach((b) => b.classList.remove("active"));
+  if (btn) btn.classList.add("active");
+
+  if (!candleSeries || !barSeries || !lineSeries || !areaSeries) return;
+
+  candleSeries.applyOptions({ visible: type === "candle" || type === "heikin" });
+  barSeries.applyOptions({ visible: type === "bar" });
+  lineSeries.applyOptions({ visible: type === "line" });
+  areaSeries.applyOptions({ visible: type === "area" });
+
+  if (state.lastCandles.length) {
+    syncAllChartSeriesData(state.lastCandles);
+  }
+};
+
+function syncAllChartSeriesData(candles) {
+  const ohlc = candles.map(({ time, open, high, low, close }) => ({ time, open, high, low, close }));
+  const lineData = candles.map((c) => ({ time: c.time, value: c.close }));
+
+  if (candleSeries) {
+    candleSeries.setData(state.chartType === "heikin" ? computeHeikinAshi(candles) : ohlc);
+  }
+  if (barSeries) barSeries.setData(ohlc);
+  if (lineSeries) lineSeries.setData(lineData);
+  if (areaSeries) areaSeries.setData(lineData);
+}
+
 window.showRecentBars = function (customBars) {
   if (!chart || !state.lastCandles.length) return;
   const n = state.lastCandles.length;
@@ -330,7 +395,6 @@ window.showRecentBars = function (customBars) {
   });
 };
 
-// Muat riwayat lilin lebih lama secara otomatis saat grafik digeser ke kiri
 function attachInfiniteHistoryScroll() {
   if (!chart) return;
   chart.timeScale().subscribeVisibleLogicalRangeChange(async (range) => {
@@ -340,7 +404,6 @@ function attachInfiniteHistoryScroll() {
     const key = `${state.symbol}_${state.timeframe}`;
     if (historyExhausted.has(key)) return;
 
-    // Kripto (*USDT) maupun Emas (GC=F -> PAXGUSDT) sama-sama mendukung pagination mundur 1000 lilin
     const binancePair = state.symbol.endsWith("USDT")
       ? state.symbol
       : state.symbol === "GC=F"
@@ -387,16 +450,7 @@ function attachInfiniteHistoryScroll() {
         const addedCount = merged.length - state.lastCandles.length;
         state.lastCandles = merged;
 
-        candleSeries.setData(merged.map(({ time, open, high, low, close }) => ({ time, open, high, low, close })));
-        if (state.showVolume && volumeSeries) {
-          volumeSeries.setData(
-            merged.map((c) => ({
-              time: c.time,
-              value: c.volume,
-              color: c.close >= c.open ? "rgba(16,185,129,0.28)" : "rgba(244,63,94,0.28)",
-            }))
-          );
-        }
+        syncAllChartSeriesData(merged);
         renderChartOverlays(merged);
 
         if (beforeRange && addedCount > 0) {
@@ -416,7 +470,7 @@ function attachInfiniteHistoryScroll() {
 }
 
 // =========================================================================
-// 3. STREAMING REAL-TIME (LILIN BERGERAK TIAP DETIK DI SEMUA ASET)
+// 3. STREAMING REAL-TIME (LILIN BERGERAK TIAP DETIK + STATUS JAM BURSA)
 // =========================================================================
 function stopAllLiveStreams() {
   if (liveStreamWs) {
@@ -430,6 +484,17 @@ function stopAllLiveStreams() {
     clearInterval(livePollTimer);
     livePollTimer = null;
   }
+}
+
+function isIdxMarketOpenWib() {
+  const now = new Date();
+  const wib = new Date(now.getTime() + 7 * 3600 * 1000);
+  const day = wib.getUTCDay(); // 0=Min, 6=Sab
+  const hour = wib.getUTCHours();
+  const min = wib.getUTCMinutes();
+  const totalMin = hour * 60 + min;
+  if (day === 0 || day === 6) return false;
+  return totalMin >= 9 * 60 && totalMin <= 16 * 60 + 15;
 }
 
 function applyIncomingLiveTick(newPrice, candleTimeSec = null, openP = null, highP = null, lowP = null, volP = null) {
@@ -449,7 +514,16 @@ function applyIncomingLiveTick(newPrice, candleTimeSec = null, openP = null, hig
       volume: volP || 0,
     };
     state.lastCandles.push(freshCandle);
-    if (candleSeries) candleSeries.update(freshCandle);
+    if (candleSeries) {
+      if (state.chartType === "heikin") {
+        candleSeries.setData(computeHeikinAshi(state.lastCandles));
+      } else {
+        candleSeries.update(freshCandle);
+      }
+    }
+    if (barSeries) barSeries.update(freshCandle);
+    if (lineSeries) lineSeries.update({ time: freshCandle.time, value: freshCandle.close });
+    if (areaSeries) areaSeries.update({ time: freshCandle.time, value: freshCandle.close });
   } else {
     cur.close = newPrice;
     if (openP) cur.open = openP;
@@ -457,15 +531,24 @@ function applyIncomingLiveTick(newPrice, candleTimeSec = null, openP = null, hig
     cur.low = Math.min(cur.low, lowP || newPrice, newPrice);
     if (volP != null) cur.volume = volP;
     state.lastCandles[lastIdx] = cur;
+
     if (candleSeries) {
-      candleSeries.update({
-        time: cur.time,
-        open: cur.open,
-        high: cur.high,
-        low: cur.low,
-        close: cur.close,
-      });
+      if (state.chartType === "heikin") {
+        candleSeries.setData(computeHeikinAshi(state.lastCandles));
+      } else {
+        candleSeries.update({
+          time: cur.time,
+          open: cur.open,
+          high: cur.high,
+          low: cur.low,
+          close: cur.close,
+        });
+      }
     }
+    if (barSeries) barSeries.update({ time: cur.time, open: cur.open, high: cur.high, low: cur.low, close: cur.close });
+    if (lineSeries) lineSeries.update({ time: cur.time, value: cur.close });
+    if (areaSeries) areaSeries.update({ time: cur.time, value: cur.close });
+
     if (state.showVolume && volumeSeries) {
       volumeSeries.update({
         time: cur.time,
@@ -475,7 +558,6 @@ function applyIncomingLiveTick(newPrice, candleTimeSec = null, openP = null, hig
     }
   }
 
-  // Update harga utama + kedip hijau/merah setiap ada perubahan harga
   const priceFmt = formatAssetPrice(newPrice, state.currency);
   const priceEl = document.getElementById("livePrice");
   if (priceEl) {
@@ -499,7 +581,6 @@ function startLiveFeedForActiveSymbol() {
   const sym = state.symbol;
   const tf = state.timeframe;
 
-  // Jalur 1: WebSocket Real-Time (@kline + @trade) untuk Kripto & Emas (PAXGUSDT)
   const wsPair = sym.endsWith("USDT") ? sym.toLowerCase() : sym === "GC=F" ? "paxgusdt" : null;
   if (wsPair) {
     const validTf = ["1m", "5m", "15m", "30m", "1h", "4h", "1d"].includes(tf) ? tf : "1h";
@@ -529,6 +610,7 @@ function startLiveFeedForActiveSymbol() {
         } catch {}
       };
       liveStreamWs.onclose = () => {
+        liveStreamWs = null;
         if (state.symbol === sym && state.timeframe === tf && !document.hidden) {
           setTimeout(() => {
             if (!liveStreamWs && state.symbol === sym) startLiveFeedForActiveSymbol();
@@ -536,32 +618,35 @@ function startLiveFeedForActiveSymbol() {
         }
       };
     } catch {}
+
+    // Backup REST poller 2.5 detik jika WebSocket terhambat jaringan HP
+    livePollTimer = setInterval(async () => {
+      if (document.hidden || state.symbol !== sym) return;
+      if (liveStreamWs && liveStreamWs.readyState === WebSocket.OPEN) return;
+      try {
+        const r = await fetch(`https://data-api.binance.vision/api/v3/ticker/price?symbol=${wsPair.toUpperCase()}`);
+        const j = await r.json();
+        const p = parseFloat(j?.price);
+        if (p > 0) applyIncomingLiveTick(p);
+      } catch {}
+    }, 2500);
     return;
   }
 
-  // Jalur 2: Live Polling Cepat (8 detik) untuk Forex, Indeks & Saham IDX
+  // Jalur Live Polling 6 detik untuk Forex, Indeks & Saham
   livePollTimer = setInterval(async () => {
     if (document.hidden || state.symbol !== sym) return;
     try {
-      if (sym.endsWith("=X")) {
-        const pair = sym.replace("=X", "");
-        const base = pair.slice(0, 3), quote = pair.slice(3, 6);
-        const r = await fetch(`https://open.er-api.com/v6/latest/${base}`);
-        const j = await r.json();
-        const rate = Number(j?.rates?.[quote]);
-        if (rate > 0) applyIncomingLiveTick(rate);
-      } else {
-        const res = await fetch(`/api/stock?symbol=${encodeURIComponent(sym)}&interval=${encodeURIComponent(tf)}`);
-        const json = await res.json();
-        const liveP = Number(json?.price || json?.livePrice);
-        if (liveP > 0) applyIncomingLiveTick(liveP);
-      }
+      const res = await fetch(`/api/stock?symbol=${encodeURIComponent(sym)}&interval=${encodeURIComponent(tf)}`);
+      const json = await res.json();
+      const liveP = Number(json?.price || json?.livePrice);
+      if (liveP > 0) applyIncomingLiveTick(liveP);
     } catch {}
-  }, 8000);
+  }, 6000);
 }
 
 // =========================================================================
-// 4. PENGAMBIL DATA HISTORIS & LIVE LINTAS PASAR
+// 4. PENGAMBIL DATA HISTORIS (1.000 LILIN) & LIVE LINTAS PASAR
 // =========================================================================
 function normalizeCandles(list) {
   const seen = new Set();
@@ -586,7 +671,6 @@ function normalizeCandles(list) {
 }
 
 async function fetchUniversalCandles(symbol, tf) {
-  // 1. Kripto (*USDT) & Emas (GC=F -> PAXGUSDT) langsung ambil 1.000 lilin real-time
   const binanceSym = symbol.endsWith("USDT") ? symbol : symbol === "GC=F" ? "PAXGUSDT" : null;
   if (binanceSym) {
     const validTf = ["1m", "5m", "15m", "30m", "1h", "4h", "1d"].includes(tf) ? tf : "1h";
@@ -618,7 +702,6 @@ async function fetchUniversalCandles(symbol, tf) {
     }
   }
 
-  // 2. Server Backend (/api/stock)
   try {
     const res = await fetch(`/api/stock?symbol=${encodeURIComponent(symbol)}&interval=${encodeURIComponent(tf)}`);
     if (res.ok) {
@@ -636,12 +719,11 @@ async function fetchUniversalCandles(symbol, tf) {
     }
   } catch {}
 
-  // 3. Fallback Forex (2 Tahun Riwayat Frankfurter ECB + Spot Rate Live)
   if (symbol.endsWith("=X")) {
     try {
       const pair = symbol.replace("=X", "");
       const base = pair.slice(0, 3), quote = pair.slice(3, 6);
-      const end = new Date(), start = new Date(Date.now() - 730 * 86400 * 1000);
+      const end = new Date(), start = new Date(Date.now() - 1095 * 86400 * 1000);
       const fmt = (d) => d.toISOString().slice(0, 10);
       const [hRes, sRes] = await Promise.allSettled([
         fetch(`https://api.frankfurter.app/${fmt(start)}..${fmt(end)}?from=${base}&to=${quote}`),
@@ -687,7 +769,6 @@ async function loadMarketData() {
   stopAllLiveStreams();
   const badge = document.getElementById("apiStatusBadge");
   if (badge) badge.textContent = "● Memuat Live...";
-  if (typeof updateFavoriteButtonUI === "function") updateFavoriteButtonUI();
 
   const data = await fetchUniversalCandles(state.symbol, state.timeframe);
   if (data && data.candles.length >= 4) {
@@ -708,10 +789,16 @@ function applyChartData(candles, sourceLabel, livePrice, changePct) {
   const displayPrice = Number(livePrice) || latest.close;
   const priceFmt = formatAssetPrice(displayPrice, state.currency);
 
+  const isIdxSymbol = state.symbol.endsWith(".JK") || state.symbol === "^JKSE";
   const badge = document.getElementById("apiStatusBadge");
   if (badge) {
-    badge.textContent = `● ${sourceLabel} (${candles.length} lilin)`;
-    badge.className = "status-badge live";
+    if (isIdxSymbol && !isIdxMarketOpenWib()) {
+      badge.textContent = `● Bursa Tutup • ${candles.length} lilin`;
+      badge.className = "status-badge gold";
+    } else {
+      badge.textContent = `● ${sourceLabel} • ${candles.length} lilin`;
+      badge.className = "status-badge live";
+    }
   }
 
   const priceEl = document.getElementById("livePrice");
@@ -743,17 +830,14 @@ function applyChartData(candles, sourceLabel, livePrice, changePct) {
     heroChg.style.color = pct >= 0 ? "#34d399" : "#fb7185";
   }
 
-  if (candleSeries) {
-    candleSeries.setData(candles.map(({ time, open, high, low, close }) => ({ time, open, high, low, close })));
-  }
-
+  syncAllChartSeriesData(candles);
   renderChartOverlays(candles);
   renderAnalysisUI();
   showRecentBars();
 }
 
 // =========================================================================
-// 5. OVERLAY GRAFIK (volume, zona, struktur, level, pola lilin) & 5 MESIN
+// 5. OVERLAY GRAFIK, 5 MESIN ANALISIS & BACAAN JUJUR ALA SCREENSHOT
 // =========================================================================
 function computeEMASeries(candles, period) {
   if (!candles.length) return [];
@@ -848,12 +932,31 @@ window.selectAnalysisEngine = function (engineId) {
   renderAnalysisUI();
 };
 
+function buildScreenshotStyleVerdictHtml(a, userName) {
+  const todayStr = new Date().toLocaleDateString("id-ID", {
+    weekday: "long",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+
+  if (a.action === "BUY") {
+    return `Halo <strong>${userName}</strong>, per ${todayStr} struktur <strong>${state.assetName}</strong> mendukung <strong>BELI TERUKUR</strong> di area <strong>${a.entryFormatted}</strong> (R:R ${a.rrRatio}:1). Target untung di <strong>${a.tpFormatted}</strong> (+${a.tpPercent}%), dan wajib batasi rugi di <strong>${a.slFormatted}</strong> (-${a.slPercent}%). Analisis ini berbasis data real-time, bukan jaminan profit.`;
+  }
+  if (a.action === "SELL") {
+    return `Halo <strong>${userName}</strong>, per ${todayStr} struktur <strong>${state.assetName}</strong> mendukung <strong>JUAL TERUKUR</strong> di area <strong>${a.entryFormatted}</strong> (R:R ${a.rrRatio}:1). Target turun di <strong>${a.tpFormatted}</strong> (+${a.tpPercent}%), dan wajib batasi rugi di <strong>${a.slFormatted}</strong> (-${a.slPercent}%). Analisis ini berbasis data real-time, bukan jaminan profit.`;
+  }
+  const failReason = a.activeEngineObj?.failedList?.[0]?.reason || "syarat konfirmasi belum lengkap";
+  return `Halo <strong>${userName}</strong>, per ${todayStr} struktur <strong>${state.assetName}</strong> berstatus <strong>TUNGGU KONFIRMASI</strong> di area <strong>${a.entryFormatted}</strong> (R:R ${a.rrRatio}:1) karena ${failReason.toLowerCase()}. Rencana batas target di <strong>${a.tpFormatted}</strong> (+${a.tpPercent}%) dan batas rugi di <strong>${a.slFormatted}</strong> (-${a.slPercent}%). Analisis ini berbasis data real-time, bukan jaminan profit.`;
+}
+
 function renderAnalysisUI() {
   if (!state.lastCandles.length || typeof runMarketAnalysis !== "function") return;
+  const user = state.userName || "Trader";
   const a = runMarketAnalysis(
     state.lastCandles,
     { symbol: state.symbol, name: state.assetName, isStock: state.isStock, currency: state.currency },
-    state.userName || "Trader"
+    user
   );
   state.analysis = a;
   const eng = a.activeEngineObj;
@@ -872,6 +975,10 @@ function renderAnalysisUI() {
       )
       .join("");
   }
+
+  const verdictHtml = buildScreenshotStyleVerdictHtml(a, user);
+  const verdictBox = document.getElementById("detailedHonestVerdictText");
+  if (verdictBox) verdictBox.innerHTML = verdictHtml;
 
   const setTxt = (id, txt, col) => {
     const el = document.getElementById(id);
@@ -895,7 +1002,120 @@ function renderAnalysisUI() {
 }
 
 // =========================================================================
-// 6. DRAWER BACAAN JUJUR & BANDING 5 MESIN (PERSIS VIDEO)
+// 6. AI CHART VISION (UPLOAD SCREENSHOT / SCAN GRAFIK & JAWAB DENGAN JUJUR)
+// =========================================================================
+window.scanCurrentChartWithVisionAI = async function () {
+  if (!chart || typeof chart.takeScreenshot !== "function") return;
+  try {
+    const dataUrl = chart.takeScreenshot().toDataURL("image/png");
+    const customQ = document.getElementById("chartVisionQuestionInput")?.value?.trim() || "";
+    await analyzeScreenshotWithHonestAI(
+      dataUrl,
+      customQ || `Audit grafik ${state.assetName} (${state.timeframe.toUpperCase()}) secara jujur.`
+    );
+  } catch {}
+};
+
+window.handleUploadedChartScreenshot = function (e) {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = async (ev) => {
+    const dataUrl = ev.target?.result;
+    if (dataUrl) {
+      const customQ = document.getElementById("chartVisionQuestionInput")?.value?.trim() || "";
+      await analyzeScreenshotWithHonestAI(
+        dataUrl,
+        customQ || "Pengguna mengunggah screenshot grafik dari aplikasi trading. Baca struktur tren, support/resistance, jebakan FOMO, dan berikan jawaban jujur."
+      );
+    }
+  };
+  reader.readAsDataURL(file);
+  e.target.value = "";
+};
+
+window.askVisionTextOnlyHonest = async function (e) {
+  if (e) e.preventDefault();
+  const inp = document.getElementById("chartVisionQuestionInput");
+  const q = String(inp?.value || "").trim();
+  if (!q) return;
+  inp.value = "";
+  await analyzeScreenshotWithHonestAI(null, q);
+};
+
+async function analyzeScreenshotWithHonestAI(imageBase64, questionText) {
+  const outBox = document.getElementById("chartVisionReplyBox");
+  if (!outBox) return;
+
+  const user = state.userName || "Trader";
+  outBox.innerHTML = `<span style="color:#facc15;">🧠 Sedang membaca ${imageBase64 ? "screenshot grafik" : "pertanyaan"} secara objektif dan jujur...</span>`;
+
+  try {
+    const res = await fetch("/api/ai-analyst", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        question: questionText,
+        userName: user,
+        assetName: state.assetName,
+        symbol: state.symbol,
+        livePrice: formatAssetPrice(state.lastCandles[state.lastCandles.length - 1]?.close, state.currency),
+        analysis: state.analysis,
+        imageBase64,
+      }),
+    });
+
+    const data = await res.json();
+    const reply = data?.reply || data?.consensus;
+    if (reply) {
+      outBox.innerHTML = `<strong style="color:#34d399;">👁️ Jawaban Jujur AI (${user}):</strong><div style="white-space:pre-line;margin-top:4px;color:#f8fafc;">${reply}</div>`;
+      if (typeof window.speakFullVoiceBriefing === "function" && window.isAutoVoiceBriefEnabled()) {
+        window.speakFullVoiceBriefing(reply);
+      }
+      return;
+    }
+  } catch {}
+
+  const a = state.analysis;
+  const fallback = a
+    ? `Halo ${user}, berdasarkan data ${state.assetName} saat ini, mesin ${a.activeEngineObj?.name?.toUpperCase()} baru meloloskan ${a.activeEngineObj?.passedCount} dari ${a.activeEngineObj?.totalCount} syarat. Secara jujur ${a.action === "WAIT" ? "jangan buru-buru masuk dulu karena syarat belum lengkap." : "peluang terbuka dengan SL ketat di " + a.slFormatted + "."}`
+    : `Halo ${user}, gambar diterima. Pastikan selalu mengecek batas Stop Loss sebelum masuk posisi.`;
+  outBox.innerHTML = `<strong style="color:#facc15;">🤖 Audit Jujur:</strong><div style="margin-top:4px;color:#f8fafc;">${fallback}</div>`;
+}
+
+// =========================================================================
+// 7. BERITA SAHAM & PASAR SEKARANG
+// =========================================================================
+async function loadLiveStockNewsFeed() {
+  const box = document.getElementById("stockNewsFeedList");
+  if (!box) return;
+
+  try {
+    const res = await fetch("/api/market?type=news&category=general");
+    const items = await res.json();
+    if (Array.isArray(items) && items.length > 0) {
+      box.innerHTML = items
+        .slice(0, 5)
+        .map(
+          (n) => `
+          <a href="${n.url}" target="_blank" rel="noopener noreferrer" class="econ-item" style="text-decoration:none;display:block;color:#f8fafc;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:3px;">
+              <span style="font-size:10.5px;color:#facc15;font-weight:800;">📰 ${n.source || "Berita Saham"}</span>
+              <span style="font-size:10px;color:#34d399;font-weight:700;">Baca ↗</span>
+            </div>
+            <div style="font-size:12px;font-weight:600;line-height:1.45;color:#e2e8f0;">${n.headline}</div>
+          </a>`
+        )
+        .join("");
+      return;
+    }
+  } catch {}
+
+  box.innerHTML = `<div style="font-size:11.5px;color:#94a3b8;">Memuat berita saham & ekonomi terbaru...</div>`;
+}
+
+// =========================================================================
+// 8. DRAWER BACAAN JUJUR & JALAN PINTAS EKSEKUSI UANG ASLI KE BROKER
 // =========================================================================
 window.openBacaanModal = function (tab = "bacaan") {
   const modal = document.getElementById("bacaanModal");
@@ -1008,9 +1228,6 @@ window.renderBacaanDrawerContent = function (tab = "bacaan") {
   `;
 };
 
-// =========================================================================
-// 7. JALAN PINTAS EKSEKUSI UANG ASLI KE BROKER RESMI + IB AFFILIATE
-// =========================================================================
 function getSavedPartnerLinks() {
   try { return JSON.parse(localStorage.getItem(PARTNER_LINKS_KEY) || "{}"); } catch { return {}; }
 }
@@ -1045,7 +1262,6 @@ window.trackPartnerReferralClick = function (partnerId) {
 };
 
 window.openBrokerShortcutModal = function () {
-  // Otomatis salin angka Entry, SL, TP ke clipboard agar tinggal tempel di aplikasi broker
   const a = state.analysis;
   if (a) {
     const planText = `Setup ${state.assetName} (${state.timeframe.toUpperCase()}): Entry ${a.entryFormatted} | SL ${a.slFormatted} | TP ${a.tpFormatted}`;
@@ -1058,7 +1274,7 @@ window.openBrokerShortcutModal = function () {
   if (!modal || !listEl) return;
 
   if (setupSummary && a) {
-    setupSummary.innerHTML = `Angka rencana <strong>${state.assetName}</strong> (Entry <strong>${a.entryFormatted}</strong> • SL <strong>${a.slFormatted}</strong> • TP <strong>${a.tpFormatted}</strong>) sudah otomatis disalin ke clipboard.`;
+    setupSummary.innerHTML = `Angka rencana <strong>${state.assetName}</strong> (Entry <strong>${a.entryFormatted}</strong> • SL <strong>${a.slFormatted}</strong> • TP <strong>${a.tpFormatted}</strong>) otomatis disalin. Tinggal buka aplikasi broker resmi di bawah:`;
   }
 
   const matched = BROKER_PARTNERS.filter((b) => b.categories.includes(state.cat));
@@ -1172,7 +1388,7 @@ window.savePartnerAffiliateLinks = async function () {
 };
 
 // =========================================================================
-// 8. DAFTAR PASAR, FAVORIT & NAVIGASI TAB
+// 9. DAFTAR PASAR, FAVORIT & NAVIGASI TAB
 // =========================================================================
 function formatAssetPrice(val, cur) {
   if (!Number.isFinite(val) || val <= 0) return "-";
@@ -1183,8 +1399,8 @@ function formatAssetPrice(val, cur) {
 }
 
 const QUOTE_WATCHLIST = [
-  { symbol: "GC=F", code: "XAUUSD", label: "Emas", cat: "commodity", cur: "USD" },
   { symbol: "BTCUSDT", code: "BTCUSDT", label: "Bitcoin", cat: "crypto", cur: "USD" },
+  { symbol: "GC=F", code: "XAUUSD", label: "Emas", cat: "commodity", cur: "USD" },
   { symbol: "ETHUSDT", code: "ETHUSDT", label: "Ethereum", cat: "crypto", cur: "USD" },
   { symbol: "SOLUSDT", code: "SOLUSDT", label: "Solana", cat: "crypto", cur: "USD" },
   { symbol: "EURUSD=X", code: "EURUSD", label: "Euro / Dolar AS", cat: "forex", cur: "USD" },
@@ -1194,6 +1410,7 @@ const QUOTE_WATCHLIST = [
   { symbol: "^IXIC", code: "NASDAQ", label: "Indeks Tech AS", cat: "index", cur: "USD" },
   { symbol: "^JKSE", code: "IHSG", label: "Indeks Saham IDX", cat: "index", cur: "IDR" },
   { symbol: "BBCA.JK", code: "BBCA", label: "Bank Central Asia", cat: "stock", cur: "IDR" },
+  { symbol: "BBRI.JK", code: "BBRI", label: "Bank Rakyat Indonesia", cat: "stock", cur: "IDR" },
 ];
 
 async function loadBrokerQuotesBoard() {
@@ -1215,7 +1432,7 @@ async function loadBrokerQuotesBoard() {
             <div>
               <div style="display:flex;align-items:center;gap:6px;">
                 <strong style="color:#fff;font-size:13px;">${r.code}</strong>
-                <span style="font-size:9.5px;padding:1px 6px;border-radius:6px;background:rgba(234,179,8,0.16);color:#facc15;font-weight:700;">DIBUKA</span>
+                <span style="font-size:9.5px;padding:1px 6px;border-radius:6px;background:rgba(234,179,8,0.16);color:#facc15;font-weight:700;">AKTIF</span>
               </div>
               <span style="display:block;font-size:11px;color:#94a3b8;">${r.label}</span>
             </div>
@@ -1258,9 +1475,9 @@ function renderMarketCalendar() {
   const calEl = document.getElementById("econCalendarList");
   if (!calEl) return;
   const events = [
+    { time: "09:00 WIB", pair: "IHSG • IDX", title: "Pembukaan Perdagangan Saham Bursa Efek Indonesia (BEI)" },
     { time: "14:00 WIB", pair: "EUR • GBP", title: "Pembukaan Sesi Eropa / London (Likuiditas Forex Meningkat)" },
     { time: "19:30 WIB", pair: "XAUUSD • USD", title: "Jendela Rilis Data Ekonomi AS (CPI / NFP / Klaim Pengangguran)" },
-    { time: "20:30 WIB", pair: "NASDAQ • S&P 500", title: "Pembukaan Bursa Wall Street New York" },
   ];
   calEl.innerHTML = events
     .map(
@@ -1335,17 +1552,6 @@ window.selectTimeframe = function (btn) {
   loadMarketData();
 };
 
-window.filterAssetCategory = function (cat, btn) {
-  document.querySelectorAll(".cat-tab").forEach((t) => t.classList.remove("active"));
-  if (btn) btn.classList.add("active");
-  const pills = Array.from(document.querySelectorAll("#assetSelectorList .asset-pill"));
-  pills.forEach((p) => { p.style.display = cat === "all" || p.dataset.cat === cat ? "" : "none"; });
-  if (cat !== "all") {
-    const first = pills.find((p) => p.dataset.cat === cat);
-    if (first) selectAsset(first);
-  }
-};
-
 window.handleSidebarNav = function (target, btnEl) {
   document.body.classList.remove("mobile-tab-home", "mobile-tab-pasar", "mobile-tab-chart", "mobile-tab-academy", "mobile-tab-kabar");
   document.body.classList.add(`mobile-tab-${target}`);
@@ -1375,7 +1581,6 @@ window.addEventListener("DOMContentLoaded", () => {
     navigator.serviceWorker.register("./sw.js").then((reg) => reg.update()).catch(() => {});
   }
 
-  // Pemicu rahasia 5x klik pada judul Jalan Pintas Broker untuk membuka Pengelola Link IB (PIN 090927)
   const shortcutTitle = document.getElementById("brokerShortcutModalTitle");
   if (shortcutTitle) {
     shortcutTitle.style.cursor = "pointer";
@@ -1418,4 +1623,5 @@ window.addEventListener("DOMContentLoaded", () => {
   loadMarketData();
   loadDailyGreetingPulse(false);
   loadBrokerQuotesBoard();
+  loadLiveStockNewsFeed();
 });
