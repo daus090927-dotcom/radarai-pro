@@ -3,12 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#050811" />
+  <meta name="theme-color" content="#07080c" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>RadarAI — Kokpit Analisis Pasar & Simulator Trading</title>
+  <title>RadarAI — Analisa Chart Otomatis & Kabar Suara</title>
 
-  <meta name="description" content="RadarAI — Kokpit analisis pasar jujur & real-time (Emas, Forex, Indeks, Kripto, Saham IDX) dilengkapi simulator demo dan alarm otomatis." />
+  <meta name="description" content="RadarAI — Alat baca chart otomatis dengan 5 mesin analisis jujur, 7 timeframe, dan kabar suara otomatis." />
   <link rel="icon" type="image/jpeg" sizes="512x512" href="/favicon.jpg" />
   <link rel="apple-touch-icon" href="/favicon.jpg" />
   <link rel="manifest" href="manifest.json" />
@@ -48,90 +48,168 @@
 
   <link rel="stylesheet" href="native.css" />
 </head>
-<body class="mobile-tab-chart">
-  <!-- TOP BAR BERSIH: SALDO DEMO + PINTASAN BROKER RESMI -->
+<body class="mobile-tab-home">
+  <!-- GERBANG LOGIN AWAL AGAR APLIKASI MENYAPA "HALO [NAMA]" + SUARA OTOMATIS -->
+  <div id="userLoginGate" class="login-gate-backdrop" style="display:none;">
+    <div class="login-gate-card">
+      <div class="brand-logo" style="margin:0 auto 12px;width:46px!important;height:46px!important;max-width:46px!important;max-height:46px!important;">
+        <img src="/favicon.jpg" alt="RadarAI" style="max-width:46px!important;max-height:46px!important;" />
+      </div>
+      <h2 style="margin:0 0 6px;font-size:18px;color:#ffffff;">Selamat Datang di RadarAI</h2>
+      <p style="margin:0 0 14px;font-size:12.5px;color:#cbd5e1;line-height:1.5;">
+        Masuk dulu supaya asisten suara bisa menyapa <strong>"Halo [Nama]"</strong> dan membacakan saham, emas, atau kripto yang sedang naik/turun hari ini.
+      </p>
+
+      <form onsubmit="submitQuickNameLogin(event)">
+        <input type="text" id="gateNameInput" class="login-gate-input" placeholder="Ketik nama panggilanmu..." required />
+        <button type="submit" class="gold-cta-btn">🔊 Masuk & Aktifkan Suara</button>
+      </form>
+
+      <button type="button" class="google-gate-btn" onclick="loginWithGoogleFromGate()">
+        ☁️ Masuk dengan Akun Google
+      </button>
+    </div>
+  </div>
+
+  <!-- TOP HEADER ALA ANALISMARKET: SAPAAN NAMA + KABAR SUARA -->
   <header class="super-topbar">
-    <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+    <div style="display:flex;align-items:center;gap:9px;min-width:0;" onclick="promptChangeUserName()">
       <div class="brand-logo"><img src="/favicon.jpg" alt="RadarAI" /></div>
-      <div class="account-switcher-pill">
-        <button type="button" class="acct-pill-btn active demo" onclick="handleSidebarNav('chart', document.querySelector('.nav-btn[data-target=\'chart\']'))">
-          Demo • <span id="topDemoBal">Rp 10jt</span>
-        </button>
-        <button type="button" class="acct-pill-btn" onclick="handleSidebarNav('brokers', document.querySelector('.nav-btn[data-target=\'brokers\']'))">
-          Broker Resmi ↗
-        </button>
+      <div class="greeting-header-meta" style="cursor:pointer;">
+        <span id="topGreetingTimeLabel">Selamat datang</span>
+        <strong id="topGreetingUserName">Halo, Trader</strong>
       </div>
     </div>
-    <button type="button" class="deposit-top-btn" onclick="speakDailyGreeting()">🔊 Briefing</button>
+    <button type="button" class="voice-brief-btn" onclick="speakFullVoiceBriefing()">🔊 Bacakan Pasar</button>
   </header>
 
   <div class="app-layout">
-    <!-- NAVIGASI 5 PILAR -->
+    <!-- NAVIGASI 5 PILAR BAWAH (BERANDA, CHART, PASAR, BELAJAR, BROKERS) -->
     <nav class="nav-shell glass-panel">
-      <div class="brand-box" onclick="handleSidebarNav('chart', document.querySelector('.nav-btn[data-target=\'chart\']'))">
+      <div class="brand-box" onclick="handleSidebarNav('home', document.querySelector('.nav-btn[data-target=\'home\']'))">
         <div class="brand-logo"><img src="/favicon.jpg" alt="RadarAI" /></div>
         <div>
           <h1 class="brand-title">RadarAI</h1>
-          <span class="brand-sub">Analisa & Simulator</span>
+          <span class="brand-sub">Analisa Chart Otomatis</span>
         </div>
       </div>
 
       <div class="nav-links">
-        <button class="nav-btn active" data-target="chart" onclick="handleSidebarNav('chart', this)">
-          <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg></span>
-          <span class="nav-text">Trading</span>
+        <button class="nav-btn active" data-target="home" onclick="handleSidebarNav('home', this)">
+          <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg></span>
+          <span class="nav-text">Beranda</span>
         </button>
-        <button class="nav-btn" data-target="ai" onclick="handleSidebarNav('ai', this)">
-          <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3Z"/></svg></span>
-          <span class="nav-text">Analysis</span>
+        <button class="nav-btn" data-target="chart" onclick="handleSidebarNav('chart', this)">
+          <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg></span>
+          <span class="nav-text">Chart</span>
         </button>
         <button class="nav-btn" data-target="trending" onclick="handleSidebarNav('trending', this)">
-          <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2"/><path d="M18 14h-8M15 18h-5M10 6h8v4h-8V6Z"/></svg></span>
-          <span class="nav-text">News</span>
+          <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></span>
+          <span class="nav-text">Pasar</span>
+        </button>
+        <button class="nav-btn" data-target="academy" onclick="handleSidebarNav('academy', this)">
+          <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg></span>
+          <span class="nav-text">Belajar</span>
         </button>
         <button class="nav-btn" data-target="brokers" onclick="handleSidebarNav('brokers', this)">
           <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18M3 10h18M5 6l7-3 7 3M4 10v11M20 10v11M8 14v3M12 14v3M16 14v3"/></svg></span>
           <span class="nav-text">Brokers</span>
         </button>
-        <button class="nav-btn" data-target="academy" onclick="handleSidebarNav('academy', this)">
-          <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg></span>
-          <span class="nav-text">Learning</span>
-        </button>
       </div>
 
       <div class="user-profile-box desktop-only-profile">
-        <div class="user-card-mini" onclick="promptChangeUserName()" style="cursor:pointer;" title="Klik untuk ubah nama">
-          <div id="sidebarAvatar" class="avatar-circle">D</div>
+        <div class="user-card-mini" onclick="promptChangeUserName()" style="cursor:pointer;">
+          <div id="sidebarAvatar" class="avatar-circle">T</div>
           <div class="user-meta">
-            <strong id="sidebarUserName">Daus</strong>
-            <span id="sidebarUserStatus" style="color:#34d399;">Ketuk ubah nama</span>
+            <strong id="sidebarUserName">Trader</strong>
+            <span id="sidebarUserStatus">Ubah Nama / Login</span>
           </div>
         </div>
-        <button id="googleLoginBtn" class="google-btn" style="font-size:11px;" onclick="loginWithGoogle()">☁️ Backup Cloud</button>
+        <button id="googleLoginBtn" class="primary-btn" style="font-size:11px;" onclick="loginWithGoogle()">☁️ Login Google</button>
         <button id="googleLogoutBtn" class="logout-btn" style="display:none;" onclick="logoutUser()">Keluar Akun</button>
-        <button id="installAppBtn" class="primary-btn" style="display:none;font-size:12px;" onclick="triggerPWAInstall()">📲 Install Aplikasi</button>
       </div>
     </nav>
 
-    <!-- KOLOM UTAMA: SAPAAN HARIAN, ANALISIS JUJUR, GRAFIK, SIMULATOR & BROKERS -->
+    <!-- KOLOM UTAMA -->
     <main class="main-stage">
-      <!-- SAPAAN PERSONAL & UPDATE PASAR HARI INI -->
-      <section class="glass-panel" style="padding:12px 14px !important;">
-        <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;">
-          <div id="dailyPersonalGreetingText" style="font-size:12.5px;color:#f8fafc;line-height:1.45;">
-            👋 Selamat datang! Memeriksa pergerakan pasar hari ini...
+      <!-- SECTION BERANDA ALA ANALISMARKET -->
+      <section class="home-hub-section glass-panel hero-summary-card" data-section="home">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:8px;">
+          <div>
+            <strong id="heroCardAssetName" style="font-size:14px;color:#ffffff;display:block;">XAU/USD (Emas Dunia)</strong>
+            <div style="display:flex;align-items:baseline;gap:8px;margin-top:2px;">
+              <strong id="heroCardPrice" class="mono-price" style="font-size:24px!important;">Memuat...</strong>
+              <span id="heroCardChange" style="font-size:12px;font-weight:800;color:#34d399;">0.00%</span>
+            </div>
           </div>
-          <button type="button" onclick="promptChangeUserName()" class="copy-sig-btn" style="flex-shrink:0;">✏️ Nama</button>
+          <span id="heroCardSyaratBadge" class="status-badge gold">Pantau • 7 dari 9 Syarat</span>
         </div>
-        <div id="dailyMarketPulseChips" style="display:flex;gap:6px;overflow-x:auto;margin-top:8px;scrollbar-width:none;"></div>
+
+        <div id="dailyPersonalGreetingText" style="font-size:12px;color:#e2e8f0;line-height:1.45;margin-bottom:10px;">
+          Memeriksa pergerakan saham, emas & kripto hari ini...
+        </div>
+
+        <div style="display:grid;grid-template-columns:1.3fr 0.7fr;gap:8px;">
+          <button type="button" class="gold-cta-btn" style="min-height:40px;" onclick="handleSidebarNav('chart', document.querySelector('.nav-btn[data-target=\'chart\']'))">
+            Buka chart
+          </button>
+          <button type="button" class="copy-sig-btn" style="min-height:40px;font-size:12.5px!important;" onclick="handleSidebarNav('chart', document.querySelector('.nav-btn[data-target=\'chart\']')); speakFullVoiceBriefing();">
+            🔊 Bacaan
+          </button>
+        </div>
       </section>
 
-      <header class="market-header glass-panel">
+      <!-- 6 MENU CEPAT ALA ANALISMARKET -->
+      <section class="home-hub-section glass-panel" data-section="home">
+        <div class="quick-menu-grid">
+          <button type="button" class="qmenu-item" onclick="handleSidebarNav('trending', document.querySelector('.nav-btn[data-target=\'trending\']'))">
+            <span class="qm-ico">🔔</span>
+            <strong>Pantauan</strong>
+            <small>Notifikasi HP</small>
+          </button>
+          <button type="button" class="qmenu-item" onclick="handleSidebarNav('trending', document.querySelector('.nav-btn[data-target=\'trending\']')); document.getElementById('radarAlertTargetInput')?.focus();">
+            <span class="qm-ico">➕</span>
+            <strong>Pantau baru</strong>
+            <small>Target harga</small>
+          </button>
+          <button type="button" class="qmenu-item" onclick="speakFullVoiceBriefing()">
+            <span class="qm-ico">🔊</span>
+            <strong>Kabar suara</strong>
+            <small>Bacakan pasar</small>
+          </button>
+          <button type="button" class="qmenu-item" onclick="handleSidebarNav('trending', document.querySelector('.nav-btn[data-target=\'trending\']'))">
+            <span class="qm-ico">📊</span>
+            <strong>Cek banyak</strong>
+            <small>Semua pasar</small>
+          </button>
+          <button type="button" class="qmenu-item" onclick="handleSidebarNav('trending', document.querySelector('.nav-btn[data-target=\'trending\']'))">
+            <span class="qm-ico">🗓️</span>
+            <strong>Kalender</strong>
+            <small>Rilis berita</small>
+          </button>
+          <button type="button" class="qmenu-item" onclick="openAcademyModal(1)">
+            <span class="qm-ico">🎓</span>
+            <strong>Akademi</strong>
+            <small>8 modul belajar</small>
+          </button>
+        </div>
+
+        <div style="margin-top:12px;">
+          <div class="section-head" style="margin-bottom:6px;">
+            <h3>Pasar favorit</h3>
+            <span class="hint-text">Geser & ketuk →</span>
+          </div>
+          <div id="homeFavoriteMarketCards" style="display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;"></div>
+        </div>
+      </section>
+
+      <!-- HEADER CHART, 7 TIMEFRAME & 5 MESIN ANALISIS JUJUR -->
+      <header class="market-header glass-panel" data-section="chart">
         <div style="display:flex;flex-direction:column;gap:10px;">
           <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;">
             <div class="asset-cat-tabs" id="assetCatTabs">
               <button type="button" class="cat-tab active" onclick="filterAssetCategory('all', this)">Semua</button>
-              <button type="button" class="cat-tab" onclick="filterAssetCategory('commodity', this)">Emas & Komoditas</button>
+              <button type="button" class="cat-tab" onclick="filterAssetCategory('commodity', this)">Emas</button>
               <button type="button" class="cat-tab" onclick="filterAssetCategory('forex', this)">Forex</button>
               <button type="button" class="cat-tab" onclick="filterAssetCategory('index', this)">Indeks</button>
               <button type="button" class="cat-tab" onclick="filterAssetCategory('crypto', this)">Kripto</button>
@@ -139,32 +217,27 @@
             </div>
 
             <form class="search-asset-form" onsubmit="searchUniversalAsset(event)">
-              <input type="text" id="customSymbolInput" placeholder="Cari aset (XAUUSD, EURUSD, ASII, BTC)..." />
-              <button type="submit">Analisa</button>
+              <input type="text" id="customSymbolInput" placeholder="Cari pasar (Solana, XAUUSD, BBCA)..." />
+              <button type="submit">Cari</button>
             </form>
           </div>
 
           <div id="assetSelectorList">
             <button class="asset-pill active" data-cat="commodity" data-symbol="GC=F" data-name="XAU/USD (Emas Dunia)" data-type="stock" data-currency="USD" onclick="selectAsset(this)">XAU/USD</button>
             <button class="asset-pill" data-cat="commodity" data-symbol="SI=F" data-name="XAG/USD (Perak Dunia)" data-type="stock" data-currency="USD" onclick="selectAsset(this)">XAG/USD</button>
-            <button class="asset-pill" data-cat="commodity" data-symbol="CL=F" data-name="USOIL (Minyak WTI)" data-type="stock" data-currency="USD" onclick="selectAsset(this)">USOIL</button>
-            <button class="asset-pill" data-cat="forex" data-symbol="EURUSD=X" data-name="EUR/USD (Euro / US Dollar)" data-type="stock" data-currency="USD" onclick="selectAsset(this)">EUR/USD</button>
-            <button class="asset-pill" data-cat="forex" data-symbol="GBPUSD=X" data-name="GBP/USD (Pound / US Dollar)" data-type="stock" data-currency="USD" onclick="selectAsset(this)">GBP/USD</button>
-            <button class="asset-pill" data-cat="forex" data-symbol="USDJPY=X" data-name="USD/JPY (US Dollar / Yen)" data-type="stock" data-currency="JPY" onclick="selectAsset(this)">USD/JPY</button>
-            <button class="asset-pill" data-cat="forex" data-symbol="USDIDR=X" data-name="USD/IDR (Dolar / Rupiah)" data-type="stock" data-currency="IDR" onclick="selectAsset(this)">USD/IDR</button>
-            <button class="asset-pill" data-cat="index" data-symbol="^IXIC" data-name="NASDAQ 100 / Tech Index" data-type="stock" data-currency="USD" onclick="selectAsset(this)">NASDAQ</button>
-            <button class="asset-pill" data-cat="index" data-symbol="SPY" data-name="S&P 500 Index (SPY)" data-type="stock" data-currency="USD" onclick="selectAsset(this)">S&P 500</button>
-            <button class="asset-pill" data-cat="index" data-symbol="^JKSE" data-name="IHSG (Indeks Harga Saham Gabungan)" data-type="stock" data-currency="IDR" onclick="selectAsset(this)">IHSG</button>
-            <button class="asset-pill" data-cat="crypto" data-symbol="BTCUSDT" data-name="BTC/USD (Bitcoin)" data-type="crypto" data-currency="USD" onclick="selectAsset(this)">BTC/USD</button>
-            <button class="asset-pill" data-cat="crypto" data-symbol="ETHUSDT" data-name="ETH/USD (Ethereum)" data-type="crypto" data-currency="USD" onclick="selectAsset(this)">ETH/USD</button>
-            <button class="asset-pill" data-cat="crypto" data-symbol="SOLUSDT" data-name="SOL/USD (Solana)" data-type="crypto" data-currency="USD" onclick="selectAsset(this)">SOL/USD</button>
-            <button class="asset-pill" data-cat="stock" data-symbol="BBCA.JK" data-name="Bank Central Asia (BBCA)" data-type="stock" data-currency="IDR" onclick="selectAsset(this)">BBCA</button>
-            <button class="asset-pill" data-cat="stock" data-symbol="BBRI.JK" data-name="Bank Rakyat Indonesia (BBRI)" data-type="stock" data-currency="IDR" onclick="selectAsset(this)">BBRI</button>
-            <button class="asset-pill" data-cat="stock" data-symbol="TLKM.JK" data-name="Telkom Indonesia (TLKM)" data-type="stock" data-currency="IDR" onclick="selectAsset(this)">TLKM</button>
-            <button class="asset-pill" data-cat="stock" data-symbol="ANTM.JK" data-name="Aneka Tambang (ANTM)" data-type="stock" data-currency="IDR" onclick="selectAsset(this)">ANTM</button>
+            <button class="asset-pill" data-cat="forex" data-symbol="EURUSD=X" data-name="EUR/USD" data-type="stock" data-currency="USD" onclick="selectAsset(this)">EUR/USD</button>
+            <button class="asset-pill" data-cat="forex" data-symbol="GBPUSD=X" data-name="GBP/USD" data-type="stock" data-currency="USD" onclick="selectAsset(this)">GBP/USD</button>
+            <button class="asset-pill" data-cat="forex" data-symbol="USDJPY=X" data-name="USD/JPY" data-type="stock" data-currency="JPY" onclick="selectAsset(this)">USD/JPY</button>
+            <button class="asset-pill" data-cat="forex" data-symbol="USDIDR=X" data-name="USD/IDR" data-type="stock" data-currency="IDR" onclick="selectAsset(this)">USD/IDR</button>
+            <button class="asset-pill" data-cat="index" data-symbol="^IXIC" data-name="NASDAQ 100" data-type="stock" data-currency="USD" onclick="selectAsset(this)">NASDAQ</button>
+            <button class="asset-pill" data-cat="index" data-symbol="^JKSE" data-name="IHSG" data-type="stock" data-currency="IDR" onclick="selectAsset(this)">IHSG</button>
+            <button class="asset-pill" data-cat="crypto" data-symbol="BTCUSDT" data-name="BTC/USD (Bitcoin)" data-type="crypto" data-currency="USD" onclick="selectAsset(this)">BTC</button>
+            <button class="asset-pill" data-cat="crypto" data-symbol="ETHUSDT" data-name="ETH/USD (Ethereum)" data-type="crypto" data-currency="USD" onclick="selectAsset(this)">ETH</button>
+            <button class="asset-pill" data-cat="crypto" data-symbol="SOLUSDT" data-name="SOL/USD (Solana)" data-type="crypto" data-currency="USD" onclick="selectAsset(this)">SOL</button>
+            <button class="asset-pill" data-cat="stock" data-symbol="BBCA.JK" data-name="Saham BBCA" data-type="stock" data-currency="IDR" onclick="selectAsset(this)">BBCA</button>
+            <button class="asset-pill" data-cat="stock" data-symbol="BBRI.JK" data-name="Saham BBRI" data-type="stock" data-currency="IDR" onclick="selectAsset(this)">BBRI</button>
+            <button class="asset-pill" data-cat="stock" data-symbol="TLKM.JK" data-name="Saham TLKM" data-type="stock" data-currency="IDR" onclick="selectAsset(this)">TLKM</button>
           </div>
-
-          <div id="watchlistContainer"></div>
         </div>
 
         <div class="price-display">
@@ -172,7 +245,6 @@
             <div class="asset-title-row">
               <h2 id="activeAssetName">XAU/USD (Emas Dunia)</h2>
               <span id="apiStatusBadge" class="status-badge live">● Live Feed</span>
-              <button type="button" id="favAssetBtn" class="copy-sig-btn" onclick="toggleFavoriteAsset()">☆ Simpan</button>
             </div>
             <div class="price-numbers">
               <span id="livePrice" class="mono-price">Memuat...</span>
@@ -180,102 +252,95 @@
             </div>
           </div>
 
+          <!-- 7 TIMEFRAME ALA ANALISMARKET (m1, m5, m15, m30, h1, h4, d1) -->
           <div class="timeframe-group">
-            <button class="tf-btn" data-tf="15m" onclick="selectTimeframe(this)">15m</button>
-            <button class="tf-btn" data-tf="1h" onclick="selectTimeframe(this)">1H</button>
-            <button class="tf-btn active" data-tf="4h" onclick="selectTimeframe(this)">4H</button>
-            <button class="tf-btn" data-tf="1d" onclick="selectTimeframe(this)">1D</button>
-            <button class="tf-btn icon-only" title="Layar Penuh" onclick="toggleFullscreenChart()">⛶</button>
+            <button class="tf-btn" data-tf="1m" onclick="selectTimeframe(this)">m1</button>
+            <button class="tf-btn" data-tf="5m" onclick="selectTimeframe(this)">m5</button>
+            <button class="tf-btn" data-tf="15m" onclick="selectTimeframe(this)">m15</button>
+            <button class="tf-btn" data-tf="30m" onclick="selectTimeframe(this)">m30</button>
+            <button class="tf-btn active" data-tf="1h" onclick="selectTimeframe(this)">h1</button>
+            <button class="tf-btn" data-tf="4h" onclick="selectTimeframe(this)">h4</button>
+            <button class="tf-btn" data-tf="1d" onclick="selectTimeframe(this)">d1</button>
           </div>
         </div>
 
-        <!-- RINGKASAN SINYAL TAJAM & JUJUR -->
-        <div class="broker-signal-banner" id="brokerSignalCard">
-          <div class="bs-top">
-            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-              <span id="signalDirectionBadge" class="sig-pill wait">⏳ MENGANALISA...</span>
-              <span id="signalConfidenceTag" class="hint-text" style="color:#e0e7ff;font-weight:700;">Audit Kuantitatif Real-Time</span>
-            </div>
-            <div style="display:flex;gap:6px;">
-              <button type="button" class="copy-sig-btn" onclick="loadMarketData()">🔄 Segarkan</button>
-              <button type="button" class="copy-sig-btn" onclick="copyBrokerSignalSetup()">📋 Salin Sinyal</button>
-            </div>
+        <!-- 5 MESIN ANALISIS & SYARAT JUJUR -->
+        <div style="margin-top:12px;padding-top:12px;border-top:1px solid rgba(255,255,255,0.1);">
+          <div id="fiveEnginesTabsRow" class="engine-tabs-row" style="margin-bottom:10px;"></div>
+
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:10px;">
+            <span id="signalDirectionBadge" class="sig-pill wait">🟡 TUNGGU KONFIRMASI</span>
+            <span id="signalConfidenceTag" class="hint-text" style="color:#facc15;font-weight:700;">-</span>
           </div>
 
-          <div id="easyPlainVerdict" style="margin-bottom:8px;padding:10px 12px;border-radius:14px;background:rgba(6,9,20,0.82);border:1px solid rgba(129,140,248,0.28);font-size:12.5px;color:#f8fafc;line-height:1.5;">
-            Membaca data bursa asli...
-          </div>
-
-          <ul id="honestReasonsList" style="margin:0 0 10px;padding-left:18px;font-size:11.5px;color:#cbd5e1;line-height:1.45;"></ul>
-
-          <div class="quick-analysis-grid">
+          <div class="quick-analysis-grid" style="margin-bottom:10px;">
             <div class="qa-box">
-              <span>📍 Area Entry</span>
+              <span>ENTRY</span>
               <strong id="qaEntryText" class="mono-num">-</strong>
             </div>
             <div class="qa-box">
-              <span>🎯 Target Profit (TP)</span>
-              <strong id="qaTargetText" class="mono-num" style="color:#34d399;">-</strong>
-            </div>
-            <div class="qa-box">
-              <span>🛡️ Stop Loss (SL)</span>
+              <span>STOP LOSS</span>
               <strong id="qaSupportText" class="mono-num" style="color:#fb7185;">-</strong>
             </div>
             <div class="qa-box">
-              <span>📊 Kondisi Tren</span>
-              <strong id="qaTrendText">-</strong>
+              <span>TAKE PROFIT</span>
+              <strong id="qaTargetText" class="mono-num" style="color:#34d399;">-</strong>
+            </div>
+            <div class="qa-box">
+              <span>RISK : REWARD</span>
+              <strong id="qaTrendText" class="mono-num" style="color:#facc15;">-</strong>
             </div>
           </div>
+
+          <!-- SYARAT YANG BELUM LOLOS & SUDAH LOLOS -->
+          <div id="honestSyaratContainer"></div>
         </div>
       </header>
 
-      <!-- GRAFIK LIVE CANDLESTICK (GESER KIRI UNTUK RIWAYAT LAMA) -->
+      <!-- GRAFIK LIVE CANDLESTICK -->
       <section id="chartWrapper" class="chart-card glass-panel" data-section="chart">
         <div class="chart-clean-header">
-          <span class="chart-clean-title">📈 Grafik Live Candlestick <small style="color:#94a3b8;font-weight:500;">(Geser kiri untuk riwayat)</small></span>
-          <button type="button" class="pro-tools-toggle-btn" id="toggleProToolsBtn" onclick="toggleProChartTools()">⚙️ Indikator</button>
+          <span class="chart-clean-title">📈 Chart Penuh <small style="color:#94a3b8;">(Geser kiri untuk riwayat)</small></span>
+          <div style="display:flex;gap:6px;">
+            <button type="button" class="copy-sig-btn" onclick="copyBrokerSignalSetup()">📋 Salin</button>
+            <button type="button" class="pro-tools-toggle-btn" id="toggleProToolsBtn" onclick="toggleProChartTools()">⚙️ Indikator</button>
+          </div>
         </div>
         <div id="tv-chart"></div>
       </section>
 
-      <!-- TERMINAL SIMULATOR JUAL-BELI TUNGGAL (UANG DEMO Rp 10.000.000) -->
-      <section id="inAppTradeCard" class="glass-panel inapp-trade-card">
+      <!-- SIMULATOR DEMO LATIHAN -->
+      <section id="inAppTradeCard" class="glass-panel inapp-trade-card" data-section="chart">
         <div class="section-head" style="margin-bottom:8px;">
-          <h3>⚡ Simulator Trading Live (Akun Demo)</h3>
+          <h3>⚡ Simulator Uji Rencana (Akun Demo)</h3>
           <span style="font-size:12px;color:#34d399;font-weight:800;" id="activeAccountBalanceText">Saldo Demo: Rp 10.000.000</span>
         </div>
 
         <div style="display:grid;grid-template-columns:1.2fr 0.8fr;gap:8px;margin-bottom:8px;">
           <div>
-            <label for="inAppOrderNominal" style="font-size:11px;color:#94a3b8;display:block;margin-bottom:4px;">Margin Latihan (Rp)</label>
-            <input type="text" id="inAppOrderNominal" inputmode="numeric" value="500.000" style="width:100%;min-height:42px;border-radius:13px;background:rgba(6,9,20,0.9);border:1px solid rgba(129,140,248,0.35);color:#fff;padding:0 12px;font-size:14px;font-weight:700;" />
+            <label for="inAppOrderNominal" style="font-size:11px;color:#94a3b8;display:block;margin-bottom:4px;">Margin Demo (Rp)</label>
+            <input type="text" id="inAppOrderNominal" inputmode="numeric" value="500.000" style="width:100%;min-height:42px;border-radius:13px;background:#08090e;border:1px solid rgba(234,179,8,0.3);color:#fff;padding:0 12px;font-size:14px;font-weight:700;" />
           </div>
           <div>
             <label for="inAppLeverageSelect" style="font-size:11px;color:#94a3b8;display:block;margin-bottom:4px;">Ukuran Lot</label>
-            <select id="inAppLeverageSelect" style="width:100%;min-height:42px;border-radius:13px;background:rgba(6,9,20,0.9);border:1px solid rgba(129,140,248,0.35);color:#fff;padding:0 10px;font-size:12.5px;font-weight:700;">
+            <select id="inAppLeverageSelect" style="width:100%;min-height:42px;border-radius:13px;background:#08090e;border:1px solid rgba(234,179,8,0.3);color:#fff;padding:0 10px;font-size:12.5px;font-weight:700;">
               <option value="0.01">0.01 Lot (Aman)</option>
               <option value="0.05">0.05 Lot</option>
               <option value="0.10">0.10 Lot</option>
-              <option value="0.50">0.50 Lot</option>
             </select>
           </div>
         </div>
 
-        <label style="display:inline-flex;align-items:center;gap:6px;font-size:11px;color:#cbd5e1;margin-bottom:6px;cursor:pointer;">
-          <input type="checkbox" id="autoTpSlCheck" checked />
-          <span>Otomatis tutup & beri tahu saat harga menyentuh Take Profit (TP) atau Stop Loss (SL)</span>
-        </label>
-
         <div class="nominal-chips">
-          <button type="button" class="chip-amt" onclick="setInAppNominal(100000)">Rp 100rb</button>
-          <button type="button" class="chip-amt" onclick="setInAppNominal(500000)">Rp 500rb</button>
-          <button type="button" class="chip-amt" onclick="setInAppNominal(1000000)">Rp 1 Juta</button>
-          <button type="button" class="chip-amt" onclick="resetDemoAccount()">↻ Reset Demo</button>
+          <button type="button" class="chip-amt" onclick="setInAppNominal(100000)">100rb</button>
+          <button type="button" class="chip-amt" onclick="setInAppNominal(500000)">500rb</button>
+          <button type="button" class="chip-amt" onclick="setInAppNominal(1000000)">1 Juta</button>
+          <button type="button" class="chip-amt" onclick="resetDemoAccount()">↻ Reset</button>
         </div>
 
         <div class="order-action-btns">
-          <button type="button" class="btn-order-buy" onclick="executeInAppOrder('BUY')">🟢 BELI (BUY)</button>
-          <button type="button" class="btn-order-sell" onclick="executeInAppOrder('SELL')">🔴 JUAL (SELL)</button>
+          <button type="button" class="btn-order-buy" onclick="executeInAppOrder('BUY')">🟢 SIMULASI BUY</button>
+          <button type="button" class="btn-order-sell" onclick="executeInAppOrder('SELL')">🔴 SIMULASI SELL</button>
         </div>
 
         <div id="inAppOrderFeedback" style="display:none;margin-top:8px;padding:9px 12px;border-radius:12px;font-size:12px;font-weight:700;"></div>
@@ -283,63 +348,60 @@
         <div id="inAppTradeHistory"></div>
       </section>
 
-      <!-- PILAR BROKERS RESMI (TEMPAT EKSEKUSI UANG ASLI) -->
+      <!-- TAB BROKERS & KEMITRAAN IB -->
       <section class="glass-panel brokers-hub-card" data-section="brokers">
         <div class="section-head">
           <h3>🏦 Eksekusi Uang Asli via Broker Resmi</h3>
           <span class="status-badge live">OJK & Bappebti</span>
         </div>
-
-        <p style="font-size:12px;color:#cbd5e1;margin:0 0 10px;line-height:1.5;">
-          Gunakan analisis RadarAI untuk menentukan titik <strong>Entry, TP & SL</strong>, lalu buka posisi uang asli secara aman di aplikasi pialang/bursa resmi di bawah ini:
+        <p style="font-size:12px;color:#cbd5e1;margin:0 0 10px;line-height:1.45;">
+          RadarAI adalah alat baca chart & edukasi. Untuk transaksi uang sungguhan, gunakan pialang/bursa resmi berizin di bawah ini:
         </p>
         <div id="inAppBrokerLinksList" style="display:flex;flex-direction:column;gap:8px;"></div>
       </section>
 
-      <!-- PILAR NEWS & MARKET QUOTES -->
+      <!-- TAB PASAR, QUOTES & BERITA -->
       <section class="trending-strip glass-panel" data-section="trending">
         <div class="section-head">
-          <h3>📰 Market Quotes & Berita Live</h3>
-          <span id="activeSessionBadge" class="status-badge live">● Sesi Pasar</span>
+          <h3>📊 Semua Pasar & Berita Live</h3>
+          <span class="status-badge gold">Real-Time</span>
         </div>
-        <div id="brokerQuotesBoard" class="quotes-board-list">
-          <div class="hint-text">Memuat harga live lintas pasar...</div>
-        </div>
+        <div id="brokerQuotesBoard" class="quotes-board-list"></div>
         <div id="trendingList" style="display:flex;flex-direction:column;gap:6px;margin-top:10px;"></div>
       </section>
     </main>
 
-    <!-- KOLOM KANAN: PENJELASAN MENDALAM, TIM AI, KALENDER EKONOMI, KALKULATOR LOT & AKADEMI -->
+    <!-- KOLOM KANAN: BACAAN AI, KALKULATOR RISIKO & AKADEMI -->
     <aside class="right-panel" data-section="ai">
       <div class="glass-panel ai-card">
-        <div class="ai-header">
-          <div class="ai-badge">🤖 Analisis Detail & Skenario</div>
-          <div class="ai-controls">
-            <button class="voice-btn" id="voiceBtn" onclick="speakAnalysis()">🔊 Suara</button>
-            <label class="mode-switch">
+        <div class="section-head">
+          <h3>🤖 Bacaan Chart & Kesimpulan</h3>
+          <div style="display:flex;gap:6px;align-items:center;">
+            <button type="button" class="copy-sig-btn" onclick="speakAnalysis()">🔊 Suara</button>
+            <label style="font-size:11px;color:#cbd5e1;display:flex;align-items:center;gap:4px;">
               <input type="checkbox" id="proModeToggle" onchange="renderAnalysisUI()" />
-              <span id="modeLabel" class="mode-text">Bahasa Manusia</span>
+              <span id="modeLabel">Bahasa Manusia</span>
             </label>
           </div>
         </div>
 
-        <p id="aiGreetingText" class="ai-message">Menganalisis struktur tren, momentum RSI, dan rasio untung-rugi...</p>
+        <p id="aiGreetingText" style="font-size:12.5px;line-height:1.55;color:#e2e8f0;margin:0 0 10px;">Memuat bacaan chart...</p>
 
         <div class="date-schedule-grid">
           <div class="date-box rise">
-            <span>📈 Skenario Naik</span>
+            <span>🎯 Take Profit</span>
             <strong id="riseDateText">-</strong>
           </div>
           <div class="date-box drop">
-            <span>⚠️ Titik Batal / Risiko</span>
+            <span>🛡️ Stop Loss</span>
             <strong id="dropDateText">-</strong>
           </div>
         </div>
 
         <div class="signal-meter">
           <div class="meter-label">
-            <span>Skor Kekuatan Konfluensi</span>
-            <strong id="bullScoreText" class="mono-num">--%</strong>
+            <span>Skor Syarat Terpenuhi</span>
+            <strong id="bullScoreText" class="mono-num">-</strong>
           </div>
           <div class="meter-track">
             <div id="bullScoreBar" class="meter-fill" style="width:50%;"></div>
@@ -349,42 +411,39 @@
 
       <div class="glass-panel workforce-card">
         <div class="section-head">
-          <h3>🧠 Tim Analis & Gemini AI</h3>
+          <h3>🧠 Konsensus Tim Analis AI</h3>
           <span class="status-badge live">● Aktif</span>
         </div>
-        <div id="aiWorkforceList" class="workforce-list"></div>
+        <div id="aiWorkforceList"></div>
       </div>
 
       <div class="glass-panel econ-calendar-card">
         <div class="section-head">
-          <h3>🗓️ Kalender Ekonomi Global</h3>
+          <h3>🗓️ Kalender Ekonomi</h3>
           <span class="hint-text">WIB</span>
         </div>
         <div id="econCalendarList" class="econ-list"></div>
       </div>
 
-      <!-- KALKULATOR UKURAN LOT & RISIKO AMAN (TANPA DOMPET GANDA) -->
       <div class="glass-panel risk-card">
         <div class="section-head">
-          <h3>📐 Kalkulator Lot & Risiko Aman</h3>
+          <h3>📐 Kalkulator Risiko Bersih</h3>
           <span class="hint-text">Position Sizing</span>
         </div>
-
         <div style="display:grid;grid-template-columns:1.2fr 0.8fr;gap:8px;margin-bottom:8px;">
           <div class="input-group" style="margin:0;">
-            <label for="capitalInput">Total Modal Kamu (Rp)</label>
+            <label for="capitalInput">Modal Kamu (Rp)</label>
             <input type="text" id="capitalInput" inputmode="numeric" value="1.500.000" oninput="calculateRiskReward()" />
           </div>
           <div class="input-group" style="margin:0;">
-            <label for="riskPercentSelect">Maks. Risiko / Trade</label>
-            <select id="riskPercentSelect" onchange="calculateRiskReward()" style="width:100%;min-height:40px;border-radius:999px;background:rgba(6,9,20,0.85);border:1px solid rgba(129,140,248,0.28);color:#fff;padding:0 12px;font-weight:700;">
-              <option value="1">1% (Konservatif)</option>
-              <option value="2" selected>2% (Standar Pro)</option>
-              <option value="5">5% (Agresif)</option>
+            <label for="riskPercentSelect">Maks. Risiko</label>
+            <select id="riskPercentSelect" onchange="calculateRiskReward()" style="width:100%;min-height:40px;border-radius:999px;background:#08090e;border:1px solid rgba(234,179,8,0.3);color:#fff;padding:0 12px;font-weight:700;">
+              <option value="1">1%</option>
+              <option value="2" selected>2%</option>
+              <option value="5">5%</option>
             </select>
           </div>
         </div>
-
         <div class="rr-grid">
           <div class="rr-box profit">
             <span id="tpLabel">Target Untung</span>
@@ -395,24 +454,23 @@
             <strong id="estLossText" class="mono-num">-Rp 0</strong>
           </div>
         </div>
-
-        <div class="rr-verdict" id="rrVerdict">Menghitung ukuran entry aman...</div>
+        <div class="rr-verdict" id="rrVerdict">-</div>
       </div>
 
       <div class="glass-panel academy-mini" data-section="academy">
         <div class="section-head">
-          <h3>🎓 Learning: Akademi Trading</h3>
+          <h3>🎓 Akademi Analisa Teknikal</h3>
           <span id="academyProgressText" class="hint-text">0/8 Level (0%)</span>
         </div>
         <div class="meter-track" style="margin-bottom:10px;">
           <div id="academyProgressBar" class="meter-fill" style="width:0%;"></div>
         </div>
-        <p class="academy-desc">Pelajari candlestick Emas & Forex, manajemen lot, anti-FOMO, hingga kuis tebak arah grafik.</p>
-        <button class="primary-btn" onclick="openAcademyModal(1)">Buka Materi & Kuis →</button>
+        <p style="font-size:11.5px;color:#94a3b8;margin:0 0 10px;">Belajar baca chart dari nol: SNR, Smart Money, EMA 200, Ichimoku, Fibonacci & manajemen risiko.</p>
+        <button class="primary-btn" onclick="openAcademyModal(1)">Mulai Belajar dari Nol →</button>
       </div>
 
       <div class="disclaimer-box">
-        ℹ️ RadarAI adalah kokpit analisis pasar & simulator latihan berbasis data real-time. Eksekusi uang asli dilakukan langsung melalui pialang/bursa resmi berizin OJK & Bappebti.
+        ℹ️ <strong>Alat baca chart • Bukan sinyal dan bukan nasihat investasi.</strong> Keputusan dan risiko transaksi tetap berada di tangan masing-masing pengguna.
       </div>
     </aside>
   </div>

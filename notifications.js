@@ -1,84 +1,65 @@
 /* ==========================================================================
-   RadarAI — notifications.js (v4.0 Proactive Auto-Scanner & Alert System)
-   1. Pemindai Sinyal Otomatis Lintas Pasar (BUY/SELL Kuat & Lonjakan Harga)
-   2. Pemberitahuan & Penutupan Otomatis TP / SL pada Order Aktif
-   3. Alarm Harga Kustom + Notifikasi Layar Kunci HP (ntfy.sh) + Info Risiko
+   RadarAI — notifications.js (Voice Briefing "Halo [Nama]" + Smart Alerts)
+   Membacakan saham/koin/emas yang naik atau turun + notifikasi syarat terpenuhi
    ========================================================================== */
 
 (function () {
-  const DISCLAIMER_KEY = "radarai_disclaimer_accepted_v3";
-  const ALERTS_KEY = "radarai_custom_alerts_v3";
+  const ALERTS_KEY = "radarai_custom_alerts_v4";
   const NTFY_TOPIC_KEY = "radarai_ntfy_topic";
-  const AUTO_SCAN_KEY = "radarai_auto_scan_enabled_v1";
+  const AUTO_VOICE_KEY = "radarai_auto_voice_brief_v1";
 
   const notifiedSignals = new Set();
   const notifiedOrderHits = new Set();
 
-  function isAutoScanEnabled() {
-    return localStorage.getItem(AUTO_SCAN_KEY) !== "false";
-  }
-
-  /* ========================================================================
-     1. MODAL PEMBERITAHUAN RISIKO & KETENTUAN PENGGUNAAN
-     ======================================================================== */
-  window.showLegalDisclaimerModal = function (forceOpen = false) {
-    if (!forceOpen && localStorage.getItem(DISCLAIMER_KEY) === "true") return;
-    if (document.getElementById("legalDisclaimerModal")) return;
-
-    const modal = document.createElement("div");
-    modal.id = "legalDisclaimerModal";
-    modal.style.cssText = `
-      position: fixed; inset: 0; z-index: 10000;
-      background: rgba(5, 8, 17, 0.9); backdrop-filter: blur(10px);
-      -webkit-backdrop-filter: blur(10px);
-      display: flex; align-items: center; justify-content: center; padding: 16px;
-    `;
-    modal.innerHTML = `
-      <div style="
-        max-width: 440px; width: 100%; padding: 20px; border-radius: 20px;
-        background: linear-gradient(170deg, #0f162e 0%, #090d1c 100%);
-        border: 1px solid rgba(129, 140, 248, 0.48);
-        color: #f8fafc; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.82);
-      ">
-        <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;">
-          <span style="font-size:20px;">⚖️</span>
-          <strong style="font-size:15.5px;color:#60a5fa;">Pemberitahuan Risiko & Ketentuan</strong>
-        </div>
-        <p style="font-size:12.5px;line-height:1.55;color:#cbd5e1;margin:0 0 10px;">
-          Selamat datang di <strong>RadarAI</strong>. Harap pahami aturan penggunaan sebelum memulai analisis dan transaksi:
-        </p>
-        <ul style="font-size:12px;line-height:1.55;color:#94a3b8;padding-left:18px;margin:0 0 16px;">
-          <li style="margin-bottom:6px;"><strong>Analisis Objektif, Bukan Jaminan:</strong> Sinyal BUY, SELL, maupun WAIT dihitung dari indikator real-time dan bersifat alat bantu riset teknikal.</li>
-          <li style="margin-bottom:6px;"><strong>Tanggung Jawab Mandiri (DYOR):</strong> Keputusan beli/jual sepenuhnya berada di tangan pengguna.</li>
-          <li><strong>Keamanan Dana:</strong> Order langsung di dalam RadarAI berjalan memakai saldo simulasi real-time, sedangkan dana rupiah riil tetap aman di pialang resmi berizin <strong>OJK / Bappebti</strong>.</li>
-        </ul>
-        <button type="button" onclick="acceptRadarDisclaimer()" style="
-          width: 100%; padding: 12px; border-radius: 14px; border: none;
-          background: linear-gradient(135deg, #2563eb, #6d28d9); color: #ffffff;
-          font-weight: 800; font-size: 13px; cursor: pointer;
-        ">✅ Saya Mengerti & Aktifkan Pemberitahuan</button>
-      </div>
-    `;
-    document.body.appendChild(modal);
+  window.isAutoVoiceBriefEnabled = function () {
+    return localStorage.getItem(AUTO_VOICE_KEY) !== "false";
   };
 
-  window.acceptRadarDisclaimer = function () {
-    localStorage.setItem(DISCLAIMER_KEY, "true");
-    const modal = document.getElementById("legalDisclaimerModal");
-    if (modal) modal.remove();
-
-    if ("Notification" in window && Notification.permission === "default") {
-      Notification.requestPermission().catch(() => {});
+  window.toggleAutoVoiceBrief = function () {
+    const next = !window.isAutoVoiceBriefEnabled();
+    localStorage.setItem(AUTO_VOICE_KEY, String(next));
+    const btn = document.getElementById("toggleAutoVoiceBtn");
+    if (btn) {
+      btn.textContent = next ? "🔊 Suara Auto ON" : "🔇 Suara Auto OFF";
+      btn.style.color = next ? "#facc15" : "#94a3b8";
     }
-    showRadarToast(
-      "🔔 Pemindai Otomatis Aktif",
-      "RadarAI otomatis memantau peluang BUY/SELL, lonjakan harga, dan batas TP/SL."
-    );
+    if (!next && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    } else if (next && typeof window.speakFullVoiceBriefing === "function") {
+      window.speakFullVoiceBriefing();
+    }
   };
 
-  /* ========================================================================
-     2. BANNER NOTIFIKASI OTOMATIS + TOMBOL BUKA ASET + SUARA
-     ======================================================================== */
+  // Fungsi Suara Utama: Menyapa "Halo [Nama]" + Kondisi Pasar + Hasil 5 Mesin
+  window.speakFullVoiceBriefing = function (customSpokenText = null) {
+    if (!("speechSynthesis" in window)) return;
+    const userName = (typeof state !== "undefined" && state.userName) || "Trader";
+    const dailyPulse = document.getElementById("dailyPersonalGreetingText")?.innerText || "";
+    const assetName = (typeof state !== "undefined" && state.assetName) || "pasar aktif";
+    const a = typeof state !== "undefined" ? state.analysis : null;
+
+    let spoken = customSpokenText;
+    if (!spoken) {
+      if (a && a.activeEngineObj) {
+        const eng = a.activeEngineObj;
+        const advice = eng.readyToEnter
+          ? `Syarat terpenuhi ${eng.passedCount} dari ${eng.totalCount}, peluang ${eng.bias === "BUY" ? "naik" : "turun"} terdeteksi.`
+          : `Mesin ${eng.name} baru lolos ${eng.passedCount} dari ${eng.totalCount} syarat, disarankan tunggu konfirmasi dulu.`;
+        spoken = `${dailyPulse || `Halo ${userName}!`} Untuk ${assetName} saat ini, ${advice}`;
+      } else {
+        spoken = dailyPulse || `Halo ${userName}! Selamat datang di RadarAI, sistem pemindai pasar otomatis sudah aktif.`;
+      }
+    }
+
+    try {
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(spoken.replace(/[*#•]/g, ""));
+      u.lang = "id-ID";
+      u.rate = 1.03;
+      window.speechSynthesis.speak(u);
+    } catch {}
+  };
+
   function playPingSound() {
     try {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -98,33 +79,37 @@
     } catch {}
   }
 
-  window.showRadarToast = function (title, message, withSound = false, targetSymbol = null) {
-    if (withSound) playPingSound();
+  window.showRadarToast = function (title, message, withVoice = false, targetSymbol = null) {
+    playPingSound();
+    if (withVoice && window.isAutoVoiceBriefEnabled()) {
+      const userName = (typeof state !== "undefined" && state.userName) || "Trader";
+      window.speakFullVoiceBriefing(`Halo ${userName}! ${title}. ${message}`);
+    }
 
     let toast = document.getElementById("radarLiveToast");
     if (!toast) {
       toast = document.createElement("div");
       toast.id = "radarLiveToast";
       toast.style.cssText = `
-        position: fixed; top: 60px; left: 12px; right: 12px;
+        position: fixed; top: 62px; left: 12px; right: 12px;
         max-width: 430px; margin: 0 auto; z-index: 9999;
         padding: 12px 14px; border-radius: 16px;
-        background: rgba(11, 16, 33, 0.98);
-        border: 1px solid rgba(52, 211, 153, 0.6);
+        background: rgba(13, 15, 22, 0.98);
+        border: 1px solid rgba(250, 204, 21, 0.65);
         color: #f8fafc; font-size: 12px; line-height: 1.45;
-        box-shadow: 0 16px 38px rgba(0, 0, 0, 0.8);
+        box-shadow: 0 16px 38px rgba(0, 0, 0, 0.85);
       `;
       document.body.appendChild(toast);
     }
 
     const jumpBtnHtml = targetSymbol
-      ? `<button type="button" onclick="jumpToNotifiedSymbol('${targetSymbol}')" style="margin-top:7px;padding:5px 11px;border-radius:999px;border:none;background:#10b981;color:#fff;font-size:11px;font-weight:800;cursor:pointer;">📈 Cek Grafik & Eksekusi →</button>`
+      ? `<button type="button" onclick="jumpToNotifiedSymbol('${targetSymbol}')" style="margin-top:7px;padding:5px 12px;border-radius:999px;border:none;background:#eab308;color:#090a0f;font-size:11px;font-weight:800;">📈 Buka Chart →</button>`
       : "";
 
     toast.innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:3px;gap:8px;">
-        <strong style="color:#34d399;font-size:12.5px;">${title}</strong>
-        <button type="button" onclick="this.closest('#radarLiveToast').style.display='none'" style="background:none;border:none;color:#94a3b8;font-size:13px;cursor:pointer;">✕</button>
+        <strong style="color:#facc15;font-size:12.5px;">${title}</strong>
+        <button type="button" onclick="this.closest('#radarLiveToast').style.display='none'" style="background:none;border:none;color:#94a3b8;font-size:13px;">✕</button>
       </div>
       <div style="color:#e2e8f0;">${message}</div>
       ${jumpBtnHtml}
@@ -133,7 +118,7 @@
     clearTimeout(toast._timer);
     toast._timer = setTimeout(() => {
       toast.style.display = "none";
-    }, 7500);
+    }, 8000);
   };
 
   window.jumpToNotifiedSymbol = function (sym) {
@@ -149,10 +134,7 @@
 
     if ("Notification" in window && Notification.permission === "granted") {
       try {
-        new Notification(title, {
-          body: bodyText,
-          icon: "/favicon.jpg",
-        });
+        new Notification(title, { body: bodyText, icon: "/favicon.jpg" });
       } catch {}
     }
 
@@ -167,26 +149,19 @@
   }
 
   /* ========================================================================
-     3. KARTU PUSAT PEMBERITAHUAN & ALARM HARGA (DI TAB NEWS)
+     KARTU PANTAUAN & NOTIFIKASI OTOMATIS (DI TAB PASAR / NEWS)
      ======================================================================== */
   function getAlerts() {
-    try {
-      return JSON.parse(localStorage.getItem(ALERTS_KEY) || "[]");
-    } catch {
-      return [];
-    }
+    try { return JSON.parse(localStorage.getItem(ALERTS_KEY) || "[]"); } catch { return []; }
   }
-
-  function saveAlerts(list) {
-    localStorage.setItem(ALERTS_KEY, JSON.stringify(list));
-  }
+  function saveAlerts(list) { localStorage.setItem(ALERTS_KEY, JSON.stringify(list)); }
 
   function injectNotificationCenterCard() {
     const newsSection = document.querySelector(".trending-strip");
     if (!newsSection || document.getElementById("radarNotificationCard")) return;
 
     const savedTopic = localStorage.getItem(NTFY_TOPIC_KEY) || "radarai-alert-hp";
-    const autoOn = isAutoScanEnabled();
+    const voiceOn = window.isAutoVoiceBriefEnabled();
 
     const card = document.createElement("section");
     card.id = "radarNotificationCard";
@@ -194,52 +169,35 @@
     card.setAttribute("data-section", "trending");
     card.innerHTML = `
       <div class="section-head">
-        <h3>🔔 Pemberitahuan Otomatis & Alarm</h3>
-        <div style="display:flex;gap:6px;">
-          <button type="button" id="toggleAutoScanBtn" onclick="toggleRadarAutoScan()" class="copy-sig-btn" style="color:${autoOn ? "#34d399" : "#94a3b8"};">
-            ${autoOn ? "● Auto Radar ON" : "○ Auto Radar OFF"}
-          </button>
-          <button type="button" onclick="showLegalDisclaimerModal(true)" class="copy-sig-btn">⚖️ Info</button>
-        </div>
+        <h3>🔔 Pantauan Otomatis & Kabar Suara</h3>
+        <button type="button" id="toggleAutoVoiceBtn" onclick="toggleAutoVoiceBrief()" class="copy-sig-btn" style="color:${voiceOn ? "#facc15" : "#94a3b8"};">
+          ${voiceOn ? "🔊 Suara Auto ON" : "🔇 Suara Auto OFF"}
+        </button>
       </div>
 
       <form onsubmit="addRadarPriceAlert(event)" style="display:flex;gap:6px;margin-bottom:8px;">
-        <input type="number" step="any" id="radarAlertTargetInput" placeholder="Pasang alarm target harga aset aktif..." required
-          style="flex:1;min-height:38px;border-radius:999px;background:rgba(6,9,20,0.88);border:1px solid rgba(129,140,248,0.32);color:#fff;padding:0 12px;font-size:12px;" />
-        <button type="submit" style="padding:0 14px;min-height:38px;border-radius:999px;border:none;background:#10b981;color:#fff;font-size:11.5px;font-weight:800;">+ Alarm</button>
+        <input type="number" step="any" id="radarAlertTargetInput" placeholder="Pasang pantauan target harga aset aktif..." required
+          style="flex:1;min-height:38px;border-radius:999px;background:#08090e;border:1px solid rgba(234,179,8,0.3);color:#fff;padding:0 12px;font-size:12px;" />
+        <button type="submit" style="padding:0 14px;min-height:38px;border-radius:999px;border:none;background:#eab308;color:#090a0f;font-size:11.5px;font-weight:800;">+ Pantau</button>
       </form>
 
       <div id="radarActiveAlertsList" style="display:flex;flex-direction:column;gap:5px;margin-bottom:10px;font-size:11.5px;"></div>
 
-      <div style="padding-top:10px;border-top:1px solid rgba(129,140,248,0.18);">
-        <div style="font-size:11.5px;font-weight:700;color:#93c5fd;margin-bottom:5px;">📲 Alarm Layar Kunci HP 24 Jam (ntfy.sh)</div>
+      <div style="padding-top:10px;border-top:1px solid rgba(234,179,8,0.18);">
+        <div style="font-size:11.5px;font-weight:700;color:#facc15;margin-bottom:5px;">📲 Kabar Masuk ke HP (ntfy.sh)</div>
         <div style="display:flex;gap:6px;">
           <input type="text" id="radarNtfyTopicInput" value="${savedTopic}" placeholder="Nama topic ntfy..."
-            style="flex:1;min-height:36px;border-radius:999px;background:rgba(6,9,20,0.88);border:1px solid rgba(129,140,248,0.3);color:#fff;padding:0 12px;font-size:11.5px;" />
-          <button type="button" onclick="testRadarPhoneNotification()" style="padding:0 12px;min-height:36px;border-radius:999px;border:none;background:#2563eb;color:#fff;font-size:11px;font-weight:800;">Tes HP</button>
+            style="flex:1;min-height:36px;border-radius:999px;background:#08090e;border:1px solid rgba(234,179,8,0.3);color:#fff;padding:0 12px;font-size:11.5px;" />
+          <button type="button" onclick="testRadarPhoneNotification()" style="padding:0 12px;min-height:36px;border-radius:999px;border:none;background:#eab308;color:#090a0f;font-size:11px;font-weight:800;">Tes Kabar</button>
         </div>
         <div id="radarNtfyHint" style="font-size:10.5px;color:#94a3b8;margin-top:5px;">
-          Pasang aplikasi gratis <strong>ntfy</strong> di HP lalu subscribe topic di atas untuk menerima sinyal otomatis meskipun aplikasi ditutup.
+          Pasang aplikasi gratis <strong>ntfy</strong> di Play Store lalu subscribe topic di atas agar kabar syarat terpenuhi masuk ke HP.
         </div>
       </div>
     `;
     newsSection.insertAdjacentElement("afterend", card);
     renderAlertsList();
   }
-
-  window.toggleRadarAutoScan = function () {
-    const next = !isAutoScanEnabled();
-    localStorage.setItem(AUTO_SCAN_KEY, String(next));
-    const btn = document.getElementById("toggleAutoScanBtn");
-    if (btn) {
-      btn.textContent = next ? "● Auto Radar ON" : "○ Auto Radar OFF";
-      btn.style.color = next ? "#34d399" : "#94a3b8";
-    }
-    showRadarToast(
-      next ? "🔔 Auto Radar Diaktifkan" : "🔕 Auto Radar Dijeda",
-      next ? "Pemindai sinyal otomatis kembali memantau pasar." : "Notifikasi otomatis dijeda sementara."
-    );
-  };
 
   window.addRadarPriceAlert = function (e) {
     e.preventDefault();
@@ -261,7 +219,7 @@
     saveAlerts(list);
     if (inp) inp.value = "";
     renderAlertsList();
-    showRadarToast("✅ Alarm Dipasang", `Pemberitahuan otomatis akan muncul saat ${state.assetName} menyentuh ${target}.`);
+    showRadarToast("✅ Pantauan Dipasang", `Kabar suara & notifikasi akan muncul saat ${state.assetName} menyentuh ${target}.`);
   };
 
   window.removeRadarAlert = function (id) {
@@ -274,13 +232,13 @@
     if (!box) return;
     const active = getAlerts().filter((a) => !a.triggered);
     if (!active.length) {
-      box.innerHTML = `<span style="color:#94a3b8;">Belum ada alarm harga kustom dipasang.</span>`;
+      box.innerHTML = `<span style="color:#94a3b8;">Belum ada pantauan harga khusus.</span>`;
       return;
     }
     box.innerHTML = active
       .map(
         (a) => `
-        <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 10px;border-radius:10px;background:rgba(15,23,42,0.85);border:1px solid rgba(129,140,248,0.2);">
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 10px;border-radius:10px;background:#0d0f17;border:1px solid rgba(234,179,8,0.2);">
           <span>🔔 <strong>${a.name}</strong> (${a.dir === "above" ? "naik ke" : "turun ke"} ${a.target})</span>
           <button type="button" onclick="removeRadarAlert(${a.id})" style="background:none;border:none;color:#fb7185;font-weight:800;">✕</button>
         </div>`
@@ -298,90 +256,66 @@
       await Notification.requestPermission().catch(() => {});
     }
 
+    const userName = (typeof state !== "undefined" && state.userName) || "Trader";
     pushSystemNotification(
-      "RadarAI: Tes Pemberitahuan Berhasil!",
-      `Sinyal otomatis siap dikirim ke HP melalui channel ${topic}.`
+      `AnalisMarket • Kabar untuk ${userName}`,
+      `Syarat pantauan terpenuhi! Notifikasi suara dan layar kunci HP aktif di channel ${topic}.`
     );
     if (hint) {
       hint.innerHTML = `✅ <strong style="color:#34d399;">Terkirim!</strong> Cek notifikasi di HP pada topic <strong>${topic}</strong>.`;
     }
   };
 
-  /* ========================================================================
-     4. PEMANTAU OTOMATIS REAL-TIME (TP/SL ORDER + ALARM + RADAR PELUANG)
-     ======================================================================== */
   function monitorLiveAlertsAndOrders() {
     if (typeof state === "undefined" || !state.lastCandles?.length) return;
     const livePrice = state.lastCandles[state.lastCandles.length - 1].close;
     if (!livePrice || livePrice <= 0) return;
 
-    // A. Cek Alarm Harga Kustom
     const alerts = getAlerts();
-    let alertChanged = false;
+    let changed = false;
     for (const al of alerts) {
       if (al.triggered || al.symbol !== state.symbol) continue;
-      const hit =
-        (al.dir === "above" && livePrice >= al.target) ||
-        (al.dir === "below" && livePrice <= al.target);
+      const hit = (al.dir === "above" && livePrice >= al.target) || (al.dir === "below" && livePrice <= al.target);
       if (hit) {
         al.triggered = true;
-        alertChanged = true;
-        pushSystemNotification(`⏰ Alarm Harga: ${al.name}`, `Harga menyentuh target ${al.target}!`, al.symbol);
+        changed = true;
+        pushSystemNotification(`⏰ Pantauan Tercapai: ${al.name}`, `Harga menyentuh target ${al.target}!`, al.symbol);
       }
     }
-    if (alertChanged) {
+    if (changed) {
       saveAlerts(alerts);
       renderAlertsList();
     }
 
-    // B. Cek Order Aktif In-App yang Menyentuh TP atau SL (Auto-Close jika dicentang)
     try {
       const positions = JSON.parse(localStorage.getItem("radarai_positions_v3") || "[]");
       const autoCloseEnabled = document.getElementById("autoTpSlCheck")?.checked !== false;
-
       for (const pos of positions) {
         if (pos.symbol !== state.symbol || notifiedOrderHits.has(pos.id)) continue;
-        const hitTp =
-          (pos.side === "BUY" && livePrice >= pos.tpPrice) ||
-          (pos.side === "SELL" && livePrice <= pos.tpPrice);
-        const hitSl =
-          (pos.side === "BUY" && livePrice <= pos.slPrice) ||
-          (pos.side === "SELL" && livePrice >= pos.slPrice);
+        const hitTp = (pos.side === "BUY" && livePrice >= pos.tpPrice) || (pos.side === "SELL" && livePrice <= pos.tpPrice);
+        const hitSl = (pos.side === "BUY" && livePrice <= pos.slPrice) || (pos.side === "SELL" && livePrice >= pos.slPrice);
 
         if (hitTp) {
           notifiedOrderHits.add(pos.id);
-          if (autoCloseEnabled && typeof window.closeInAppPosition === "function") {
-            window.closeInAppPosition(pos.id);
-          }
-          pushSystemNotification(
-            `🎯 Take Profit (TP) Tercapai!`,
-            `Order ${pos.side} ${pos.name} mencapai target profit${autoCloseEnabled ? " dan otomatis dikunci ke saldo" : ""}.`
-          );
+          if (autoCloseEnabled && typeof window.closeInAppPosition === "function") window.closeInAppPosition(pos.id);
+          pushSystemNotification(`🎯 Take Profit Tercapai`, `Order ${pos.side} ${pos.name} mencapai target profit.`);
         } else if (hitSl) {
           notifiedOrderHits.add(pos.id);
-          if (autoCloseEnabled && typeof window.closeInAppPosition === "function") {
-            window.closeInAppPosition(pos.id);
-          }
-          pushSystemNotification(
-            `🛡️ Stop Loss (SL) Tersentuh`,
-            `Order ${pos.side} ${pos.name} menyentuh batas aman kerugian${autoCloseEnabled ? " dan otomatis ditutup" : ""}.`
-          );
+          if (autoCloseEnabled && typeof window.closeInAppPosition === "function") window.closeInAppPosition(pos.id);
+          pushSystemNotification(`🛡️ Stop Loss Tersentuh`, `Order ${pos.side} ${pos.name} menyentuh batas aman.`);
         }
       }
     } catch {}
   }
 
-  // Pemindai Otomatis Peluang BUY/SELL & Lonjakan Pasar Lintas Aset
+  // Pemindai Lintas Pasar Otomatis (Memberi Tahu Saham/Kripto/Emas yang Naik/Turun atau Lolos 8/9 Syarat)
   async function runProactiveMarketScanner() {
-    if (!isAutoScanEnabled() || typeof fetchUniversalCandles !== "function" || typeof runMarketAnalysis !== "function") {
-      return;
-    }
-
+    if (typeof fetchUniversalCandles !== "function" || typeof runMarketAnalysis !== "function") return;
     const watchlist = [
       { symbol: "GC=F", name: "XAU/USD (Emas Dunia)", isStock: true, currency: "USD" },
-      { symbol: "EURUSD=X", name: "EUR/USD", isStock: true, currency: "USD" },
-      { symbol: "BTCUSDT", name: "BTC/USD (Bitcoin)", isStock: false, currency: "USD" },
-      { symbol: "SOLUSDT", name: "SOL/USD (Solana)", isStock: false, currency: "USD" },
+      { symbol: "BTCUSDT", name: "Bitcoin (BTC)", isStock: false, currency: "USD" },
+      { symbol: "SOLUSDT", name: "Solana (SOL)", isStock: false, currency: "USD" },
+      { symbol: "BBCA.JK", name: "Saham BBCA", isStock: true, currency: "IDR" },
     ];
 
     for (const item of watchlist) {
@@ -390,32 +324,23 @@
         if (!data || !data.candles || data.candles.length < 22) continue;
 
         const analysis = runMarketAnalysis(data.candles, item, "Trader");
-        const sigKey = `${item.symbol}_${analysis.action}`;
+        const bestEng = analysis.engines?.list?.find((e) => e.readyToEnter);
+        const sigKey = `${item.symbol}_${bestEng?.id || "SURGE"}`;
 
-        // Kirim pemberitahuan otomatis jika ada sinyal BUY/SELL valid (Skor >= 66% & R:R >= 1.4)
-        if ((analysis.action === "BUY" || analysis.action === "SELL") && analysis.score >= 66 && analysis.rrRatio >= 1.4) {
-          if (!notifiedSignals.has(sigKey)) {
-            notifiedSignals.add(sigKey);
-            pushSystemNotification(
-              `⚡ Sinyal Otomatis: ${analysis.actionLabel}`,
-              `${item.name} di ${analysis.entryFormatted} • TP ${analysis.tpFormatted} • SL ${analysis.slFormatted} (R:R ${analysis.rrRatio}:1).`,
-              item.symbol
-            );
-            break;
-          }
-        }
-
-        // Kirim pemberitahuan jika terjadi lonjakan harga harian tajam >= 2.8%
-        const surgeKey = `${item.symbol}_SURGE`;
-        if (Math.abs(data.changePct) >= 2.8 && !notifiedSignals.has(surgeKey)) {
-          notifiedSignals.add(surgeKey);
-          const dir = data.changePct >= 0 ? `naik tajam +${data.changePct}%` : `turun tajam ${data.changePct}%`;
-          showRadarToast(
-            `🚨 Radar Volatilitas Pasar`,
-            `${item.name} ${dir}. Cek level Entry & Stop Loss sebelum transaksi.`,
-            true,
+        if (bestEng && !notifiedSignals.has(sigKey)) {
+          notifiedSignals.add(sigKey);
+          pushSystemNotification(
+            `Syarat Terpenuhi (${bestEng.passedCount}/${bestEng.totalCount}) • ${item.name}`,
+            `Mesin ${bestEng.name} mendeteksi peluang ${bestEng.bias === "BUY" ? "NAIK" : "TURUN"} di ${bestEng.entryFmt}.`,
             item.symbol
           );
+          break;
+        }
+
+        if (Math.abs(data.changePct) >= 2.2 && !notifiedSignals.has(`${item.symbol}_MOVE`)) {
+          notifiedSignals.add(`${item.symbol}_MOVE`);
+          const arah = data.changePct >= 0 ? `naik +${data.changePct}%` : `turun ${data.changePct}%`;
+          showRadarToast(`Kabar Pasar • ${item.name}`, `${item.name} hari ini sedang ${arah}. Cek kondisi syarat di chart.`, true, item.symbol);
           break;
         }
       } catch {}
@@ -423,10 +348,9 @@
   }
 
   window.addEventListener("DOMContentLoaded", () => {
-    showLegalDisclaimerModal(false);
     injectNotificationCenterCard();
     setInterval(monitorLiveAlertsAndOrders, 2500);
-    setTimeout(runProactiveMarketScanner, 6000);
+    setTimeout(runProactiveMarketScanner, 7000);
     setInterval(runProactiveMarketScanner, 60000);
   });
 })();
