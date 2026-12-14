@@ -1,4 +1,4 @@
-const CACHE_NAME = "radarai-v31-clear-voice-beginner";
+const CACHE_NAME = "radarai-v32-exness-intel-5in1";
 const ASSETS = [
   "./",
   "./index.html",

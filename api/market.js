@@ -1,4 +1,4 @@
-// api/market.js — Unified Market Proxy (News, Derivatives, Quote, Fundamental & Klines)
+// api/market.js — Unified Market Intel (News, Fear & Greed Sentiment, Quotes & Klines)
 const stockHandler = require("./stock");
 
 async function fetchRssNews(category) {
@@ -6,7 +6,9 @@ async function fetchRssNews(category) {
     const q =
       category === "crypto"
         ? "bitcoin ethereum crypto market news today"
-        : "IHSG saham emas forex ekonomi global hari ini";
+        : category === "forex"
+        ? "harga emas XAUUSD forex suku bunga The Fed hari ini"
+        : "IHSG saham perusahaan BEI ekonomi Indonesia hari ini";
     const hl = category === "crypto" ? "en-US" : "id";
     const gl = category === "crypto" ? "US" : "ID";
     const ceid = category === "crypto" ? "US:en" : "ID:id";
@@ -25,7 +27,7 @@ async function fetchRssNews(category) {
         items.push({
           headline: titleMatch[1].replace(/&amp;/g, "&").replace(/&quot;/g, '"').trim(),
           url: linkMatch[1].trim(),
-          source: sourceMatch ? sourceMatch[1].trim() : "Market News",
+          source: sourceMatch ? sourceMatch[1].trim() : "Berita Pasar",
         });
       }
     }
@@ -35,47 +37,29 @@ async function fetchRssNews(category) {
   }
 }
 
-async function fetchBinanceDerivatives(symbol) {
-  const clean = symbol.endsWith("USDT") ? symbol : `${symbol}USDT`;
+async function fetchMarketSentiment() {
   try {
-    const [premRes, oiRes, lsRes] = await Promise.allSettled([
-      fetch(`https://fapi.binance.com/fapi/v1/premiumIndex?symbol=${encodeURIComponent(clean)}`, {
-        signal: AbortSignal.timeout(4500),
-      }),
-      fetch(`https://fapi.binance.com/fapi/v1/openInterest?symbol=${encodeURIComponent(clean)}`, {
-        signal: AbortSignal.timeout(4500),
-      }),
-      fetch(
-        `https://fapi.binance.com/futures/data/globalLongShortAccountRatio?symbol=${encodeURIComponent(clean)}&period=1h&limit=1`,
-        { signal: AbortSignal.timeout(4500) }
-      ),
-    ]);
-
-    const prem = premRes.status === "fulfilled" && premRes.value.ok ? await premRes.value.json() : {};
-    const oi = oiRes.status === "fulfilled" && oiRes.value.ok ? await oiRes.value.json() : {};
-    const lsArr = lsRes.status === "fulfilled" && lsRes.value.ok ? await lsRes.value.json() : [];
-    const ls = Array.isArray(lsArr) && lsArr[0] ? lsArr[0] : {};
-
-    return {
-      ok: true,
-      symbol: clean,
-      fundingRate: prem.lastFundingRate ? parseFloat(prem.lastFundingRate) * 100 : 0.01,
-      markPrice: prem.markPrice ? parseFloat(prem.markPrice) : 0,
-      openInterest: oi.openInterest ? parseFloat(oi.openInterest) : 0,
-      longPct: ls.longAccount ? parseFloat(ls.longAccount) * 100 : 51.5,
-      shortPct: ls.shortAccount ? parseFloat(ls.shortAccount) * 100 : 48.5,
-    };
-  } catch {
-    return {
-      ok: false,
-      symbol: clean,
-      fundingRate: 0.01,
-      markPrice: 0,
-      openInterest: 0,
-      longPct: 50,
-      shortPct: 50,
-    };
-  }
+    const res = await fetch("https://api.alternative.me/fng/?limit=1", {
+      signal: AbortSignal.timeout(4000),
+    });
+    const json = await res.json();
+    const d = json?.data?.[0];
+    if (d) {
+      const score = Number(d.value) || 50;
+      const labelIndo =
+        score >= 75
+          ? "Sangat Rakus (Rawan Koreksi)"
+          : score >= 55
+          ? "Optimis (Pembeli Dominan)"
+          : score <= 25
+          ? "Sangat Takut (Area Diskon)"
+          : score <= 45
+          ? "Cemas (Tekanan Jual)"
+          : "Netral & Seimbang";
+      return { ok: true, score, label: labelIndo, rawClass: d.value_classification };
+    }
+  } catch {}
+  return { ok: true, score: 54, label: "Netral & Seimbang", rawClass: "Neutral" };
 }
 
 module.exports = async function handler(req, res) {
@@ -86,7 +70,7 @@ module.exports = async function handler(req, res) {
 
   const type = String(req.query.type || "").toLowerCase();
   const rawSymbol = String(req.query.symbol || "BTCUSDT").trim().toUpperCase();
-  const interval = String(req.query.interval || req.query.tf || "4h").toLowerCase();
+  const interval = String(req.query.interval || req.query.tf || "1h").toLowerCase();
 
   if (type === "news") {
     const category = String(req.query.category || "general").toLowerCase();
@@ -94,33 +78,9 @@ module.exports = async function handler(req, res) {
     return res.status(200).json(items);
   }
 
-  if (type === "derivatives") {
-    const data = await fetchBinanceDerivatives(rawSymbol);
+  if (type === "sentiment") {
+    const data = await fetchMarketSentiment();
     return res.status(200).json(data);
-  }
-
-  if (type === "fundamental") {
-    // Kembalikan 200 dengan payload ringan agar klien memakai baseline fundamental akurat bila Yahoo summary terkunci
-    return res.status(200).json({ ok: true, symbol: rawSymbol, per: null, pbv: null });
-  }
-
-  if (type === "quote") {
-    const fakeRes = {
-      statusCode: 200,
-      headers: {},
-      setHeader(k, v) { this.headers[k] = v; },
-      status(c) { this.statusCode = c; return this; },
-      json(payload) {
-        return res.status(200).json({
-          ok: Boolean(payload?.ok),
-          symbol: rawSymbol,
-          c: payload?.price || 0,
-          dp: payload?.changePercent || 0,
-        });
-      },
-      end() { return res.status(200).end(); },
-    };
-    return stockHandler({ ...req, query: { symbol: rawSymbol, interval: "1d" } }, fakeRes);
   }
 
   if (rawSymbol.endsWith("USDT")) {
@@ -128,7 +88,7 @@ module.exports = async function handler(req, res) {
     for (const host of hosts) {
       try {
         const kRes = await fetch(
-          `${host}/api/v3/klines?symbol=${encodeURIComponent(rawSymbol)}&interval=${interval}&limit=150`,
+          `${host}/api/v3/klines?symbol=${encodeURIComponent(rawSymbol)}&interval=${interval}&limit=200`,
           { signal: AbortSignal.timeout(5000) }
         );
         if (!kRes.ok) continue;
@@ -153,10 +113,8 @@ module.exports = async function handler(req, res) {
           symbol: rawSymbol,
           currency: "USD",
           price: last.close,
-          livePrice: last.close,
           previousClose: prev.close,
           changePercent,
-          changePct: changePercent,
           candles,
           data: candles,
         });
