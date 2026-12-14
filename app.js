@@ -1,5 +1,5 @@
 // =========================================================================
-// APP.JS — RadarAI (AnalisMarket Edition: Login Sapaan Suara + 5 Mesin + 7 TF + IB Hub)
+// APP.JS — RadarAI (AnalisMarket UI/UX + Live Candlesticks + Deep History + Broker Shortcut)
 // =========================================================================
 
 const USER_NAME_KEY = "radarai_user_display_name_v2";
@@ -7,6 +7,7 @@ const PARTNER_LINKS_KEY = "radarai_partner_links_v1";
 const PARTNER_CLICKS_KEY = "radarai_partner_clicks_v1";
 const PARTNER_ADMIN_PIN = "090927";
 
+// Broker & Bursa Resmi untuk Jalan Pintas Eksekusi Uang Asli
 const BROKER_PARTNERS = [
   {
     id: "finex",
@@ -66,8 +67,7 @@ const BROKER_PARTNERS = [
 
 let remotePartnerLinks = {};
 let remotePartnerClicks = {};
-let activeBrokerFilter = "matched";
-let brokerHeaderTapCount = 0;
+let brokerTapCounter = 0;
 
 const state = {
   userName: localStorage.getItem(USER_NAME_KEY) || "",
@@ -78,12 +78,13 @@ const state = {
   currency: "USD",
   timeframe: "1h",
   activeEngine: "fibonacci",
-  chartMode: "candle",
   lastCandles: [],
   analysis: null,
-  showIndicators: true,
-  showBB: true,
-  showFibo: true,
+  showVolume: true,
+  showZones: true,
+  showStructure: true,
+  showLevels: true,
+  showPatterns: true,
 };
 
 const IDX_TICKERS = [
@@ -110,30 +111,21 @@ const SYMBOL_ALIASES = {
 
 let chart = null;
 let candleSeries = null;
-let liveAreaSeries = null;
 let volumeSeries = null;
 let ema9Series = null;
 let ema21Series = null;
-let bbUpperSeries = null;
-let bbLowerSeries = null;
-let supportLine = null;
-let resistanceLine = null;
-let fiboPriceLines = [];
+let entryLine = null;
+let slLine = null;
+let tpLine = null;
+let fiboLines = [];
 
-let rsiChart = null;
-let rsiLineSeries = null;
-let macdChart = null;
-let macdLineSeries = null;
-let macdSignalSeries = null;
-let macdHistSeries = null;
-
-let binanceWs = null;
-let deferredInstallPrompt = null;
+let liveStreamWs = null;
+let livePollTimer = null;
 let historyLoading = false;
 const historyExhausted = new Set();
 
 // =========================================================================
-// 1. GERBANG LOGIN & SAPAAN PERSONAL ("HALO [NAMA]" + SUARA OTOMATIS)
+// 1. GERBANG LOGIN & SAPAAN SUARA PERSONAL ("HALO [NAMA]")
 // =========================================================================
 function checkAndShowLoginGate() {
   const gate = document.getElementById("userLoginGate");
@@ -163,10 +155,7 @@ window.submitQuickNameLogin = function (e) {
   e.preventDefault();
   const inp = document.getElementById("gateNameInput");
   const val = String(inp?.value || "").trim();
-  if (!val) {
-    alert("Ketik nama panggilanmu dulu supaya aplikasi bisa menyapamu dengan suara.");
-    return;
-  }
+  if (!val) return;
   applyUserIdentityToUI(val);
   const gate = document.getElementById("userLoginGate");
   if (gate) gate.style.display = "none";
@@ -192,7 +181,6 @@ window.promptChangeUserName = function () {
 
 async function loadDailyGreetingPulse(speakNow = false) {
   const greetBox = document.getElementById("dailyPersonalGreetingText");
-  const pulseChips = document.getElementById("dailyMarketPulseChips");
   const timeEl = document.getElementById("topGreetingTimeLabel");
 
   const hourWib = (new Date().getUTCHours() + 7) % 24;
@@ -202,14 +190,14 @@ async function loadDailyGreetingPulse(speakNow = false) {
 
   const user = state.userName || "Trader";
   if (greetBox) {
-    greetBox.innerHTML = `${timeGreet}, <strong>Halo ${user}</strong>! Memeriksa saham, emas, dan kripto yang naik atau turun hari ini...`;
+    greetBox.innerHTML = `${timeGreet}, <strong>Halo ${user}</strong>! Memeriksa saham, emas & kripto hari ini...`;
   }
 
   const targets = [
-    { symbol: "BTCUSDT", label: "Bitcoin", spokenLabel: "Bitcoin", cur: "USD" },
-    { symbol: "GC=F", label: "Emas XAU", spokenLabel: "Emas", cur: "USD" },
-    { symbol: "BBCA.JK", label: "Saham BBCA", spokenLabel: "saham BBCA", cur: "IDR" },
-    { symbol: "EURUSD=X", label: "EUR/USD", spokenLabel: "Euro Dolar", cur: "USD" },
+    { symbol: "BTCUSDT", label: "Bitcoin", spoken: "Bitcoin" },
+    { symbol: "GC=F", label: "Emas XAU", spoken: "Emas" },
+    { symbol: "BBCA.JK", label: "Saham BBCA", spoken: "saham BBCA" },
+    { symbol: "EURUSD=X", label: "EUR/USD", spoken: "Euro Dolar" },
   ];
 
   const results = await Promise.all(
@@ -222,218 +210,29 @@ async function loadDailyGreetingPulse(speakNow = false) {
   const valid = results.filter((r) => r.price > 0);
   if (valid.length > 0) {
     const htmlParts = valid.map((r) => {
-      const arah = r.chg >= 0 ? `naik <strong style="color:#34d399;">+${r.chg.toFixed(2)}%</strong>` : `turun <strong style="color:#fb7185;">${r.chg.toFixed(2)}%</strong>`;
+      const arah = r.chg >= 0
+        ? `naik <strong style="color:#34d399;">+${r.chg.toFixed(2)}%</strong>`
+        : `turun <strong style="color:#fb7185;">${r.chg.toFixed(2)}%</strong>`;
       return `${r.label} ${arah}`;
     });
     const spokenParts = valid.map((r) => {
       const arah = r.chg >= 0 ? `naik ${r.chg.toFixed(1)} persen` : `turun ${Math.abs(r.chg).toFixed(1)} persen`;
-      return `${r.spokenLabel} ${arah}`;
+      return `${r.spoken} ${arah}`;
     });
 
     if (greetBox) {
-      greetBox.innerHTML = `👋 ${timeGreet}, <strong>Halo ${user}</strong>! Hari ini ${htmlParts.join(", ")}.`;
+      greetBox.innerHTML = `${timeGreet}, <strong>Halo ${user}</strong>! Hari ini ${htmlParts.join(", ")}.`;
     }
 
-    if (pulseChips) {
-      pulseChips.innerHTML = valid
-        .map((r) => {
-          const up = r.chg >= 0;
-          return `<button type="button" onclick="selectQuoteInstrument('${r.symbol}')" style="padding:5px 10px;border-radius:999px;border:1px solid ${up ? "rgba(52,211,153,0.4)" : "rgba(251,113,133,0.4)"};background:#0a0b10;color:#fff;font-size:11px;font-weight:700;white-space:nowrap;">
-            ${r.label}: <span style="color:${up ? "#34d399" : "#fb7185"};">${up ? "+" : ""}${r.chg.toFixed(2)}%</span>
-          </button>`;
-        })
-        .join("");
-    }
-
-    const spokenGreeting = `Halo ${user}! ${timeGreet}. Kabar pasar hari ini: ${spokenParts.join(", ")}.`;
+    const spokenText = `Halo ${user}! ${timeGreet}. Kabar pasar hari ini: ${spokenParts.join(", ")}.`;
     if (speakNow && typeof window.speakFullVoiceBriefing === "function") {
-      window.speakFullVoiceBriefing(spokenGreeting);
+      window.speakFullVoiceBriefing(spokenText);
     }
   }
 }
 
 // =========================================================================
-// 2. SISTEM KEMITRAAN BROKER (INTRODUCING BROKER / AFILIASI)
-// =========================================================================
-function getSavedPartnerLinks() {
-  try { return JSON.parse(localStorage.getItem(PARTNER_LINKS_KEY) || "{}"); } catch { return {}; }
-}
-function getSavedPartnerClicks() {
-  try { return JSON.parse(localStorage.getItem(PARTNER_CLICKS_KEY) || "{}"); } catch { return {}; }
-}
-
-function resolvePartnerUrl(partner) {
-  const localLinks = getSavedPartnerLinks();
-  const rawUrl = (remotePartnerLinks[partner.id] || localLinks[partner.id] || partner.partnerUrl || partner.defaultUrl).trim();
-  const isAffiliateSet = Boolean((remotePartnerLinks[partner.id] || localLinks[partner.id] || partner.partnerUrl || "").trim());
-  try {
-    const u = new URL(rawUrl);
-    if (!u.searchParams.has("utm_source")) {
-      u.searchParams.set("utm_source", "radarai");
-      u.searchParams.set("utm_medium", "ib_partner");
-    }
-    return { url: u.toString(), isAffiliateSet };
-  } catch {
-    return { url: rawUrl || partner.defaultUrl, isAffiliateSet };
-  }
-}
-
-function initPartnerFirebaseSync() {
-  try {
-    const dbRef = typeof fbDb !== "undefined" && fbDb ? fbDb : window.firebase?.database?.();
-    if (!dbRef) return;
-    dbRef.ref("partner_links").on("value", (snap) => {
-      const val = snap.val();
-      if (val && typeof val === "object") {
-        remotePartnerLinks = val;
-        localStorage.setItem(PARTNER_LINKS_KEY, JSON.stringify(val));
-        renderInAppBrokerLinks();
-      }
-    });
-    dbRef.ref("partner_stats").on("value", (snap) => {
-      const val = snap.val();
-      if (val && typeof val === "object") remotePartnerClicks = val;
-    });
-  } catch {}
-}
-
-window.trackPartnerReferralClick = function (partnerId) {
-  const clicks = getSavedPartnerClicks();
-  clicks[partnerId] = (Number(clicks[partnerId]) || 0) + 1;
-  localStorage.setItem(PARTNER_CLICKS_KEY, JSON.stringify(clicks));
-  try {
-    const dbRef = typeof fbDb !== "undefined" && fbDb ? fbDb : window.firebase?.database?.();
-    if (dbRef) dbRef.ref(`partner_stats/${partnerId}`).transaction((cur) => (Number(cur) || 0) + 1);
-  } catch {}
-};
-
-window.setBrokerTabFilter = function (filterMode) {
-  activeBrokerFilter = filterMode;
-  renderInAppBrokerLinks();
-};
-
-function renderInAppBrokerLinks() {
-  const box = document.getElementById("inAppBrokerLinksList");
-  if (!box) return;
-
-  let filtered = BROKER_PARTNERS;
-  if (activeBrokerFilter === "matched") {
-    filtered = BROKER_PARTNERS.filter((b) => b.categories.includes(state.cat));
-    if (!filtered.length) filtered = BROKER_PARTNERS;
-  } else if (activeBrokerFilter !== "all") {
-    filtered = BROKER_PARTNERS.filter((b) => b.categories.includes(activeBrokerFilter));
-  }
-
-  const filterTabs = [
-    { id: "matched", label: "Sesuai Aset" },
-    { id: "all", label: "Semua Mitra" },
-    { id: "commodity", label: "Emas & Forex" },
-    { id: "crypto", label: "Kripto" },
-    { id: "stock", label: "Saham IDX" },
-  ];
-
-  const tabsHtml = `
-    <div style="display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;scrollbar-width:none;">
-      ${filterTabs
-        .map(
-          (t) => `<button type="button" onclick="setBrokerTabFilter('${t.id}')" style="flex:0 0 auto;padding:5px 11px;border-radius:999px;border:1px solid ${
-            activeBrokerFilter === t.id ? "#facc15" : "rgba(234,179,8,0.25)"
-          };background:${activeBrokerFilter === t.id ? "#facc15" : "#0d0f17"};color:${
-            activeBrokerFilter === t.id ? "#090a0f" : "#cbd5e1"
-          };font-size:11px;font-weight:800;">${t.label}</button>`
-        )
-        .join("")}
-    </div>
-  `;
-
-  const cardsHtml = filtered
-    .map((p) => {
-      const { url, isAffiliateSet } = resolvePartnerUrl(p);
-      return `
-        <a href="${url}" target="_blank" rel="noopener noreferrer" onclick="trackPartnerReferralClick('${p.id}')"
-           style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px;border-radius:15px;background:#0f111a;border:1px solid rgba(234,179,8,0.28);text-decoration:none;color:#ffffff;">
-          <div style="min-width:0;">
-            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:3px;">
-              <strong style="font-size:13.5px;color:#ffffff;">${p.name}</strong>
-              <span style="font-size:10px;padding:2px 7px;border-radius:999px;background:rgba(16,185,129,0.2);color:#34d399;font-weight:800;">${p.regulator}</span>
-              ${isAffiliateSet ? `<span style="font-size:10px;padding:2px 7px;border-radius:999px;background:rgba(234,179,8,0.22);color:#facc15;font-weight:800;">✓ Mitra Resmi</span>` : ""}
-            </div>
-            <span style="display:block;font-size:11.5px;color:#cbd5e1;line-height:1.4;">${p.desc}</span>
-          </div>
-          <span style="padding:7px 12px;border-radius:999px;background:linear-gradient(135deg,#eab308,#f59e0b);color:#090a0f;font-size:11px;font-weight:800;white-space:nowrap;flex-shrink:0;">
-            Buka ↗
-          </span>
-        </a>`;
-    })
-    .join("");
-
-  box.innerHTML = `${tabsHtml}${cardsHtml}`;
-}
-
-window.openPartnerAffiliateManager = function () {
-  let modal = document.getElementById("partnerManagerModal");
-  if (!modal) {
-    modal = document.createElement("div");
-    modal.id = "partnerManagerModal";
-    modal.className = "modal-backdrop";
-    modal.onclick = (e) => { if (e.target === modal) modal.style.display = "none"; };
-    document.body.appendChild(modal);
-  }
-
-  const savedLinks = getSavedPartnerLinks();
-  const localClicks = getSavedPartnerClicks();
-  const rowsHtml = BROKER_PARTNERS.map((p) => {
-    const curVal = remotePartnerLinks[p.id] || savedLinks[p.id] || p.partnerUrl || "";
-    const clicks = Math.max(Number(remotePartnerClicks[p.id]) || 0, Number(localClicks[p.id]) || 0);
-    return `
-      <div style="padding:10px;border-radius:12px;background:#0a0b10;border:1px solid rgba(234,179,8,0.25);">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;">
-          <strong style="font-size:12.5px;color:#fff;">${p.name}</strong>
-          <span style="font-size:11px;color:#34d399;font-weight:800;">👆 ${clicks} Klik</span>
-        </div>
-        <input type="url" data-partner-id="${p.id}" value="${curVal}" placeholder="Tempel link IB / Referral ${p.name}..."
-          style="width:100%;min-height:38px;border-radius:10px;background:#121520;border:1px solid rgba(234,179,8,0.3);color:#fff;padding:0 10px;font-size:12px;" />
-      </div>
-    `;
-  }).join("");
-
-  modal.style.display = "flex";
-  modal.innerHTML = `
-    <div class="modal-window glass-panel" style="max-width:480px;">
-      <div class="modal-top-bar">
-        <strong style="font-size:14.5px;color:#facc15;">🤝 Pengelola Link Kemitraan Broker (IB)</strong>
-        <button type="button" class="close-modal-btn" onclick="document.getElementById('partnerManagerModal').style.display='none'">✕ Tutup</button>
-      </div>
-      <div class="modal-body-scroll" style="display:flex;flex-direction:column;gap:10px;">
-        ${rowsHtml}
-        <button type="button" onclick="savePartnerAffiliateLinks()" class="gold-cta-btn">💾 Simpan Semua Link Mitra</button>
-      </div>
-    </div>
-  `;
-};
-
-window.savePartnerAffiliateLinks = async function () {
-  const inputs = document.querySelectorAll("#partnerManagerModal input[data-partner-id]");
-  const updated = {};
-  inputs.forEach((inp) => {
-    const id = inp.dataset.partnerId;
-    const val = inp.value.trim();
-    if (id && val) updated[id] = val;
-  });
-  localStorage.setItem(PARTNER_LINKS_KEY, JSON.stringify(updated));
-  remotePartnerLinks = updated;
-  try {
-    const dbRef = typeof fbDb !== "undefined" && fbDb ? fbDb : window.firebase?.database?.();
-    if (dbRef) await dbRef.ref("partner_links").set(updated);
-  } catch {}
-  renderInAppBrokerLinks();
-  const modal = document.getElementById("partnerManagerModal");
-  if (modal) modal.style.display = "none";
-  showOrderToast("✅ Link kemitraan broker berhasil disimpan!");
-};
-
-// =========================================================================
-// 3. GRAFIK CANDLESTICK + ZOOM IDEAL + GESER RIWAYAT LAMA
+// 2. GRAFIK CANDLESTICK REAL-TIME + SCROLL RIWAYAT LAMA TAK TERBATAS
 // =========================================================================
 function initChart() {
   const container = document.getElementById("tv-chart");
@@ -441,9 +240,9 @@ function initChart() {
 
   chart = LightweightCharts.createChart(container, {
     width: container.clientWidth || 340,
-    height: window.innerWidth < 768 ? 285 : 380,
+    height: window.innerWidth < 768 ? 305 : 400,
     layout: {
-      background: { type: "solid", color: "transparent" },
+      background: { type: "solid", color: "#090a0f" },
       textColor: "#94a3b8",
       fontFamily: "'JetBrains Mono', monospace",
     },
@@ -452,6 +251,17 @@ function initChart() {
       horzLines: { color: "rgba(255, 255, 255, 0.04)" },
     },
     crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
+    handleScroll: {
+      mouseWheel: true,
+      pressedMouseMove: true,
+      horzTouchDrag: true,
+      vertTouchDrag: false,
+    },
+    handleScale: {
+      axisPressedMouseMove: true,
+      mouseWheel: true,
+      pinch: true,
+    },
     rightPriceScale: {
       borderColor: "rgba(234, 179, 8, 0.22)",
       autoScale: true,
@@ -463,7 +273,7 @@ function initChart() {
       secondsVisible: false,
       rightOffset: 8,
       barSpacing: window.innerWidth < 768 ? 7 : 9,
-      minBarSpacing: 3,
+      minBarSpacing: 2.5,
     },
   });
 
@@ -476,61 +286,80 @@ function initChart() {
     wickDownColor: "#f43f5e",
   });
 
-  liveAreaSeries = chart.addAreaSeries({
-    topColor: "rgba(234, 179, 8, 0.35)",
-    bottomColor: "rgba(234, 179, 8, 0.0)",
-    lineColor: "#facc15",
-    lineWidth: 2,
-    visible: false,
+  ema9Series = chart.addLineSeries({
+    color: "#38bdf8",
+    lineWidth: 1.6,
+    priceLineVisible: false,
+    lastValueVisible: false,
   });
 
-  ema9Series = chart.addLineSeries({ color: "#38bdf8", lineWidth: 1.6, priceLineVisible: false, lastValueVisible: false });
-  ema21Series = chart.addLineSeries({ color: "#facc15", lineWidth: 1.8, priceLineVisible: false, lastValueVisible: false });
-  bbUpperSeries = chart.addLineSeries({ color: "rgba(168, 85, 247, 0.65)", lineWidth: 1, lineStyle: 3, priceLineVisible: false, lastValueVisible: false });
-  bbLowerSeries = chart.addLineSeries({ color: "rgba(168, 85, 247, 0.65)", lineWidth: 1, lineStyle: 3, priceLineVisible: false, lastValueVisible: false });
+  ema21Series = chart.addLineSeries({
+    color: "#facc15",
+    lineWidth: 1.8,
+    priceLineVisible: false,
+    lastValueVisible: false,
+  });
 
-  volumeSeries = chart.addHistogramSeries({ priceFormat: { type: "volume" }, priceScaleId: "" });
-  volumeSeries.priceScale().applyOptions({ scaleMargins: { top: 0.85, bottom: 0 } });
+  volumeSeries = chart.addHistogramSeries({
+    priceFormat: { type: "volume" },
+    priceScaleId: "",
+  });
+  volumeSeries.priceScale().applyOptions({ scaleMargins: { top: 0.84, bottom: 0 } });
 
-  injectProControls(container);
-  initSubCharts(container);
   attachInfiniteHistoryScroll();
 
   if ("ResizeObserver" in window) {
     new ResizeObserver(() => {
       if (container.clientWidth > 0 && chart) {
-        chart.applyOptions({ width: container.clientWidth, height: window.innerWidth < 768 ? 285 : 380 });
-        if (rsiChart) rsiChart.applyOptions({ width: container.clientWidth });
-        if (macdChart) macdChart.applyOptions({ width: container.clientWidth });
+        chart.applyOptions({
+          width: container.clientWidth,
+          height: window.innerWidth < 768 ? 305 : 400,
+        });
       }
     }).observe(container);
   }
 }
 
-function showRecentBars(customBars) {
+window.showRecentBars = function (customBars) {
   if (!chart || !state.lastCandles.length) return;
   const n = state.lastCandles.length;
-  const visibleCount = customBars || (window.innerWidth < 768 ? 55 : 90);
-  chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, n - visibleCount), to: n + 5 });
-}
+  const visibleCount = customBars || (window.innerWidth < 768 ? 55 : 85);
+  chart.timeScale().setVisibleLogicalRange({
+    from: Math.max(0, n - visibleCount),
+    to: n + 5,
+  });
+};
 
+// Muat riwayat lilin lebih lama secara otomatis saat grafik digeser ke kiri
 function attachInfiniteHistoryScroll() {
   if (!chart) return;
   chart.timeScale().subscribeVisibleLogicalRangeChange(async (range) => {
     if (!range || historyLoading || !state.lastCandles.length) return;
-    if (range.from > 20 || state.lastCandles.length > 5000) return;
+    if (range.from > 45 || state.lastCandles.length > 6000) return;
 
     const key = `${state.symbol}_${state.timeframe}`;
-    if (historyExhausted.has(key) || !state.symbol.endsWith("USDT")) {
+    if (historyExhausted.has(key)) return;
+
+    // Kripto (*USDT) maupun Emas (GC=F -> PAXGUSDT) sama-sama mendukung pagination mundur 1000 lilin
+    const binancePair = state.symbol.endsWith("USDT")
+      ? state.symbol
+      : state.symbol === "GC=F"
+      ? "PAXGUSDT"
+      : null;
+
+    if (!binancePair) {
       historyExhausted.add(key);
       return;
     }
 
     historyLoading = true;
+    const statusBadge = document.getElementById("apiStatusBadge");
+    if (statusBadge) statusBadge.textContent = "⏳ Memuat riwayat lama...";
+
     try {
       const oldestSec = state.lastCandles[0].time;
       const res = await fetch(
-        `https://data-api.binance.vision/api/v3/klines?symbol=${encodeURIComponent(state.symbol)}&interval=${state.timeframe}&limit=1000&endTime=${oldestSec * 1000 - 1}`
+        `https://data-api.binance.vision/api/v3/klines?symbol=${binancePair}&interval=${state.timeframe}&limit=1000&endTime=${oldestSec * 1000 - 1}`
       );
       if (!res.ok) return;
       const rows = await res.json();
@@ -544,7 +373,11 @@ function attachInfiniteHistoryScroll() {
       const older = normalizeCandles(
         rows.map((r) => ({
           time: Math.floor(Number(r[0]) / 1000),
-          open: parseFloat(r[1]), high: parseFloat(r[2]), low: parseFloat(r[3]), close: parseFloat(r[4]), volume: parseFloat(r[5]),
+          open: parseFloat(r[1]),
+          high: parseFloat(r[2]),
+          low: parseFloat(r[3]),
+          close: parseFloat(r[4]),
+          volume: parseFloat(r[5]),
         }))
       );
 
@@ -555,8 +388,7 @@ function attachInfiniteHistoryScroll() {
         state.lastCandles = merged;
 
         candleSeries.setData(merged.map(({ time, open, high, low, close }) => ({ time, open, high, low, close })));
-        if (liveAreaSeries) liveAreaSeries.setData(merged.map((c) => ({ time: c.time, value: c.close })));
-        if (volumeSeries) {
+        if (state.showVolume && volumeSeries) {
           volumeSeries.setData(
             merged.map((c) => ({
               time: c.time,
@@ -565,92 +397,171 @@ function attachInfiniteHistoryScroll() {
             }))
           );
         }
-        renderIndicators(merged);
+        renderChartOverlays(merged);
+
         if (beforeRange && addedCount > 0) {
-          chart.timeScale().setVisibleLogicalRange({ from: beforeRange.from + addedCount, to: beforeRange.to + addedCount });
+          chart.timeScale().setVisibleLogicalRange({
+            from: beforeRange.from + addedCount,
+            to: beforeRange.to + addedCount,
+          });
         }
       }
     } catch {} finally {
       historyLoading = false;
+      if (statusBadge) {
+        statusBadge.textContent = `● Live (${state.lastCandles.length} lilin)`;
+      }
     }
   });
 }
 
-function injectProControls(chartEl) {
-  if (document.getElementById("indicatorControlBar")) return;
-  const bar = document.createElement("div");
-  bar.id = "indicatorControlBar";
-  bar.innerHTML = `
-    <button type="button" class="active" onclick="setChartVisualMode('candle', this)">🕯️ Lilin</button>
-    <button type="button" onclick="setChartVisualMode('line', this)">📈 Garis</button>
-    <button type="button" id="toggleIndBtn" class="active" onclick="toggleChartIndicators()">EMA</button>
-    <button type="button" id="toggleBBBtn" class="active" onclick="toggleBollingerBands()">Bollinger</button>
-    <button type="button" id="toggleFiboBtn" class="active" onclick="toggleFibonacciLevels()">Fibonacci</button>
-    <button type="button" onclick="showRecentBars()">🎯 Fokus</button>
-    <button type="button" onclick="scanCurrentRadarChartWithAI()">📸 Scan Vision</button>
-  `;
-  chartEl.parentNode.insertBefore(bar, chartEl);
+// =========================================================================
+// 3. STREAMING REAL-TIME (LILIN BERGERAK TIAP DETIK DI SEMUA ASET)
+// =========================================================================
+function stopAllLiveStreams() {
+  if (liveStreamWs) {
+    try {
+      liveStreamWs.onclose = null;
+      liveStreamWs.close();
+    } catch {}
+    liveStreamWs = null;
+  }
+  if (livePollTimer) {
+    clearInterval(livePollTimer);
+    livePollTimer = null;
+  }
 }
 
-function initSubCharts(mainEl) {
-  const anchor = document.getElementById("chartWrapper") || mainEl;
-  if (!document.getElementById("rsiChartWrapper")) {
-    const rsiWrap = document.createElement("div");
-    rsiWrap.id = "rsiChartWrapper";
-    rsiWrap.className = "glass-panel";
-    rsiWrap.style.padding = "10px 12px 4px";
-    rsiWrap.innerHTML = `
-      <div style="display:flex;justify-content:space-between;font-size:11px;color:#94a3b8;margin-bottom:4px;">
-        <strong>RSI Wilder (14)</strong>
-        <span id="rsiSubStatusText" style="font-weight:700;color:#facc15;">-</span>
-      </div>
-      <div id="tv-rsi-chart" style="width:100%;height:90px;"></div>
-    `;
-    anchor.insertAdjacentElement("afterend", rsiWrap);
+function applyIncomingLiveTick(newPrice, candleTimeSec = null, openP = null, highP = null, lowP = null, volP = null) {
+  if (!state.lastCandles.length || !Number.isFinite(newPrice) || newPrice <= 0) return;
 
-    rsiChart = LightweightCharts.createChart(document.getElementById("tv-rsi-chart"), {
-      width: mainEl.clientWidth || 320,
-      height: 90,
-      layout: { background: { type: "solid", color: "transparent" }, textColor: "#64748b", fontSize: 10 },
-      grid: { vertLines: { color: "rgba(255,255,255,0.03)" }, horzLines: { color: "rgba(255,255,255,0.03)" } },
-      rightPriceScale: { borderColor: "rgba(255,255,255,0.08)" },
-      timeScale: { borderColor: "rgba(255,255,255,0.08)", timeVisible: true },
-    });
-    rsiLineSeries = rsiChart.addLineSeries({ color: "#facc15", lineWidth: 2, priceLineVisible: false });
-    rsiLineSeries.createPriceLine({ price: 70, color: "rgba(244,63,94,0.6)", lineStyle: 2, title: "70" });
-    rsiLineSeries.createPriceLine({ price: 30, color: "rgba(16,185,129,0.6)", lineStyle: 2, title: "30" });
+  const lastIdx = state.lastCandles.length - 1;
+  const cur = { ...state.lastCandles[lastIdx] };
+  const oldClose = cur.close;
+
+  if (candleTimeSec && candleTimeSec > cur.time) {
+    const freshCandle = {
+      time: candleTimeSec,
+      open: openP || newPrice,
+      high: Math.max(highP || newPrice, newPrice),
+      low: Math.min(lowP || newPrice, newPrice),
+      close: newPrice,
+      volume: volP || 0,
+    };
+    state.lastCandles.push(freshCandle);
+    if (candleSeries) candleSeries.update(freshCandle);
+  } else {
+    cur.close = newPrice;
+    if (openP) cur.open = openP;
+    cur.high = Math.max(cur.high, highP || newPrice, newPrice);
+    cur.low = Math.min(cur.low, lowP || newPrice, newPrice);
+    if (volP != null) cur.volume = volP;
+    state.lastCandles[lastIdx] = cur;
+    if (candleSeries) {
+      candleSeries.update({
+        time: cur.time,
+        open: cur.open,
+        high: cur.high,
+        low: cur.low,
+        close: cur.close,
+      });
+    }
+    if (state.showVolume && volumeSeries) {
+      volumeSeries.update({
+        time: cur.time,
+        value: cur.volume,
+        color: cur.close >= cur.open ? "rgba(16,185,129,0.28)" : "rgba(244,63,94,0.28)",
+      });
+    }
   }
 
-  if (!document.getElementById("macdChartWrapper")) {
-    const macdWrap = document.createElement("div");
-    macdWrap.id = "macdChartWrapper";
-    macdWrap.className = "glass-panel";
-    macdWrap.style.padding = "10px 12px 4px";
-    macdWrap.innerHTML = `
-      <div style="display:flex;justify-content:space-between;font-size:11px;color:#94a3b8;margin-bottom:4px;">
-        <strong>MACD (12, 26, 9)</strong>
-        <span id="macdStatusText" style="font-weight:700;">-</span>
-      </div>
-      <div id="tv-macd-chart" style="width:100%;height:95px;"></div>
-    `;
-    document.getElementById("rsiChartWrapper").insertAdjacentElement("afterend", macdWrap);
-
-    macdChart = LightweightCharts.createChart(document.getElementById("tv-macd-chart"), {
-      width: mainEl.clientWidth || 320,
-      height: 95,
-      layout: { background: { type: "solid", color: "transparent" }, textColor: "#64748b", fontSize: 10 },
-      grid: { vertLines: { color: "rgba(255,255,255,0.03)" }, horzLines: { color: "rgba(255,255,255,0.03)" } },
-      rightPriceScale: { borderColor: "rgba(255,255,255,0.08)" },
-      timeScale: { borderColor: "rgba(255,255,255,0.08)", timeVisible: true },
-    });
-    macdHistSeries = macdChart.addHistogramSeries({ priceLineVisible: false, lastValueVisible: false });
-    macdLineSeries = macdChart.addLineSeries({ color: "#38bdf8", lineWidth: 1.8, priceLineVisible: false });
-    macdSignalSeries = macdChart.addLineSeries({ color: "#f59e0b", lineWidth: 1.8, priceLineVisible: false });
+  // Update harga utama + kedip hijau/merah setiap ada perubahan harga
+  const priceFmt = formatAssetPrice(newPrice, state.currency);
+  const priceEl = document.getElementById("livePrice");
+  if (priceEl) {
+    priceEl.textContent = priceFmt;
+    if (newPrice > oldClose) priceEl.style.color = "#34d399";
+    else if (newPrice < oldClose) priceEl.style.color = "#fb7185";
+    clearTimeout(priceEl._flash);
+    priceEl._flash = setTimeout(() => {
+      priceEl.style.color = "#ffffff";
+    }, 320);
   }
+
+  const heroPrice = document.getElementById("heroCardPrice");
+  if (heroPrice && state.symbol === (heroPrice.dataset.symbol || state.symbol)) {
+    heroPrice.textContent = priceFmt;
+  }
+}
+
+function startLiveFeedForActiveSymbol() {
+  stopAllLiveStreams();
+  const sym = state.symbol;
+  const tf = state.timeframe;
+
+  // Jalur 1: WebSocket Real-Time (@kline + @trade) untuk Kripto & Emas (PAXGUSDT)
+  const wsPair = sym.endsWith("USDT") ? sym.toLowerCase() : sym === "GC=F" ? "paxgusdt" : null;
+  if (wsPair) {
+    const validTf = ["1m", "5m", "15m", "30m", "1h", "4h", "1d"].includes(tf) ? tf : "1h";
+    const wsUrl = `wss://data-stream.binance.vision/stream?streams=${wsPair}@kline_${validTf}/${wsPair}@trade`;
+    try {
+      liveStreamWs = new WebSocket(wsUrl);
+      liveStreamWs.onmessage = (ev) => {
+        try {
+          const pkt = JSON.parse(ev.data);
+          const stream = pkt.stream || "";
+          const d = pkt.data;
+          if (!d) return;
+
+          if (stream.includes("@kline_") && d.k) {
+            const k = d.k;
+            applyIncomingLiveTick(
+              parseFloat(k.c),
+              Math.floor(k.t / 1000),
+              parseFloat(k.o),
+              parseFloat(k.h),
+              parseFloat(k.l),
+              parseFloat(k.v)
+            );
+          } else if (stream.endsWith("@trade") && d.p) {
+            applyIncomingLiveTick(parseFloat(d.p));
+          }
+        } catch {}
+      };
+      liveStreamWs.onclose = () => {
+        if (state.symbol === sym && state.timeframe === tf && !document.hidden) {
+          setTimeout(() => {
+            if (!liveStreamWs && state.symbol === sym) startLiveFeedForActiveSymbol();
+          }, 2500);
+        }
+      };
+    } catch {}
+    return;
+  }
+
+  // Jalur 2: Live Polling Cepat (8 detik) untuk Forex, Indeks & Saham IDX
+  livePollTimer = setInterval(async () => {
+    if (document.hidden || state.symbol !== sym) return;
+    try {
+      if (sym.endsWith("=X")) {
+        const pair = sym.replace("=X", "");
+        const base = pair.slice(0, 3), quote = pair.slice(3, 6);
+        const r = await fetch(`https://open.er-api.com/v6/latest/${base}`);
+        const j = await r.json();
+        const rate = Number(j?.rates?.[quote]);
+        if (rate > 0) applyIncomingLiveTick(rate);
+      } else {
+        const res = await fetch(`/api/stock?symbol=${encodeURIComponent(sym)}&interval=${encodeURIComponent(tf)}`);
+        const json = await res.json();
+        const liveP = Number(json?.price || json?.livePrice);
+        if (liveP > 0) applyIncomingLiveTick(liveP);
+      }
+    } catch {}
+  }, 8000);
 }
 
 // =========================================================================
-// 4. PENGAMBIL DATA UNIVERSAL (1000 CANDLE KRIPTO + MULTI-SOURCE GLOBAL)
+// 4. PENGAMBIL DATA HISTORIS & LIVE LINTAS PASAR
 // =========================================================================
 function normalizeCandles(list) {
   const seen = new Set();
@@ -675,26 +586,39 @@ function normalizeCandles(list) {
 }
 
 async function fetchUniversalCandles(symbol, tf) {
-  if (symbol.endsWith("USDT")) {
+  // 1. Kripto (*USDT) & Emas (GC=F -> PAXGUSDT) langsung ambil 1.000 lilin real-time
+  const binanceSym = symbol.endsWith("USDT") ? symbol : symbol === "GC=F" ? "PAXGUSDT" : null;
+  if (binanceSym) {
+    const validTf = ["1m", "5m", "15m", "30m", "1h", "4h", "1d"].includes(tf) ? tf : "1h";
     for (const host of ["https://data-api.binance.vision", "https://api1.binance.com"]) {
       try {
-        const res = await fetch(`${host}/api/v3/klines?symbol=${encodeURIComponent(symbol)}&interval=${tf}&limit=1000`);
+        const res = await fetch(`${host}/api/v3/klines?symbol=${binanceSym}&interval=${validTf}&limit=1000`);
         if (!res.ok) continue;
         const rows = await res.json();
         if (!Array.isArray(rows) || rows.length < 5) continue;
         const candles = normalizeCandles(
           rows.map((r) => ({
             time: Math.floor(Number(r[0]) / 1000),
-            open: parseFloat(r[1]), high: parseFloat(r[2]), low: parseFloat(r[3]), close: parseFloat(r[4]), volume: parseFloat(r[5]),
+            open: parseFloat(r[1]),
+            high: parseFloat(r[2]),
+            low: parseFloat(r[3]),
+            close: parseFloat(r[4]),
+            volume: parseFloat(r[5]),
           }))
         );
         const last = candles[candles.length - 1].close;
         const prev = candles[candles.length - 2].close;
-        return { price: last, changePct: +(((last - prev) / prev) * 100).toFixed(2), source: "Live Binance", candles };
+        return {
+          price: last,
+          changePct: +(((last - prev) / prev) * 100).toFixed(2),
+          source: symbol === "GC=F" ? "Live Gold XAU" : "Live Crypto",
+          candles,
+        };
       } catch {}
     }
   }
 
+  // 2. Server Backend (/api/stock)
   try {
     const res = await fetch(`/api/stock?symbol=${encodeURIComponent(symbol)}&interval=${encodeURIComponent(tf)}`);
     if (res.ok) {
@@ -705,39 +629,19 @@ async function fetchUniversalCandles(symbol, tf) {
         return {
           price: liveP,
           changePct: Number(json.changePercent ?? json.changePct) || 0,
-          source: json.source || "Twelve Data Live",
+          source: json.source || "Live Market",
           candles,
         };
       }
     }
   } catch {}
 
-  if (symbol === "GC=F") {
-    try {
-      const bTf = ["15m", "1h", "4h", "1d"].includes(tf) ? tf : "1h";
-      const res = await fetch(`https://data-api.binance.vision/api/v3/klines?symbol=PAXGUSDT&interval=${bTf}&limit=500`);
-      if (res.ok) {
-        const rows = await res.json();
-        const candles = normalizeCandles(
-          rows.map((r) => ({
-            time: Math.floor(Number(r[0]) / 1000),
-            open: parseFloat(r[1]), high: parseFloat(r[2]), low: parseFloat(r[3]), close: parseFloat(r[4]), volume: parseFloat(r[5]),
-          }))
-        );
-        if (candles.length >= 5) {
-          const last = candles[candles.length - 1].close;
-          const prev = candles[candles.length - 2].close;
-          return { price: last, changePct: +(((last - prev) / prev) * 100).toFixed(2), source: "Live Bullion XAU", candles };
-        }
-      }
-    } catch {}
-  }
-
+  // 3. Fallback Forex (2 Tahun Riwayat Frankfurter ECB + Spot Rate Live)
   if (symbol.endsWith("=X")) {
     try {
       const pair = symbol.replace("=X", "");
       const base = pair.slice(0, 3), quote = pair.slice(3, 6);
-      const end = new Date(), start = new Date(Date.now() - 180 * 86400 * 1000);
+      const end = new Date(), start = new Date(Date.now() - 730 * 86400 * 1000);
       const fmt = (d) => d.toISOString().slice(0, 10);
       const [hRes, sRes] = await Promise.allSettled([
         fetch(`https://api.frankfurter.app/${fmt(start)}..${fmt(end)}?from=${base}&to=${quote}`),
@@ -780,18 +684,15 @@ async function fetchUniversalCandles(symbol, tf) {
 }
 
 async function loadMarketData() {
-  stopBinanceWebSocket();
+  stopAllLiveStreams();
   const badge = document.getElementById("apiStatusBadge");
   if (badge) badge.textContent = "● Memuat Live...";
   if (typeof updateFavoriteButtonUI === "function") updateFavoriteButtonUI();
-  renderInAppBrokerLinks();
 
   const data = await fetchUniversalCandles(state.symbol, state.timeframe);
   if (data && data.candles.length >= 4) {
     applyChartData(data.candles, data.source, data.price, data.changePct);
-    if (!state.isStock && state.symbol.endsWith("USDT")) {
-      connectBinanceWebSocket(state.symbol, state.timeframe);
-    }
+    startLiveFeedForActiveSymbol();
     return;
   }
 
@@ -829,40 +730,30 @@ function applyChartData(candles, sourceLabel, livePrice, changePct) {
     changeEl.className = `change-pill ${pct >= 0 ? "positive" : "negative"}`;
   }
 
-  // Update Kartu Hero di Beranda
   const heroAsset = document.getElementById("heroCardAssetName");
   const heroPrice = document.getElementById("heroCardPrice");
   const heroChg = document.getElementById("heroCardChange");
   if (heroAsset) heroAsset.textContent = state.assetName;
-  if (heroPrice) heroPrice.textContent = priceFmt;
+  if (heroPrice) {
+    heroPrice.textContent = priceFmt;
+    heroPrice.dataset.symbol = state.symbol;
+  }
   if (heroChg) {
     heroChg.textContent = chgText;
     heroChg.style.color = pct >= 0 ? "#34d399" : "#fb7185";
   }
 
-  if (candleSeries) candleSeries.setData(candles.map(({ time, open, high, low, close }) => ({ time, open, high, low, close })));
-  if (liveAreaSeries) liveAreaSeries.setData(candles.map((c) => ({ time: c.time, value: c.close })));
-  if (volumeSeries) {
-    volumeSeries.setData(
-      candles.map((c) => ({
-        time: c.time,
-        value: c.volume,
-        color: c.close >= c.open ? "rgba(16,185,129,0.28)" : "rgba(244,63,94,0.28)",
-      }))
-    );
+  if (candleSeries) {
+    candleSeries.setData(candles.map(({ time, open, high, low, close }) => ({ time, open, high, low, close })));
   }
 
-  renderIndicators(candles);
+  renderChartOverlays(candles);
   renderAnalysisUI();
-  renderInAppBrokerLinks();
-  renderInAppPositions();
-  calculateRiskReward();
-
   showRecentBars();
 }
 
 // =========================================================================
-// 5. INDIKATOR & 5 MESIN ANALISIS JUJUR (SNR, SMC, EMA 200, ICHIMOKU, FIBO)
+// 5. OVERLAY GRAFIK (volume, zona, struktur, level, pola lilin) & 5 MESIN
 // =========================================================================
 function computeEMASeries(candles, period) {
   if (!candles.length) return [];
@@ -874,133 +765,82 @@ function computeEMASeries(candles, period) {
   });
 }
 
-function computeBollinger(candles, period = 20, mult = 2) {
-  const upper = [], lower = [];
-  for (let i = period - 1; i < candles.length; i++) {
-    let sum = 0;
-    for (let j = 0; j < period; j++) sum += candles[i - j].close;
-    const sma = sum / period;
-    let sq = 0;
-    for (let j = 0; j < period; j++) sq += Math.pow(candles[i - j].close - sma, 2);
-    const sd = Math.sqrt(sq / period);
-    upper.push({ time: candles[i].time, value: sma + mult * sd });
-    lower.push({ time: candles[i].time, value: sma - mult * sd });
-  }
-  return { upper, lower };
-}
-
-function computeRsiSeries(candles, period = 14) {
-  if (candles.length <= period) return [];
-  const res = [];
-  let g = 0, l = 0;
-  for (let i = 1; i <= period; i++) {
-    const d = candles[i].close - candles[i - 1].close;
-    if (d >= 0) g += d; else l -= d;
-  }
-  let ag = g / period, al = l / period;
-  res.push({ time: candles[period].time, value: al === 0 ? 100 : 100 - 100 / (1 + ag / al) });
-  for (let i = period + 1; i < candles.length; i++) {
-    const d = candles[i].close - candles[i - 1].close;
-    ag = (ag * (period - 1) + (d > 0 ? d : 0)) / period;
-    al = (al * (period - 1) + (d < 0 ? -d : 0)) / period;
-    res.push({ time: candles[i].time, value: al === 0 ? 100 : 100 - 100 / (1 + ag / al) });
-  }
-  return res;
-}
-
-function computeMacdSeries(candles) {
-  const e12 = computeEMASeries(candles, 12);
-  const e26 = computeEMASeries(candles, 26);
-  const macdLine = candles.map((c, i) => ({ time: c.time, value: e12[i].value - e26[i].value }));
-  const k9 = 2 / 10;
-  let sig = macdLine[0]?.value || 0;
-  const signalLine = macdLine.map((m, i) => {
-    if (i > 0) sig = m.value * k9 + sig * (1 - k9);
-    return { time: m.time, value: sig };
-  });
-  const hist = macdLine.map((m, i) => {
-    const d = m.value - signalLine[i].value;
-    return { time: m.time, value: d, color: d >= 0 ? "rgba(16,185,129,0.65)" : "rgba(244,63,94,0.65)" };
-  });
-  return { macdLine, signalLine, hist };
-}
-
-function renderIndicators(candles) {
-  if (!ema9Series || !ema21Series) return;
-  if (state.showIndicators) {
-    ema9Series.setData(computeEMASeries(candles, 9));
-    ema21Series.setData(computeEMASeries(candles, 21));
-  } else {
-    ema9Series.setData([]);
-    ema21Series.setData([]);
-  }
-
-  if (bbUpperSeries && bbLowerSeries) {
-    if (state.showBB && candles.length >= 20) {
-      const bb = computeBollinger(candles);
-      bbUpperSeries.setData(bb.upper);
-      bbLowerSeries.setData(bb.lower);
-    } else {
-      bbUpperSeries.setData([]);
-      bbLowerSeries.setData([]);
+function detectPatterns(candles) {
+  const markers = [];
+  for (let i = 2; i < candles.length; i++) {
+    const prev = candles[i - 1], curr = candles[i];
+    const body = Math.abs(curr.close - curr.open);
+    const range = curr.high - curr.low;
+    if (range <= 0) continue;
+    const lowerWick = Math.min(curr.open, curr.close) - curr.low;
+    const upperWick = curr.high - Math.max(curr.open, curr.close);
+    if (prev.close < prev.open && curr.close > curr.open && curr.close >= prev.open && curr.open <= prev.close) {
+      markers.push({ time: curr.time, position: "belowBar", color: "#10b981", shape: "arrowUp", text: "Engulf" });
+    } else if (lowerWick >= body * 2.1 && upperWick <= body * 0.6 && prev.close < prev.open) {
+      markers.push({ time: curr.time, position: "belowBar", color: "#facc15", shape: "circle", text: "Hammer" });
     }
   }
-
-  drawFibonacciLevels(candles);
-
-  if (rsiLineSeries && candles.length > 15) {
-    const rData = computeRsiSeries(candles);
-    rsiLineSeries.setData(rData);
-    if (rsiChart) rsiChart.timeScale().fitContent();
-    const lastR = rData[rData.length - 1]?.value || 50;
-    const rTxt = document.getElementById("rsiSubStatusText");
-    if (rTxt) rTxt.textContent = `${lastR.toFixed(1)}`;
-  }
-
-  if (macdLineSeries && candles.length > 26) {
-    const m = computeMacdSeries(candles);
-    macdHistSeries.setData(m.hist);
-    macdLineSeries.setData(m.macdLine);
-    macdSignalSeries.setData(m.signalLine);
-    if (macdChart) macdChart.timeScale().fitContent();
-    const lastH = m.hist[m.hist.length - 1]?.value || 0;
-    const mTxt = document.getElementById("macdStatusText");
-    if (mTxt) {
-      mTxt.textContent = lastH >= 0 ? "Bullish" : "Bearish";
-      mTxt.style.color = lastH >= 0 ? "#34d399" : "#fb7185";
-    }
-  }
+  return markers.slice(-10);
 }
 
-function drawSupportResistanceLines(sup, res) {
+function renderChartOverlays(candles) {
   if (!candleSeries) return;
-  if (supportLine) try { candleSeries.removePriceLine(supportLine); } catch {}
-  if (resistanceLine) try { candleSeries.removePriceLine(resistanceLine); } catch {}
-  if (state.chartMode === "line" || !sup || !res) return;
 
-  resistanceLine = candleSeries.createPriceLine({ price: res, color: "#10b981", lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: "TP / Atap" });
-  supportLine = candleSeries.createPriceLine({ price: sup, color: "#f43f5e", lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: "SL / Lantai" });
+  if (volumeSeries) {
+    if (state.showVolume) {
+      volumeSeries.setData(
+        candles.map((c) => ({
+          time: c.time,
+          value: c.volume,
+          color: c.close >= c.open ? "rgba(16,185,129,0.28)" : "rgba(244,63,94,0.28)",
+        }))
+      );
+    } else {
+      volumeSeries.setData([]);
+    }
+  }
+
+  if (ema9Series && ema21Series) {
+    if (state.showStructure) {
+      ema9Series.setData(computeEMASeries(candles, 9));
+      ema21Series.setData(computeEMASeries(candles, 21));
+    } else {
+      ema9Series.setData([]);
+      ema21Series.setData([]);
+    }
+  }
+
+  fiboLines.forEach((pl) => { try { candleSeries.removePriceLine(pl); } catch {} });
+  fiboLines = [];
+  if (state.showLevels && candles.length >= 15) {
+    const slice = candles.slice(-40);
+    const hi = Math.max(...slice.map((c) => c.high));
+    const lo = Math.min(...slice.map((c) => c.low));
+    const diff = hi - lo;
+    if (diff > 0) {
+      fiboLines.push(candleSeries.createPriceLine({ price: hi - diff * 0.618, color: "rgba(250,204,21,0.75)", lineWidth: 1, lineStyle: 3, axisLabelVisible: true, title: "Fib 61.8%" }));
+    }
+  }
+
+  candleSeries.setMarkers(state.showPatterns ? detectPatterns(candles) : []);
 }
 
-function drawFibonacciLevels(candles) {
-  fiboPriceLines.forEach((pl) => { try { candleSeries.removePriceLine(pl); } catch {} });
-  fiboPriceLines = [];
-  if (!state.showFibo || !candleSeries || candles.length < 15 || state.chartMode === "line") return;
+window.toggleChartOverlay = function (key, btn) {
+  state[key] = !state[key];
+  if (btn) btn.classList.toggle("active", state[key]);
+  if (state.lastCandles.length) renderChartOverlays(state.lastCandles);
+};
 
-  const slice = candles.slice(-40);
-  const hi = Math.max(...slice.map((c) => c.high));
-  const lo = Math.min(...slice.map((c) => c.low));
-  const diff = hi - lo;
-  if (diff <= 0) return;
+function drawPlanLinesOnChart(entry, sl, tp) {
+  if (!candleSeries) return;
+  if (entryLine) try { candleSeries.removePriceLine(entryLine); } catch {}
+  if (slLine) try { candleSeries.removePriceLine(slLine); } catch {}
+  if (tpLine) try { candleSeries.removePriceLine(tpLine); } catch {}
 
-  [
-    { r: 0.382, lbl: "Fib 38.2%", col: "rgba(56,189,248,0.65)" },
-    { r: 0.618, lbl: "Fib 61.8%", col: "rgba(250,204,21,0.85)" },
-  ].forEach((lv) => {
-    fiboPriceLines.push(
-      candleSeries.createPriceLine({ price: hi - diff * lv.r, color: lv.col, lineWidth: 1, lineStyle: 3, axisLabelVisible: true, title: lv.lbl })
-    );
-  });
+  if (!state.showZones || !entry || !sl || !tp) return;
+  tpLine = candleSeries.createPriceLine({ price: tp, color: "#10b981", lineWidth: 2, lineStyle: 2, axisLabelVisible: true, title: "TP" });
+  entryLine = candleSeries.createPriceLine({ price: entry, color: "#38bdf8", lineWidth: 1, lineStyle: 0, axisLabelVisible: true, title: "ENTRY" });
+  slLine = candleSeries.createPriceLine({ price: sl, color: "#f43f5e", lineWidth: 2, lineStyle: 2, axisLabelVisible: true, title: "SL" });
 }
 
 window.selectAnalysisEngine = function (engineId) {
@@ -1016,38 +856,21 @@ function renderAnalysisUI() {
     state.userName || "Trader"
   );
   state.analysis = a;
-  drawSupportResistanceLines(a.slPrice, a.tpPrice);
+  const eng = a.activeEngineObj;
 
-  // 1. Render 5 Tab Mesin Analisis (SNR, SMC, EMA 200, Ichimoku, Fibonacci)
+  drawPlanLinesOnChart(a.entryPrice, a.slPrice, a.tpPrice);
+
   const tabsRow = document.getElementById("fiveEnginesTabsRow");
   if (tabsRow && a.engines?.list) {
     tabsRow.innerHTML = a.engines.list
       .map(
-        (eng) => `
-        <button type="button" class="engine-pill ${eng.id === state.activeEngine ? "active" : ""}" onclick="selectAnalysisEngine('${eng.id}')">
-          <strong>${eng.name}</strong>
-          <span>${eng.passedCount}/${eng.totalCount} syarat</span>
+        (item) => `
+        <button type="button" class="engine-pill ${item.id === state.activeEngine ? "active" : ""}" onclick="selectAnalysisEngine('${item.id}')">
+          <strong>${item.name}</strong>
+          <span>${item.passedCount}/${item.totalCount}</span>
         </button>`
       )
       .join("");
-  }
-
-  // 2. Render Syarat Jujur (Yang Belum Lolos + Yang Sudah Lolos)
-  const eng = a.activeEngineObj;
-  const dirBadge = document.getElementById("signalDirectionBadge");
-  if (dirBadge) {
-    dirBadge.textContent = a.actionLabel;
-    dirBadge.className = `sig-pill ${a.action === "BUY" ? "buy" : a.action === "SELL" ? "sell" : "wait"}`;
-  }
-
-  const confTag = document.getElementById("signalConfidenceTag");
-  if (confTag && eng) {
-    confTag.textContent = `Mesin ${eng.name} • ${eng.passedCount} dari ${eng.totalCount} syarat`;
-  }
-
-  const heroSyarat = document.getElementById("heroCardSyaratBadge");
-  if (heroSyarat && eng) {
-    heroSyarat.textContent = `Pantau • ${eng.passedCount} dari ${eng.totalCount} Syarat`;
   }
 
   const setTxt = (id, txt, col) => {
@@ -1056,317 +879,300 @@ function renderAnalysisUI() {
     el.textContent = txt;
     if (col) el.style.color = col;
   };
+
+  if (eng) {
+    setTxt("planEngineTfLabel", `${eng.name.toUpperCase()} • ${state.timeframe.toUpperCase()}`);
+    setTxt("planSyaratLabel", `Pantau • ${eng.passedCount} dari ${eng.totalCount}`);
+    setTxt("planAtrBadge", `ATR ${a.atrFormatted}`);
+    setTxt("planFeeBadge", `Biaya ${eng.feePctOfRisk}% risiko`);
+    setTxt("heroCardSyaratBadge", `Pantau • ${eng.passedCount} dari ${eng.totalCount} Syarat`);
+  }
+
   setTxt("qaEntryText", a.entryFormatted);
   setTxt("qaSupportText", a.slFormatted, "#fb7185");
   setTxt("qaTargetText", a.tpFormatted, "#34d399");
-  setTxt("qaTrendText", `1 : ${a.rrRatio}`, "#facc15");
-
-  const syaratBox = document.getElementById("honestSyaratContainer");
-  if (syaratBox && eng) {
-    const unmetHtml = eng.failedList.length
-      ? `
-        <div class="syarat-unmet-box">
-          <div class="syarat-unmet-title">⚠️ Yang Belum Lolos (${eng.failedList.length})</div>
-          ${eng.failedList.map((f) => `<div class="syarat-unmet-item">✕ <strong>${f.title}</strong> — ${f.reason}</div>`).join("")}
-        </div>`
-      : `<div style="padding:8px 11px;border-radius:12px;background:rgba(16,185,129,0.16);border:1px solid rgba(52,211,153,0.45);color:#6ee7b7;font-size:11.5px;font-weight:700;margin-bottom:8px;">✅ Semua syarat wajib mesin ${eng.name} terpenuhi!</div>`;
-
-    const metHtml = `
-      <div class="syarat-met-list">
-        ${eng.passedList.map((lbl) => `<div><span style="color:#34d399;font-weight:800;">✓</span> ${lbl}</div>`).join("")}
-      </div>
-    `;
-    syaratBox.innerHTML = `${unmetHtml}${metHtml}`;
-  }
-
-  const isPro = Boolean(document.getElementById("proModeToggle")?.checked);
-  setTxt("modeLabel", isPro ? "Mode Pro" : "Bahasa Manusia");
-  const aiEl = document.getElementById("aiGreetingText");
-  if (aiEl) aiEl.innerHTML = isPro ? a.proText : a.humanText;
-  setTxt("riseDateText", a.riseWindow);
-  setTxt("dropDateText", a.dropWindow);
-  setTxt("bullScoreText", `${eng ? `${eng.passedCount}/${eng.totalCount}` : `${a.score}%`}`);
-  const bar = document.getElementById("bullScoreBar");
-  if (bar) bar.style.width = `${a.score}%`;
-
-  if (typeof updateAIWorkforce === "function") {
-    updateAIWorkforce({ symbol: state.symbol, name: state.assetName, isStock: state.isStock }, a, state.lastCandles);
-  }
-}
-
-function setChartVisualMode(mode, btn) {
-  state.chartMode = mode;
-  document.querySelectorAll("#indicatorControlBar button").forEach((b) => {
-    if (b.textContent.includes("Lilin") || b.textContent.includes("Garis")) b.classList.remove("active");
-  });
-  if (btn) btn.classList.add("active");
-  if (candleSeries && liveAreaSeries) {
-    candleSeries.applyOptions({ visible: mode === "candle" });
-    liveAreaSeries.applyOptions({ visible: mode === "line" });
-  }
-}
-
-function toggleChartIndicators() {
-  state.showIndicators = !state.showIndicators;
-  document.getElementById("toggleIndBtn")?.classList.toggle("active", state.showIndicators);
-  if (state.lastCandles.length) renderIndicators(state.lastCandles);
-}
-
-function toggleBollingerBands() {
-  state.showBB = !state.showBB;
-  document.getElementById("toggleBBBtn")?.classList.toggle("active", state.showBB);
-  if (state.lastCandles.length) renderIndicators(state.lastCandles);
-}
-
-function toggleFibonacciLevels() {
-  state.showFibo = !state.showFibo;
-  document.getElementById("toggleFiboBtn")?.classList.toggle("active", state.showFibo);
-  if (state.lastCandles.length) drawFibonacciLevels(state.lastCandles);
-}
-
-function toggleProChartTools() {
-  const active = document.body.classList.toggle("show-pro-tools");
-  const btn = document.getElementById("toggleProToolsBtn");
-  if (btn) btn.textContent = active ? "✕ Tutup Indikator" : "⚙️ Indikator";
-}
-
-function toggleFullscreenChart() {
-  document.getElementById("chartWrapper")?.classList.toggle("fullscreen-mode");
-}
-
-function copyBrokerSignalSetup() {
-  const a = state.analysis;
-  if (!a) return;
-  const engName = a.activeEngineObj?.name || "RadarAI";
-  const text = `📊 BACAAN CHART (${engName} • ${state.timeframe.toUpperCase()})\nPasar: ${state.assetName}\nStatus: ${a.actionLabel}\nEntry: ${a.entryFormatted}\nStop Loss: ${a.slFormatted}\nTake Profit: ${a.tpFormatted}\nRisk:Reward: 1 : ${a.rrRatio}`;
-  if (navigator.clipboard) navigator.clipboard.writeText(text).catch(() => {});
-  showOrderToast("📋 Rencana bacaan chart disalin!");
-}
-
-async function scanCurrentRadarChartWithAI() {
-  if (!chart || typeof chart.takeScreenshot !== "function") return;
-  handleSidebarNav("ai", document.querySelector('.nav-btn[data-target="ai"]'));
-  const replyBox = document.getElementById("assistantReplyBox");
-  if (replyBox) replyBox.innerHTML = `<span style="color:#facc15;">📸 Memindai chart dengan Gemini Vision AI...</span>`;
-  try {
-    const dataUrl = chart.takeScreenshot().toDataURL("image/png");
-    const res = await fetch("/api/ai-analyst", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        question: `Pindai grafik ${state.assetName} (${state.timeframe}) secara jujur.`,
-        assetName: state.assetName,
-        symbol: state.symbol,
-        livePrice: formatAssetPrice(state.lastCandles[state.lastCandles.length - 1]?.close, state.currency),
-        analysis: state.analysis,
-        imageBase64: dataUrl,
-      }),
-    });
-    const json = await res.json();
-    if (replyBox) replyBox.innerHTML = `<strong style="color:#34d399;">👁️ Gemini Vision:</strong><div style="white-space:pre-line;margin-top:4px;">${json.reply || json.consensus}</div>`;
-  } catch {}
-}
-
-function speakAnalysis() {
-  if (typeof window.speakFullVoiceBriefing === "function") {
-    const text = document.getElementById("aiGreetingText")?.innerText || "";
-    window.speakFullVoiceBriefing(text);
-  }
+  setTxt("qaTrendText", `${a.rrRatio}`, "#facc15");
 }
 
 // =========================================================================
-// 5. WEBSOCKET LIVE BINANCE & SIMULATOR DEMO (Rp 10.000.000)
+// 6. DRAWER BACAAN JUJUR & BANDING 5 MESIN (PERSIS VIDEO)
 // =========================================================================
-function stopBinanceWebSocket() {
-  if (binanceWs) { try { binanceWs.onclose = null; binanceWs.close(); } catch {} binanceWs = null; }
-}
-
-function connectBinanceWebSocket(symbol, timeframe) {
-  stopBinanceWebSocket();
-  const wsUrl = `wss://data-stream.binance.vision/ws/${symbol.toLowerCase()}@kline_${timeframe}`;
-  try {
-    binanceWs = new WebSocket(wsUrl);
-    binanceWs.onmessage = (ev) => {
-      try {
-        const msg = JSON.parse(ev.data);
-        const k = msg?.k;
-        if (!k || !state.lastCandles.length) return;
-        const c = { time: Math.floor(k.t / 1000), open: parseFloat(k.o), high: parseFloat(k.h), low: parseFloat(k.l), close: parseFloat(k.c), volume: parseFloat(k.v) };
-        const lastIdx = state.lastCandles.length - 1;
-        if (c.time === state.lastCandles[lastIdx].time) state.lastCandles[lastIdx] = c;
-        else if (c.time > state.lastCandles[lastIdx].time) state.lastCandles.push(c);
-        else return;
-
-        if (candleSeries) candleSeries.update({ time: c.time, open: c.open, high: c.high, low: c.low, close: c.close });
-        if (liveAreaSeries) liveAreaSeries.update({ time: c.time, value: c.close });
-        const priceEl = document.getElementById("livePrice");
-        if (priceEl) priceEl.textContent = formatAssetPrice(c.close, state.currency);
-        renderInAppPositions();
-      } catch {}
-    };
-  } catch {}
-}
-
-const KEY_DEMO_BAL = "radarai_demo_bal_v4";
-const KEY_POS_LIST = "radarai_positions_v3";
-const KEY_HIST_LIST = "radarai_history_v4";
-
-const getDemoBalance = () => { const v = parseFloat(localStorage.getItem(KEY_DEMO_BAL)); return Number.isFinite(v) ? v : 10000000; };
-const setDemoBalance = (v) => { localStorage.setItem(KEY_DEMO_BAL, String(Math.max(0, Math.round(v)))); syncDemoBalanceUI(); };
-const getPositionsList = () => { try { return JSON.parse(localStorage.getItem(KEY_POS_LIST) || "[]"); } catch { return []; } };
-const savePositionsList = (list) => localStorage.setItem(KEY_POS_LIST, JSON.stringify(list));
-const getHistoryList = () => { try { return JSON.parse(localStorage.getItem(KEY_HIST_LIST) || "[]"); } catch { return []; } };
-const saveHistoryList = (list) => localStorage.setItem(KEY_HIST_LIST, JSON.stringify(list.slice(0, 15)));
-
-function syncDemoBalanceUI() {
-  const demo = getDemoBalance();
-  const balTxt = document.getElementById("activeAccountBalanceText");
-  if (balTxt) balTxt.textContent = `Saldo Demo: Rp ${demo.toLocaleString("id-ID")}`;
-}
-
-function setInAppNominal(val) {
-  const inp = document.getElementById("inAppOrderNominal");
-  if (inp) inp.value = Number(val).toLocaleString("id-ID");
-}
-
-function resetDemoAccount() {
-  setDemoBalance(10000000);
-  saveHistoryList([]);
-  renderInAppHistory();
-  showOrderToast("✅ Saldo Akun Demo di-reset ke Rp 10.000.000");
-}
-
-function showOrderToast(msg, isError = false) {
-  const fb = document.getElementById("inAppOrderFeedback");
-  if (!fb) return;
-  fb.style.display = "block";
-  fb.style.background = isError ? "rgba(244,63,94,0.2)" : "rgba(16,185,129,0.18)";
-  fb.style.border = `1px solid ${isError ? "rgba(251,113,133,0.5)" : "rgba(52,211,153,0.45)"}`;
-  fb.style.color = isError ? "#fda4af" : "#6ee7b7";
-  fb.textContent = msg;
-  setTimeout(() => (fb.style.display = "none"), 3600);
-}
-
-function executeInAppOrder(side) {
-  if (!state.lastCandles.length) return showOrderToast("⚠️ Menunggu harga live termuat...", true);
-  const inp = document.getElementById("inAppOrderNominal");
-  const lot = parseFloat(document.getElementById("inAppLeverageSelect")?.value || "0.01");
-  const nominal = parseFloat((inp?.value || "500000").replace(/[^0-9]/g, "")) || 0;
-  const balance = getDemoBalance();
-
-  if (nominal < 50000) return showOrderToast("⚠️ Minimal margin Rp 50.000", true);
-  if (nominal > balance) return showOrderToast("⚠️ Saldo Demo tidak mencukupi!", true);
-
-  const entryPrice = state.lastCandles[state.lastCandles.length - 1].close;
-  const tpPrice = state.analysis?.tpPrice || (side === "BUY" ? entryPrice * 1.015 : entryPrice * 0.985);
-  const slPrice = state.analysis?.slPrice || (side === "BUY" ? entryPrice * 0.992 : entryPrice * 1.008);
-
-  setDemoBalance(balance - nominal);
-  const list = getPositionsList();
-  list.unshift({ id: Date.now(), symbol: state.symbol, name: state.assetName, cur: state.currency, side, lot, nominal, entryPrice, currentPrice: entryPrice, tpPrice, slPrice });
-  savePositionsList(list);
-  renderInAppPositions();
-  showOrderToast(`✅ Simulasi ${side} ${state.assetName} (${lot} Lot) aktif!`);
-}
-
-window.closeInAppPosition = function (id) {
-  const list = getPositionsList();
-  const idx = list.findIndex((p) => p.id === id);
-  if (idx === -1) return;
-  const pos = list[idx];
-  const lev = Math.max(1, (pos.lot || 0.01) * 100);
-  const move = ((pos.currentPrice - pos.entryPrice) / Math.max(pos.entryPrice, 0.0001)) * lev;
-  const signed = pos.side === "BUY" ? move : -move;
-  const pnlRp = Math.round(pos.nominal * signed);
-  setDemoBalance(getDemoBalance() + Math.max(0, pos.nominal + pnlRp));
-
-  const hist = getHistoryList();
-  hist.unshift({ name: pos.name, side: pos.side, lot: pos.lot, pnlRp, time: new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }) });
-  saveHistoryList(hist);
-  list.splice(idx, 1);
-  savePositionsList(list);
-  renderInAppPositions();
-  renderInAppHistory();
+window.openBacaanModal = function (tab = "bacaan") {
+  const modal = document.getElementById("bacaanModal");
+  if (!modal) return;
+  modal.style.display = "flex";
+  renderBacaanDrawerContent(tab);
 };
 
-function renderInAppPositions() {
-  const container = document.getElementById("inAppOpenPositions");
-  if (!container) return;
-  const all = getPositionsList();
-  const liveP = state.lastCandles.length ? state.lastCandles[state.lastCandles.length - 1].close : 0;
-  let changed = false;
-  all.forEach((p) => { if (p.symbol === state.symbol && liveP > 0) { p.currentPrice = liveP; changed = true; } });
-  if (changed) savePositionsList(all);
+window.renderBacaanDrawerContent = function (tab = "bacaan") {
+  const body = document.getElementById("bacaanModalBody");
+  const titleEl = document.getElementById("bacaanModalHeaderTitle");
+  const a = state.analysis;
+  if (!body || !a || !a.activeEngineObj) return;
 
-  if (!all.length) {
-    container.innerHTML = `<div style="font-size:11.5px;color:#94a3b8;text-align:center;padding:6px 0;">Belum ada posisi latihan aktif.</div>`;
+  const eng = a.activeEngineObj;
+  if (titleEl) {
+    titleEl.textContent = `BACAAN • ${state.symbol.replace(".JK", "").replace("=F", "").replace("=X", "")} ${state.timeframe.toUpperCase()} • ${eng.name.toUpperCase()}`;
+  }
+
+  const tabsHtml = `
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:12px;">
+      <button type="button" onclick="renderBacaanDrawerContent('bacaan')" class="${tab === "bacaan" ? "gold-cta-btn" : "dark-outline-btn"}" style="min-height:36px;font-size:12px;">
+        Syarat & Rencana
+      </button>
+      <button type="button" onclick="renderBacaanDrawerContent('banding')" class="${tab === "banding" ? "gold-cta-btn" : "dark-outline-btn"}" style="min-height:36px;font-size:12px;">
+        Banding 5 Mesin
+      </button>
+    </div>
+  `;
+
+  if (tab === "banding" && a.engines?.list) {
+    const rowsHtml = a.engines.list
+      .map(
+        (m) => `
+        <div onclick="selectAnalysisEngine('${m.id}'); renderBacaanDrawerContent('bacaan');"
+             style="display:grid;grid-template-columns:1.1fr 1.3fr 0.7fr 0.8fr;align-items:center;gap:6px;padding:10px;border-radius:12px;background:${
+               m.id === state.activeEngine ? "rgba(234,179,8,0.16)" : "#0d0f17"
+             };border:1px solid ${m.id === state.activeEngine ? "#facc15" : "rgba(148,163,184,0.2)"};cursor:pointer;font-size:11.5px;">
+          <strong style="color:#fff;">● ${m.name}</strong>
+          <span style="color:${m.readyToEnter ? "#34d399" : "#facc15"};font-weight:800;">PANTAU ${m.passedCount}/${m.totalCount}</span>
+          <span class="mono-num" style="color:#cbd5e1;">${m.readyToEnter ? m.rr : "—"}</span>
+          <span class="mono-num" style="color:#94a3b8;text-align:right;">${m.distanceAtr}</span>
+        </div>`
+      )
+      .join("");
+
+    body.innerHTML = `
+      ${tabsHtml}
+      <div style="display:grid;grid-template-columns:1.1fr 1.3fr 0.7fr 0.8fr;padding:0 10px 6px;font-size:10px;color:#94a3b8;font-weight:800;">
+        <span>MESIN</span><span>STATUS</span><span>RR</span><span style="text-align:right;">JARAK</span>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:6px;margin-bottom:12px;">${rowsHtml}</div>
+      <button type="button" onclick="openBrokerShortcutModal()" class="gold-cta-btn">⚡ Lanjut Eksekusi Uang Asli via Broker ↗</button>
+    `;
     return;
   }
 
-  container.innerHTML = all
-    .map((pos) => {
-      const lev = Math.max(1, (pos.lot || 0.01) * 100);
-      const move = ((pos.currentPrice - pos.entryPrice) / Math.max(pos.entryPrice, 0.0001)) * lev;
-      const signed = pos.side === "BUY" ? move : -move;
-      const pnlRp = Math.round(pos.nominal * signed);
-      const up = pnlRp >= 0;
-      return `
-        <div class="active-pos-item">
-          <div>
-            <strong style="font-size:12px;color:#fff;">${pos.side} ${pos.lot}L • ${pos.name}</strong>
-            <div style="font-size:10.5px;color:#94a3b8;">Entry ${formatAssetPrice(pos.entryPrice, pos.cur)} • TP ${formatAssetPrice(pos.tpPrice, pos.cur)}</div>
-          </div>
-          <div style="display:flex;align-items:center;gap:8px;">
-            <strong class="mono-num" style="font-size:12px;color:${up ? "#34d399" : "#fb7185"};">${up ? "+" : "-"}Rp ${Math.abs(pnlRp).toLocaleString("id-ID")}</strong>
-            <button type="button" class="close-pos-btn" onclick="closeInAppPosition(${pos.id})">Tutup</button>
-          </div>
-        </div>`;
-    })
-    .join("");
-}
+  const unmetHtml = eng.failedList.length
+    ? `
+      <div class="syarat-unmet-box">
+        <div class="syarat-unmet-title">YANG BELUM LOLOS</div>
+        ${eng.failedList
+          .map(
+            (f) => `<div class="syarat-unmet-item">✕ <strong>${f.title}</strong><br/><span style="opacity:0.88;">${f.reason}</span></div>`
+          )
+          .join("")}
+      </div>`
+    : `<div style="padding:10px;border-radius:12px;background:rgba(16,185,129,0.16);border:1px solid rgba(52,211,153,0.45);color:#6ee7b7;font-size:12px;font-weight:700;margin-bottom:10px;">✓ Semua syarat wajib terpenuhi!</div>`;
 
-function renderInAppHistory() {
-  const box = document.getElementById("inAppTradeHistory");
-  if (!box) return;
-  const hist = getHistoryList();
-  if (!hist.length) { box.innerHTML = ""; return; }
-  const wins = hist.filter((h) => h.pnlRp > 0).length;
-  box.innerHTML = `
-    <div style="margin-top:10px;padding-top:10px;border-top:1px solid rgba(234,179,8,0.2);">
-      <div style="display:flex;justify-content:space-between;font-size:11px;color:#cbd5e1;margin-bottom:6px;">
-        <strong>📜 Riwayat Simulasi</strong>
-        <span>Win Rate: <strong style="color:#34d399;">${Math.round((wins / hist.length) * 100)}%</strong></span>
+  const metHtml = `
+    <div class="syarat-met-list" style="margin-bottom:12px;">
+      ${eng.passedList.map((lbl) => `<div><span style="color:#34d399;font-weight:800;">✓</span> ${lbl}</div>`).join("")}
+    </div>
+  `;
+
+  body.innerHTML = `
+    ${tabsHtml}
+    <div style="padding:12px;border-radius:14px;background:#0a0b10;border:1px solid rgba(234,179,8,0.22);margin-bottom:10px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <div>
+          <span style="font-size:10px;color:#94a3b8;display:block;">STATUS RENCANA</span>
+          <strong style="font-size:13.5px;color:${eng.readyToEnter ? "#34d399" : "#facc15"};">${eng.statusLabel}</strong>
+        </div>
+        <span style="font-size:11px;color:#cbd5e1;font-weight:700;">RR bersih 1:${eng.rr}</span>
       </div>
-      ${hist.slice(0, 3).map((h) => `<div style="display:flex;justify-content:space-between;font-size:11px;padding:4px 8px;border-radius:8px;background:#0d0f17;margin-bottom:4px;"><span>${h.side} ${h.name}</span><strong class="mono-num" style="color:${h.pnlRp >= 0 ? "#34d399" : "#fb7185"};">${h.pnlRp >= 0 ? "+" : "-"}Rp ${Math.abs(h.pnlRp).toLocaleString("id-ID")}</strong></div>`).join("")}
-    </div>`;
-}
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px;">
+        <div class="qa-box"><span>ENTRY</span><strong class="mono-num">${eng.entryFmt}</strong></div>
+        <div class="qa-box"><span>SL</span><strong class="mono-num" style="color:#fb7185;">${eng.slFmt}</strong></div>
+        <div class="qa-box"><span>TP</span><strong class="mono-num" style="color:#34d399;">${eng.tpFmt}</strong></div>
+      </div>
+      <div style="font-size:11.5px;color:#e2e8f0;padding-top:6px;border-top:1px solid rgba(255,255,255,0.08);">
+        <strong>ARAHAN:</strong> ${eng.arahanText}
+      </div>
+    </div>
 
-function calculateRiskReward() {
-  const inp = document.getElementById("capitalInput");
-  const riskSel = document.getElementById("riskPercentSelect");
-  if (!inp) return;
-  const raw = inp.value.replace(/\D/g, "");
-  const modal = parseInt(raw, 10) || 0;
-  inp.value = raw ? modal.toLocaleString("id-ID") : "";
+    <div style="padding:10px 12px;border-radius:12px;background:#0d0f17;border:1px solid rgba(234,179,8,0.16);font-size:11.5px;color:#cbd5e1;margin-bottom:10px;">
+      <strong>BIAYA:</strong> Biaya ${eng.feePctOfRisk}% dari risiko (spread + slippage) — ${eng.feePctOfRisk <= 40 ? "wajar di bawah 50%" : "tinggi, tunggu volatilitas lebih tenang"}.
+    </div>
 
-  const riskPct = parseFloat(riskSel?.value || "2");
-  const slPct = state.analysis ? Math.max(0.3, state.analysis.slPercent) : 1.5;
-  const tpPct = state.analysis ? Math.max(0.5, state.analysis.tpPercent) : 3.0;
-  const maxLossRp = Math.round(modal * (riskPct / 100));
-  const safePositionRp = Math.round(maxLossRp / (slPct / 100));
-  const targetProfitRp = Math.round(safePositionRp * (tpPct / 100));
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+      <strong style="font-size:11.5px;color:#ffffff;">SYARAT ${eng.name.toUpperCase()}</strong>
+      <span style="font-size:11px;color:#94a3b8;">${eng.passedCount} dari ${eng.totalCount} lolos</span>
+    </div>
+    ${unmetHtml}
+    ${metHtml}
 
-  const setTxt = (id, t) => { const el = document.getElementById(id); if (el) el.textContent = t; };
-  setTxt("tpLabel", `Target Untung (+${tpPct}%)`);
-  setTxt("slLabel", `Batas Rugi (${riskPct}% Modal)`);
-  setTxt("estProfitText", `+Rp ${targetProfitRp.toLocaleString("id-ID")}`);
-  setTxt("estLossText", `-Rp ${maxLossRp.toLocaleString("id-ID")}`);
-  const v = document.getElementById("rrVerdict");
-  if (v) v.innerHTML = `📐 Ukuran entry aman maksimal <strong>Rp ${safePositionRp.toLocaleString("id-ID")}</strong>.`;
-}
+    <button type="button" onclick="openBrokerShortcutModal()" class="gold-cta-btn">
+      ⚡ Jalan Pintas Eksekusi Uang Asli via Broker ↗
+    </button>
+  `;
+};
 
 // =========================================================================
-// 6. PASAR FAVORIT, QUOTES, NEWS & NAVIGASI
+// 7. JALAN PINTAS EKSEKUSI UANG ASLI KE BROKER RESMI + IB AFFILIATE
+// =========================================================================
+function getSavedPartnerLinks() {
+  try { return JSON.parse(localStorage.getItem(PARTNER_LINKS_KEY) || "{}"); } catch { return {}; }
+}
+function getSavedPartnerClicks() {
+  try { return JSON.parse(localStorage.getItem(PARTNER_CLICKS_KEY) || "{}"); } catch { return {}; }
+}
+
+function resolvePartnerUrl(partner) {
+  const localLinks = getSavedPartnerLinks();
+  const rawUrl = (remotePartnerLinks[partner.id] || localLinks[partner.id] || partner.partnerUrl || partner.defaultUrl).trim();
+  const isAffiliateSet = Boolean((remotePartnerLinks[partner.id] || localLinks[partner.id] || partner.partnerUrl || "").trim());
+  try {
+    const u = new URL(rawUrl);
+    if (!u.searchParams.has("utm_source")) {
+      u.searchParams.set("utm_source", "radarai");
+      u.searchParams.set("utm_medium", "ib_shortcut");
+    }
+    return { url: u.toString(), isAffiliateSet };
+  } catch {
+    return { url: rawUrl || partner.defaultUrl, isAffiliateSet };
+  }
+}
+
+window.trackPartnerReferralClick = function (partnerId) {
+  const clicks = getSavedPartnerClicks();
+  clicks[partnerId] = (Number(clicks[partnerId]) || 0) + 1;
+  localStorage.setItem(PARTNER_CLICKS_KEY, JSON.stringify(clicks));
+  try {
+    const dbRef = typeof fbDb !== "undefined" && fbDb ? fbDb : window.firebase?.database?.();
+    if (dbRef) dbRef.ref(`partner_stats/${partnerId}`).transaction((cur) => (Number(cur) || 0) + 1);
+  } catch {}
+};
+
+window.openBrokerShortcutModal = function () {
+  // Otomatis salin angka Entry, SL, TP ke clipboard agar tinggal tempel di aplikasi broker
+  const a = state.analysis;
+  if (a) {
+    const planText = `Setup ${state.assetName} (${state.timeframe.toUpperCase()}): Entry ${a.entryFormatted} | SL ${a.slFormatted} | TP ${a.tpFormatted}`;
+    if (navigator.clipboard) navigator.clipboard.writeText(planText).catch(() => {});
+  }
+
+  const modal = document.getElementById("brokerShortcutModal");
+  const listEl = document.getElementById("brokerShortcutList");
+  const setupSummary = document.getElementById("brokerShortcutSetupSummary");
+  if (!modal || !listEl) return;
+
+  if (setupSummary && a) {
+    setupSummary.innerHTML = `Angka rencana <strong>${state.assetName}</strong> (Entry <strong>${a.entryFormatted}</strong> • SL <strong>${a.slFormatted}</strong> • TP <strong>${a.tpFormatted}</strong>) sudah otomatis disalin ke clipboard.`;
+  }
+
+  const matched = BROKER_PARTNERS.filter((b) => b.categories.includes(state.cat));
+  const others = BROKER_PARTNERS.filter((b) => !b.categories.includes(state.cat));
+  const ordered = [...matched, ...others];
+
+  listEl.innerHTML = ordered
+    .map((p) => {
+      const { url, isAffiliateSet } = resolvePartnerUrl(p);
+      const isRecommended = p.categories.includes(state.cat);
+      return `
+        <a href="${url}" target="_blank" rel="noopener noreferrer" onclick="trackPartnerReferralClick('${p.id}')"
+           style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px;border-radius:14px;background:${
+             isRecommended ? "rgba(234,179,8,0.12)" : "#0d0f17"
+           };border:1px solid ${isRecommended ? "rgba(250,204,21,0.45)" : "rgba(148,163,184,0.2)"};text-decoration:none;color:#fff;">
+          <div style="min-width:0;">
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:2px;">
+              <strong style="font-size:13px;">${p.name}</strong>
+              <span style="font-size:9.5px;padding:2px 7px;border-radius:999px;background:rgba(16,185,129,0.2);color:#34d399;font-weight:800;">${p.regulator}</span>
+              ${isAffiliateSet ? `<span style="font-size:9.5px;padding:2px 7px;border-radius:999px;background:rgba(234,179,8,0.22);color:#facc15;font-weight:800;">Mitra Resmi</span>` : ""}
+            </div>
+            <span style="display:block;font-size:11px;color:#cbd5e1;">${p.desc}</span>
+          </div>
+          <span style="padding:7px 12px;border-radius:999px;background:linear-gradient(135deg,#eab308,#f59e0b);color:#090a0f;font-size:11px;font-weight:800;white-space:nowrap;flex-shrink:0;">
+            Buka ↗
+          </span>
+        </a>`;
+    })
+    .join("");
+
+  modal.style.display = "flex";
+};
+
+function initPartnerFirebaseSync() {
+  try {
+    const dbRef = typeof fbDb !== "undefined" && fbDb ? fbDb : window.firebase?.database?.();
+    if (!dbRef) return;
+    dbRef.ref("partner_links").on("value", (snap) => {
+      const val = snap.val();
+      if (val && typeof val === "object") {
+        remotePartnerLinks = val;
+        localStorage.setItem(PARTNER_LINKS_KEY, JSON.stringify(val));
+      }
+    });
+    dbRef.ref("partner_stats").on("value", (snap) => {
+      const val = snap.val();
+      if (val && typeof val === "object") remotePartnerClicks = val;
+    });
+  } catch {}
+}
+
+window.openPartnerAffiliateManager = function () {
+  let modal = document.getElementById("partnerManagerModal");
+  if (!modal) {
+    modal = document.createElement("div");
+    modal.id = "partnerManagerModal";
+    modal.className = "modal-backdrop";
+    modal.onclick = (e) => { if (e.target === modal) modal.style.display = "none"; };
+    document.body.appendChild(modal);
+  }
+
+  const savedLinks = getSavedPartnerLinks();
+  const localClicks = getSavedPartnerClicks();
+  const rowsHtml = BROKER_PARTNERS.map((p) => {
+    const curVal = remotePartnerLinks[p.id] || savedLinks[p.id] || p.partnerUrl || "";
+    const clicks = Math.max(Number(remotePartnerClicks[p.id]) || 0, Number(localClicks[p.id]) || 0);
+    return `
+      <div style="padding:10px;border-radius:12px;background:#0a0b10;border:1px solid rgba(234,179,8,0.25);">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;">
+          <strong style="font-size:12.5px;color:#fff;">${p.name}</strong>
+          <span style="font-size:11px;color:#34d399;font-weight:800;">${clicks} Klik</span>
+        </div>
+        <input type="url" data-partner-id="${p.id}" value="${curVal}" placeholder="Tempel link IB / Referral ${p.name}..."
+          style="width:100%;min-height:38px;border-radius:10px;background:#121520;border:1px solid rgba(234,179,8,0.3);color:#fff;padding:0 10px;font-size:12px;" />
+      </div>
+    `;
+  }).join("");
+
+  modal.style.display = "flex";
+  modal.innerHTML = `
+    <div class="modal-window glass-panel" style="max-width:480px;">
+      <div class="modal-top-bar">
+        <strong style="font-size:14.5px;color:#facc15;">Pengelola Link Kemitraan Broker (IB)</strong>
+        <button type="button" class="close-modal-btn" onclick="document.getElementById('partnerManagerModal').style.display='none'">✕ Tutup</button>
+      </div>
+      <div class="modal-body-scroll" style="display:flex;flex-direction:column;gap:10px;">
+        ${rowsHtml}
+        <button type="button" onclick="savePartnerAffiliateLinks()" class="gold-cta-btn">Simpan Semua Link Mitra</button>
+      </div>
+    </div>
+  `;
+};
+
+window.savePartnerAffiliateLinks = async function () {
+  const inputs = document.querySelectorAll("#partnerManagerModal input[data-partner-id]");
+  const updated = {};
+  inputs.forEach((inp) => {
+    const id = inp.dataset.partnerId;
+    const val = inp.value.trim();
+    if (id && val) updated[id] = val;
+  });
+  localStorage.setItem(PARTNER_LINKS_KEY, JSON.stringify(updated));
+  remotePartnerLinks = updated;
+  try {
+    const dbRef = typeof fbDb !== "undefined" && fbDb ? fbDb : window.firebase?.database?.();
+    if (dbRef) await dbRef.ref("partner_links").set(updated);
+  } catch {}
+  const modal = document.getElementById("partnerManagerModal");
+  if (modal) modal.style.display = "none";
+  if (typeof showRadarToast === "function") showRadarToast("Tersimpan", "Link kemitraan broker berhasil diperbarui.");
+};
+
+// =========================================================================
+// 8. DAFTAR PASAR, FAVORIT & NAVIGASI TAB
 // =========================================================================
 function formatAssetPrice(val, cur) {
   if (!Number.isFinite(val) || val <= 0) return "-";
@@ -1377,16 +1183,16 @@ function formatAssetPrice(val, cur) {
 }
 
 const QUOTE_WATCHLIST = [
-  { symbol: "GC=F", code: "XAU/USD", label: "Emas Dunia", cat: "commodity", cur: "USD" },
-  { symbol: "EURUSD=X", code: "EUR/USD", label: "Euro / Dolar AS", cat: "forex", cur: "USD" },
-  { symbol: "GBPUSD=X", code: "GBP/USD", label: "Pound / Dolar AS", cat: "forex", cur: "USD" },
-  { symbol: "USDJPY=X", code: "USD/JPY", label: "Dolar AS / Yen", cat: "forex", cur: "JPY" },
-  { symbol: "USDIDR=X", code: "USD/IDR", label: "Dolar AS / Rupiah", cat: "forex", cur: "IDR" },
+  { symbol: "GC=F", code: "XAUUSD", label: "Emas", cat: "commodity", cur: "USD" },
+  { symbol: "BTCUSDT", code: "BTCUSDT", label: "Bitcoin", cat: "crypto", cur: "USD" },
+  { symbol: "ETHUSDT", code: "ETHUSDT", label: "Ethereum", cat: "crypto", cur: "USD" },
+  { symbol: "SOLUSDT", code: "SOLUSDT", label: "Solana", cat: "crypto", cur: "USD" },
+  { symbol: "EURUSD=X", code: "EURUSD", label: "Euro / Dolar AS", cat: "forex", cur: "USD" },
+  { symbol: "GBPUSD=X", code: "GBPUSD", label: "Pound / Dolar AS", cat: "forex", cur: "USD" },
+  { symbol: "USDJPY=X", code: "USDJPY", label: "Dolar AS / Yen", cat: "forex", cur: "JPY" },
+  { symbol: "USDIDR=X", code: "USDIDR", label: "Dolar AS / Rupiah", cat: "forex", cur: "IDR" },
   { symbol: "^IXIC", code: "NASDAQ", label: "Indeks Tech AS", cat: "index", cur: "USD" },
   { symbol: "^JKSE", code: "IHSG", label: "Indeks Saham IDX", cat: "index", cur: "IDR" },
-  { symbol: "BTCUSDT", code: "BTC/USD", label: "Bitcoin Spot", cat: "crypto", cur: "USD" },
-  { symbol: "ETHUSDT", code: "ETH/USD", label: "Ethereum Spot", cat: "crypto", cur: "USD" },
-  { symbol: "SOLUSDT", code: "SOL/USD", label: "Solana Spot", cat: "crypto", cur: "USD" },
   { symbol: "BBCA.JK", code: "BBCA", label: "Bank Central Asia", cat: "stock", cur: "IDR" },
 ];
 
@@ -1407,14 +1213,17 @@ async function loadBrokerQuotesBoard() {
         return `
           <div class="quote-row" onclick="selectQuoteInstrument('${r.symbol}')">
             <div>
-              <strong style="color:#fff;font-size:13px;">${r.code}</strong>
+              <div style="display:flex;align-items:center;gap:6px;">
+                <strong style="color:#fff;font-size:13px;">${r.code}</strong>
+                <span style="font-size:9.5px;padding:1px 6px;border-radius:6px;background:rgba(234,179,8,0.16);color:#facc15;font-weight:700;">DIBUKA</span>
+              </div>
               <span style="display:block;font-size:11px;color:#94a3b8;">${r.label}</span>
             </div>
             <div style="text-align:right;">
               <strong class="mono-num" style="color:#fff;font-size:13px;">${r.price > 0 ? formatAssetPrice(r.price, r.cur) : "-"}</strong>
               <span style="display:block;font-size:11px;color:${up ? "#34d399" : "#fb7185"};font-weight:700;">${up ? "+" : ""}${r.chg.toFixed(2)}%</span>
             </div>
-            <span class="quote-sig-badge ${up ? "buy" : "sell"}">${up ? "NAIK" : "TURUN"}</span>
+            <span class="quote-sig-badge ${up ? "buy" : "sell"}">Chart →</span>
           </div>`;
       })
       .join("");
@@ -1426,9 +1235,9 @@ async function loadBrokerQuotesBoard() {
       .map((r) => {
         const up = r.chg >= 0;
         return `
-          <div onclick="selectQuoteInstrument('${r.symbol}')" style="flex:0 0 135px;padding:11px;border-radius:14px;background:#0d0f17;border:1px solid rgba(234,179,8,0.22);cursor:pointer;">
-            <span style="display:block;font-size:10px;color:#94a3b8;">${r.label}</span>
-            <strong style="display:block;font-size:13px;color:#fff;margin:2px 0;">${r.code}</strong>
+          <div onclick="selectQuoteInstrument('${r.symbol}')" style="flex:0 0 132px;padding:11px;border-radius:14px;background:#0d0f17;border:1px solid rgba(234,179,8,0.2);cursor:pointer;">
+            <strong style="display:block;font-size:12.5px;color:#fff;">${r.label}</strong>
+            <span style="display:block;font-size:10px;color:#94a3b8;margin-bottom:4px;">${r.code}</span>
             <strong class="mono-num" style="display:block;font-size:13.5px;color:#fff;">${r.price > 0 ? formatAssetPrice(r.price, r.cur) : "-"}</strong>
             <span style="font-size:11px;font-weight:800;color:${up ? "#34d399" : "#fb7185"};">${up ? "+" : ""}${r.chg.toFixed(2)}%</span>
           </div>`;
@@ -1437,42 +1246,20 @@ async function loadBrokerQuotesBoard() {
   }
 }
 
-function selectQuoteInstrument(symbol) {
+window.selectQuoteInstrument = function (symbol) {
   const pill = document.querySelector(`.asset-pill[data-symbol="${symbol}"]`);
   if (pill) {
     selectAsset(pill);
-    handleSidebarNav("chart", document.querySelector('.nav-btn[data-target="chart"]'));
   }
-}
+  handleSidebarNav("chart", document.querySelector('.nav-btn[data-target="chart"]'));
+};
 
-async function loadMarketNewsFeed() {
-  const listEl = document.getElementById("trendingList");
-  if (!listEl) return;
-  try {
-    const cat = state.cat === "crypto" ? "crypto" : "general";
-    const res = await fetch(`/api/market?type=news&category=${cat}`);
-    const items = await res.json();
-    if (Array.isArray(items) && items.length) {
-      listEl.innerHTML = items
-        .slice(0, 5)
-        .map(
-          (n) => `
-          <a href="${n.url}" target="_blank" rel="noopener noreferrer" class="econ-item" style="text-decoration:none;display:block;color:#e2e8f0;">
-            <span style="font-size:10.5px;color:#facc15;font-weight:700;">📰 ${n.source}</span>
-            <div style="font-size:12px;font-weight:600;margin-top:2px;line-height:1.4;">${n.headline}</div>
-          </a>`
-        )
-        .join("");
-    }
-  } catch {}
-}
-
-function renderMarketSessionsAndCalendar() {
+function renderMarketCalendar() {
   const calEl = document.getElementById("econCalendarList");
   if (!calEl) return;
   const events = [
     { time: "14:00 WIB", pair: "EUR • GBP", title: "Pembukaan Sesi Eropa / London (Likuiditas Forex Meningkat)" },
-    { time: "19:30 WIB", pair: "XAU/USD • USD", title: "Jendela Rilis Data Ekonomi AS (CPI / NFP / Klaim Pengangguran)" },
+    { time: "19:30 WIB", pair: "XAUUSD • USD", title: "Jendela Rilis Data Ekonomi AS (CPI / NFP / Klaim Pengangguran)" },
     { time: "20:30 WIB", pair: "NASDAQ • S&P 500", title: "Pembukaan Bursa Wall Street New York" },
   ];
   calEl.innerHTML = events
@@ -1480,7 +1267,7 @@ function renderMarketSessionsAndCalendar() {
       (ev) => `
       <div class="econ-item">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:2px;">
-          <span style="font-size:11px;font-weight:700;color:#facc15;">🕒 ${ev.time} • ${ev.pair}</span>
+          <span style="font-size:11px;font-weight:700;color:#facc15;">${ev.time} • ${ev.pair}</span>
           <span style="font-size:10px;padding:2px 7px;border-radius:99px;background:rgba(244,63,94,0.22);color:#fda4af;font-weight:800;">High Impact</span>
         </div>
         <div style="font-size:12px;color:#e2e8f0;font-weight:600;">${ev.title}</div>
@@ -1489,7 +1276,7 @@ function renderMarketSessionsAndCalendar() {
     .join("");
 }
 
-function selectAsset(btn) {
+window.selectAsset = function (btn) {
   document.querySelectorAll(".asset-pill").forEach((b) => b.classList.remove("active"));
   btn.classList.add("active");
   state.symbol = btn.dataset.symbol;
@@ -1500,10 +1287,9 @@ function selectAsset(btn) {
   const titleEl = document.getElementById("activeAssetName");
   if (titleEl) titleEl.textContent = state.assetName;
   loadMarketData();
-  loadMarketNewsFeed();
-}
+};
 
-function switchToAsset(symbol, name, isStock, currency) {
+window.switchToAsset = function (symbol, name, isStock, currency) {
   const existing = document.querySelector(`.asset-pill[data-symbol="${symbol}"]`);
   if (existing) return selectAsset(existing);
   document.querySelectorAll(".asset-pill").forEach((b) => b.classList.remove("active"));
@@ -1515,10 +1301,9 @@ function switchToAsset(symbol, name, isStock, currency) {
   const titleEl = document.getElementById("activeAssetName");
   if (titleEl) titleEl.textContent = name;
   loadMarketData();
-  loadMarketNewsFeed();
-}
+};
 
-function searchUniversalAsset(e) {
+window.searchUniversalAsset = function (e) {
   e.preventDefault();
   const inp = document.getElementById("customSymbolInput");
   const raw = String(inp?.value || "").trim().toUpperCase();
@@ -1540,16 +1325,17 @@ function searchUniversalAsset(e) {
     switchToAsset(sym, `${sym.replace("USDT", "")}/USD (Kripto)`, false, "USD");
   }
   inp.value = "";
-}
+  handleSidebarNav("chart", document.querySelector('.nav-btn[data-target="chart"]'));
+};
 
-function selectTimeframe(btn) {
+window.selectTimeframe = function (btn) {
   document.querySelectorAll(".tf-btn[data-tf]").forEach((b) => b.classList.remove("active"));
   btn.classList.add("active");
   state.timeframe = btn.dataset.tf;
   loadMarketData();
-}
+};
 
-function filterAssetCategory(cat, btn) {
+window.filterAssetCategory = function (cat, btn) {
   document.querySelectorAll(".cat-tab").forEach((t) => t.classList.remove("active"));
   if (btn) btn.classList.add("active");
   const pills = Array.from(document.querySelectorAll("#assetSelectorList .asset-pill"));
@@ -1558,27 +1344,56 @@ function filterAssetCategory(cat, btn) {
     const first = pills.find((p) => p.dataset.cat === cat);
     if (first) selectAsset(first);
   }
-}
+};
 
-function handleSidebarNav(target, btnEl) {
-  document.body.classList.remove("mobile-tab-home", "mobile-tab-chart", "mobile-tab-trending", "mobile-tab-brokers", "mobile-tab-academy");
+window.handleSidebarNav = function (target, btnEl) {
+  document.body.classList.remove("mobile-tab-home", "mobile-tab-pasar", "mobile-tab-chart", "mobile-tab-academy", "mobile-tab-kabar");
   document.body.classList.add(`mobile-tab-${target}`);
   document.querySelectorAll(".nav-btn").forEach((b) => b.classList.remove("active"));
   if (btnEl) btnEl.classList.add("active");
+
+  if (target === "chart" && chart) {
+    setTimeout(() => {
+      const el = document.getElementById("tv-chart");
+      if (el && el.clientWidth > 0) {
+        chart.applyOptions({ width: el.clientWidth, height: window.innerWidth < 768 ? 305 : 400 });
+        showRecentBars();
+      }
+    }, 40);
+  }
+
   if (window.innerWidth < 768) {
     window.scrollTo({ top: 0, behavior: "smooth" });
   } else {
     document.querySelector(`[data-section="${target}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" });
   }
-}
-const switchMobileTab = handleSidebarNav;
+};
+const switchMobileTab = window.handleSidebarNav;
 
 window.addEventListener("DOMContentLoaded", () => {
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("./sw.js").then((reg) => reg.update()).catch(() => {});
   }
 
-  // Dengarkan login Google dari Firebase SDK agar otomatis tutup gerbang login & sapa nama user
+  // Pemicu rahasia 5x klik pada judul Jalan Pintas Broker untuk membuka Pengelola Link IB (PIN 090927)
+  const shortcutTitle = document.getElementById("brokerShortcutModalTitle");
+  if (shortcutTitle) {
+    shortcutTitle.style.cursor = "pointer";
+    shortcutTitle.onclick = () => {
+      brokerTapCounter++;
+      if (brokerTapCounter >= 5) {
+        brokerTapCounter = 0;
+        const pin = prompt("Masukkan PIN Admin Kemitraan Broker:");
+        if (pin === PARTNER_ADMIN_PIN) {
+          document.getElementById("brokerShortcutModal").style.display = "none";
+          openPartnerAffiliateManager();
+        } else if (pin !== null) {
+          alert("PIN salah.");
+        }
+      }
+    };
+  }
+
   if (window.firebase?.auth) {
     try {
       firebase.auth().onAuthStateChanged((user) => {
@@ -1597,16 +1412,10 @@ window.addEventListener("DOMContentLoaded", () => {
 
   checkAndShowLoginGate();
   initChart();
-  syncDemoBalanceUI();
-  renderInAppPositions();
-  renderInAppHistory();
-  renderInAppBrokerLinks();
-  renderMarketSessionsAndCalendar();
+  renderMarketCalendar();
   if (typeof initFirebaseService === "function") initFirebaseService();
   initPartnerFirebaseSync();
   loadMarketData();
   loadDailyGreetingPulse(false);
   loadBrokerQuotesBoard();
-  loadMarketNewsFeed();
-  setInterval(() => { if (state.isStock && !document.hidden) loadMarketData(); }, 45000);
 });
