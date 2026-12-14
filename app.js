@@ -1,5 +1,5 @@
 // =========================================================================
-// APP.JS — RadarAI (Multi-Chart Types + 1000 Candles + SS Vision + Stock News)
+// APP.JS — RadarAI (Beginner-Clear Verdict + Clean Voice + Multi-Chart + 1000 Candles)
 // =========================================================================
 
 const USER_NAME_KEY = "radarai_user_display_name_v2";
@@ -76,7 +76,7 @@ const state = {
   isStock: false,
   currency: "USD",
   timeframe: "1h",
-  chartType: "candle", // candle | heikin | bar | line | area
+  chartType: "candle",
   activeEngine: "fibonacci",
   lastCandles: [],
   analysis: null,
@@ -128,7 +128,7 @@ let historyLoading = false;
 const historyExhausted = new Set();
 
 // =========================================================================
-// 1. GERBANG LOGIN & SAPAAN PERSONAL ("HALO [NAMA]" + SUARA OTOMATIS)
+// 1. GERBANG LOGIN & SAPAAN SUARA NATURAL ("HALO [NAMA]")
 // =========================================================================
 function checkAndShowLoginGate() {
   const gate = document.getElementById("userLoginGate");
@@ -193,14 +193,14 @@ async function loadDailyGreetingPulse(speakNow = false) {
 
   const user = state.userName || "Trader";
   if (greetBox) {
-    greetBox.innerHTML = `${timeGreet}, <strong>Halo ${user}</strong>! Memeriksa saham, emas & kripto hari ini...`;
+    greetBox.innerHTML = `${timeGreet}, <strong>Halo ${user}</strong>! Sedang memeriksa harga Bitcoin, Emas, dan Saham hari ini...`;
   }
 
   const targets = [
     { symbol: "BTCUSDT", label: "Bitcoin", spoken: "Bitcoin" },
-    { symbol: "GC=F", label: "Emas XAU", spoken: "Emas" },
-    { symbol: "BBCA.JK", label: "Saham BBCA", spoken: "saham BBCA" },
-    { symbol: "EURUSD=X", label: "EUR/USD", spoken: "Euro Dolar" },
+    { symbol: "GC=F", label: "Emas", spoken: "Emas dunia" },
+    { symbol: "BBCA.JK", label: "Saham BCA", spoken: "saham Bank BCA" },
+    { symbol: "EURUSD=X", label: "Euro Dolar", spoken: "Euro Dolar" },
   ];
 
   const results = await Promise.all(
@@ -213,22 +213,29 @@ async function loadDailyGreetingPulse(speakNow = false) {
   const valid = results.filter((r) => r.price > 0);
   if (valid.length > 0) {
     const htmlParts = valid.map((r) => {
-      const arah = r.chg >= 0
-        ? `naik <strong style="color:#34d399;">+${r.chg.toFixed(2)}%</strong>`
-        : `turun <strong style="color:#fb7185;">${r.chg.toFixed(2)}%</strong>`;
+      const arah =
+        r.chg >= 0
+          ? `lagi naik <strong style="color:#34d399;">+${r.chg.toFixed(1)}%</strong>`
+          : `lagi turun <strong style="color:#fb7185;">${r.chg.toFixed(1)}%</strong>`;
       return `${r.label} ${arah}`;
     });
     const spokenParts = valid.map((r) => {
-      const arah = r.chg >= 0 ? `naik ${r.chg.toFixed(1)} persen` : `turun ${Math.abs(r.chg).toFixed(1)} persen`;
+      const arah =
+        r.chg >= 0
+          ? `sedang naik ${r.chg.toFixed(1)} persen`
+          : `sedang turun ${Math.abs(r.chg).toFixed(1)} persen`;
       return `${r.spoken} ${arah}`;
     });
 
     if (greetBox) {
-      greetBox.innerHTML = `${timeGreet}, <strong>Halo ${user}</strong>! Hari ini ${htmlParts.join(", ")}.`;
+      greetBox.innerHTML = `${timeGreet}, <strong>Halo ${user}</strong>! Kabar pasar hari ini: ${htmlParts.join(", ")}.`;
     }
 
     if (speakNow && typeof window.speakFullVoiceBriefing === "function") {
-      window.speakFullVoiceBriefing(`Halo ${user}! ${timeGreet}. Kabar pasar hari ini: ${spokenParts.join(", ")}.`);
+      window.speakFullVoiceBriefing(
+        `Halo ${user}. ${timeGreet}. Kabar pasar hari ini: ${spokenParts.join(", ")}.`,
+        true
+      );
     }
   }
 }
@@ -489,7 +496,7 @@ function stopAllLiveStreams() {
 function isIdxMarketOpenWib() {
   const now = new Date();
   const wib = new Date(now.getTime() + 7 * 3600 * 1000);
-  const day = wib.getUTCDay(); // 0=Min, 6=Sab
+  const day = wib.getUTCDay();
   const hour = wib.getUTCHours();
   const min = wib.getUTCMinutes();
   const totalMin = hour * 60 + min;
@@ -619,7 +626,6 @@ function startLiveFeedForActiveSymbol() {
       };
     } catch {}
 
-    // Backup REST poller 2.5 detik jika WebSocket terhambat jaringan HP
     livePollTimer = setInterval(async () => {
       if (document.hidden || state.symbol !== sym) return;
       if (liveStreamWs && liveStreamWs.readyState === WebSocket.OPEN) return;
@@ -633,7 +639,6 @@ function startLiveFeedForActiveSymbol() {
     return;
   }
 
-  // Jalur Live Polling 6 detik untuk Forex, Indeks & Saham
   livePollTimer = setInterval(async () => {
     if (document.hidden || state.symbol !== sym) return;
     try {
@@ -837,7 +842,7 @@ function applyChartData(candles, sourceLabel, livePrice, changePct) {
 }
 
 // =========================================================================
-// 5. OVERLAY GRAFIK, 5 MESIN ANALISIS & BACAAN JUJUR ALA SCREENSHOT
+// 5. OVERLAY GRAFIK, 5 MESIN ANALISIS & BACAAN JUJUR RAMAH PEMULA
 // =========================================================================
 function computeEMASeries(candles, period) {
   if (!candles.length) return [];
@@ -922,9 +927,9 @@ function drawPlanLinesOnChart(entry, sl, tp) {
   if (tpLine) try { candleSeries.removePriceLine(tpLine); } catch {}
 
   if (!state.showZones || !entry || !sl || !tp) return;
-  tpLine = candleSeries.createPriceLine({ price: tp, color: "#10b981", lineWidth: 2, lineStyle: 2, axisLabelVisible: true, title: "TP" });
-  entryLine = candleSeries.createPriceLine({ price: entry, color: "#38bdf8", lineWidth: 1, lineStyle: 0, axisLabelVisible: true, title: "ENTRY" });
-  slLine = candleSeries.createPriceLine({ price: sl, color: "#f43f5e", lineWidth: 2, lineStyle: 2, axisLabelVisible: true, title: "SL" });
+  tpLine = candleSeries.createPriceLine({ price: tp, color: "#10b981", lineWidth: 2, lineStyle: 2, axisLabelVisible: true, title: "Target" });
+  entryLine = candleSeries.createPriceLine({ price: entry, color: "#38bdf8", lineWidth: 1, lineStyle: 0, axisLabelVisible: true, title: "Beli" });
+  slLine = candleSeries.createPriceLine({ price: sl, color: "#f43f5e", lineWidth: 2, lineStyle: 2, axisLabelVisible: true, title: "Batas Rugi" });
 }
 
 window.selectAnalysisEngine = function (engineId) {
@@ -932,7 +937,8 @@ window.selectAnalysisEngine = function (engineId) {
   renderAnalysisUI();
 };
 
-function buildScreenshotStyleVerdictHtml(a, userName) {
+// Bahasa penjelasan yang jelas dan mudah dipahami oleh pemula
+function buildBeginnerClearVerdictHtml(a, userName) {
   const todayStr = new Date().toLocaleDateString("id-ID", {
     weekday: "long",
     day: "numeric",
@@ -941,13 +947,33 @@ function buildScreenshotStyleVerdictHtml(a, userName) {
   });
 
   if (a.action === "BUY") {
-    return `Halo <strong>${userName}</strong>, per ${todayStr} struktur <strong>${state.assetName}</strong> mendukung <strong>BELI TERUKUR</strong> di area <strong>${a.entryFormatted}</strong> (R:R ${a.rrRatio}:1). Target untung di <strong>${a.tpFormatted}</strong> (+${a.tpPercent}%), dan wajib batasi rugi di <strong>${a.slFormatted}</strong> (-${a.slPercent}%). Analisis ini berbasis data real-time, bukan jaminan profit.`;
+    return `
+      Halo <strong>${userName}</strong>! Per ${todayStr}, kondisi <strong>${state.assetName}</strong> lagi <strong>BAGUS UNTUK MULAI BELI</strong> karena pembeli mulai ramai masuk.<br/>
+      • <strong>Harga Beli Sekarang:</strong> ${a.entryFormatted}<br/>
+      • <strong>Target Untung:</strong> ${a.tpFormatted} (+${a.tpPercent}%)<br/>
+      • <strong>Batas Aman Rugi:</strong> ${a.slFormatted} (-${a.slPercent}%)<br/>
+      <span style="font-size:11px;color:#94a3b8;">Catatan jujur: Ini analisa data pasar asli, bukan jaminan pasti untung. Tetap pakai uang dingin.</span>
+    `;
   }
+
   if (a.action === "SELL") {
-    return `Halo <strong>${userName}</strong>, per ${todayStr} struktur <strong>${state.assetName}</strong> mendukung <strong>JUAL TERUKUR</strong> di area <strong>${a.entryFormatted}</strong> (R:R ${a.rrRatio}:1). Target turun di <strong>${a.tpFormatted}</strong> (+${a.tpPercent}%), dan wajib batasi rugi di <strong>${a.slFormatted}</strong> (-${a.slPercent}%). Analisis ini berbasis data real-time, bukan jaminan profit.`;
+    return `
+      Halo <strong>${userName}</strong>, waspada pada <strong>${state.assetName}</strong> per ${todayStr}: tekanan jual sedang kuat dan harga cenderung <strong>TURUN</strong>. Bagi pemula yang hanya beli spot, sebaiknya <strong>TAHAN DULU</strong> sampai harga berhenti turun di sekitar <strong>${a.tpFormatted}</strong>. Bagi trader futures posisi turun, batas aman rugi ada di <strong>${a.slFormatted}</strong> (-${a.slPercent}%).
+    `;
   }
-  const failReason = a.activeEngineObj?.failedList?.[0]?.reason || "syarat konfirmasi belum lengkap";
-  return `Halo <strong>${userName}</strong>, per ${todayStr} struktur <strong>${state.assetName}</strong> berstatus <strong>TUNGGU KONFIRMASI</strong> di area <strong>${a.entryFormatted}</strong> (R:R ${a.rrRatio}:1) karena ${failReason.toLowerCase()}. Rencana batas target di <strong>${a.tpFormatted}</strong> (+${a.tpPercent}%) dan batas rugi di <strong>${a.slFormatted}</strong> (-${a.slPercent}%). Analisis ini berbasis data real-time, bukan jaminan profit.`;
+
+  const rsiVal = parseFloat(a.rsi || "50");
+  const simpleReason =
+    rsiVal >= 70
+      ? "harganya sudah naik terlalu tinggi dalam waktu singkat sehingga rawan turun dulu kalau dipaksa beli sekarang"
+      : "arah harga masih bergerak mendatar dan belum ada dorongan naik yang kuat";
+
+  return `
+    Halo <strong>${userName}</strong>, untuk <strong>${state.assetName}</strong> hari ini sebaiknya <strong>TUNGGU DULU (Jangan Beli Dulu)</strong> karena ${simpleReason}.<br/>
+    • <strong>Boleh Pantau Beli Jika Naik Tembus:</strong> ${a.resistanceFormatted}<br/>
+    • <strong>Batas Aman Bawah:</strong> ${a.supportFormatted}<br/>
+    <span style="font-size:11px;color:#94a3b8;">Sabar menunggu momen yang aman membantu menjaga modalmu agar tidak nyangkut.</span>
+  `;
 }
 
 function renderAnalysisUI() {
@@ -976,7 +1002,7 @@ function renderAnalysisUI() {
       .join("");
   }
 
-  const verdictHtml = buildScreenshotStyleVerdictHtml(a, user);
+  const verdictHtml = buildBeginnerClearVerdictHtml(a, user);
   const verdictBox = document.getElementById("detailedHonestVerdictText");
   if (verdictBox) verdictBox.innerHTML = verdictHtml;
 
@@ -1011,7 +1037,7 @@ window.scanCurrentChartWithVisionAI = async function () {
     const customQ = document.getElementById("chartVisionQuestionInput")?.value?.trim() || "";
     await analyzeScreenshotWithHonestAI(
       dataUrl,
-      customQ || `Audit grafik ${state.assetName} (${state.timeframe.toUpperCase()}) secara jujur.`
+      customQ || `Jelaskan kondisi grafik ${state.assetName} (${state.timeframe.toUpperCase()}) dengan bahasa sederhana untuk pemula secara jujur.`
     );
   } catch {}
 };
@@ -1026,7 +1052,7 @@ window.handleUploadedChartScreenshot = function (e) {
       const customQ = document.getElementById("chartVisionQuestionInput")?.value?.trim() || "";
       await analyzeScreenshotWithHonestAI(
         dataUrl,
-        customQ || "Pengguna mengunggah screenshot grafik dari aplikasi trading. Baca struktur tren, support/resistance, jebakan FOMO, dan berikan jawaban jujur."
+        customQ || "Pengguna mengunggah screenshot grafik dari aplikasi trading. Jelaskan dengan bahasa yang mudah dipahami pemula secara jujur: apakah trennya sedang naik/turun, apakah aman masuk sekarang atau rawan rugi, dan di mana batas amannya."
       );
     }
   };
@@ -1040,7 +1066,7 @@ window.askVisionTextOnlyHonest = async function (e) {
   const q = String(inp?.value || "").trim();
   if (!q) return;
   inp.value = "";
-  await analyzeScreenshotWithHonestAI(null, q);
+  await analyzeScreenshotWithHonestAI(null, `${q} (Jawab dengan bahasa yang sederhana dan jelas untuk pemula secara jujur)`);
 };
 
 async function analyzeScreenshotWithHonestAI(imageBase64, questionText) {
@@ -1048,7 +1074,7 @@ async function analyzeScreenshotWithHonestAI(imageBase64, questionText) {
   if (!outBox) return;
 
   const user = state.userName || "Trader";
-  outBox.innerHTML = `<span style="color:#facc15;">🧠 Sedang membaca ${imageBase64 ? "screenshot grafik" : "pertanyaan"} secara objektif dan jujur...</span>`;
+  outBox.innerHTML = `<span style="color:#facc15;">🧠 Sedang membaca ${imageBase64 ? "screenshot grafik" : "pertanyaan"} dengan bahasa yang jelas untuk pemula...</span>`;
 
   try {
     const res = await fetch("/api/ai-analyst", {
@@ -1068,9 +1094,9 @@ async function analyzeScreenshotWithHonestAI(imageBase64, questionText) {
     const data = await res.json();
     const reply = data?.reply || data?.consensus;
     if (reply) {
-      outBox.innerHTML = `<strong style="color:#34d399;">👁️ Jawaban Jujur AI (${user}):</strong><div style="white-space:pre-line;margin-top:4px;color:#f8fafc;">${reply}</div>`;
+      outBox.innerHTML = `<strong style="color:#34d399;">👁️ Jawaban Jujur AI untuk ${user}:</strong><div style="white-space:pre-line;margin-top:4px;color:#f8fafc;">${reply}</div>`;
       if (typeof window.speakFullVoiceBriefing === "function" && window.isAutoVoiceBriefEnabled()) {
-        window.speakFullVoiceBriefing(reply);
+        window.speakFullVoiceBriefing(reply, true);
       }
       return;
     }
@@ -1078,9 +1104,9 @@ async function analyzeScreenshotWithHonestAI(imageBase64, questionText) {
 
   const a = state.analysis;
   const fallback = a
-    ? `Halo ${user}, berdasarkan data ${state.assetName} saat ini, mesin ${a.activeEngineObj?.name?.toUpperCase()} baru meloloskan ${a.activeEngineObj?.passedCount} dari ${a.activeEngineObj?.totalCount} syarat. Secara jujur ${a.action === "WAIT" ? "jangan buru-buru masuk dulu karena syarat belum lengkap." : "peluang terbuka dengan SL ketat di " + a.slFormatted + "."}`
-    : `Halo ${user}, gambar diterima. Pastikan selalu mengecek batas Stop Loss sebelum masuk posisi.`;
-  outBox.innerHTML = `<strong style="color:#facc15;">🤖 Audit Jujur:</strong><div style="margin-top:4px;color:#f8fafc;">${fallback}</div>`;
+    ? `Halo ${user}, berdasarkan data ${state.assetName} saat ini, baru ${a.activeEngineObj?.passedCount} dari ${a.activeEngineObj?.totalCount} syarat aman yang terpenuhi. Secara jujur, ${a.action === "WAIT" ? "lebih aman menunggu dulu daripada terburu-buru masuk dan berisiko nyangkut." : "ada peluang masuk terukur dengan batas aman rugi di " + a.slFormatted + "."}`
+    : `Halo ${user}, gambar sudah diterima. Pastikan selalu memasang batas rugi sebelum masuk posisi.`;
+  outBox.innerHTML = `<strong style="color:#facc15;">🤖 Penjelasan untuk ${user}:</strong><div style="margin-top:4px;color:#f8fafc;">${fallback}</div>`;
 }
 
 // =========================================================================
@@ -1176,14 +1202,14 @@ window.renderBacaanDrawerContent = function (tab = "bacaan") {
   const unmetHtml = eng.failedList.length
     ? `
       <div class="syarat-unmet-box">
-        <div class="syarat-unmet-title">YANG BELUM LOLOS</div>
+        <div class="syarat-unmet-title">KENAPA BELUM DISARANKAN MASUK</div>
         ${eng.failedList
           .map(
             (f) => `<div class="syarat-unmet-item">✕ <strong>${f.title}</strong><br/><span style="opacity:0.88;">${f.reason}</span></div>`
           )
           .join("")}
       </div>`
-    : `<div style="padding:10px;border-radius:12px;background:rgba(16,185,129,0.16);border:1px solid rgba(52,211,153,0.45);color:#6ee7b7;font-size:12px;font-weight:700;margin-bottom:10px;">✓ Semua syarat wajib terpenuhi!</div>`;
+    : `<div style="padding:10px;border-radius:12px;background:rgba(16,185,129,0.16);border:1px solid rgba(52,211,153,0.45);color:#6ee7b7;font-size:12px;font-weight:700;margin-bottom:10px;">✓ Semua syarat aman terpenuhi!</div>`;
 
   const metHtml = `
     <div class="syarat-met-list" style="margin-bottom:12px;">
@@ -1196,23 +1222,19 @@ window.renderBacaanDrawerContent = function (tab = "bacaan") {
     <div style="padding:12px;border-radius:14px;background:#0a0b10;border:1px solid rgba(234,179,8,0.22);margin-bottom:10px;">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
         <div>
-          <span style="font-size:10px;color:#94a3b8;display:block;">STATUS RENCANA</span>
+          <span style="font-size:10px;color:#94a3b8;display:block;">KESIMPULAN RENCANA</span>
           <strong style="font-size:13.5px;color:${eng.readyToEnter ? "#34d399" : "#facc15"};">${eng.statusLabel}</strong>
         </div>
-        <span style="font-size:11px;color:#cbd5e1;font-weight:700;">RR bersih 1:${eng.rr}</span>
+        <span style="font-size:11px;color:#cbd5e1;font-weight:700;">Rasio 1:${eng.rr}</span>
       </div>
       <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px;">
-        <div class="qa-box"><span>ENTRY</span><strong class="mono-num">${eng.entryFmt}</strong></div>
-        <div class="qa-box"><span>SL</span><strong class="mono-num" style="color:#fb7185;">${eng.slFmt}</strong></div>
-        <div class="qa-box"><span>TP</span><strong class="mono-num" style="color:#34d399;">${eng.tpFmt}</strong></div>
+        <div class="qa-box"><span>HARGA BELI</span><strong class="mono-num">${eng.entryFmt}</strong></div>
+        <div class="qa-box"><span>BATAS RUGI</span><strong class="mono-num" style="color:#fb7185;">${eng.slFmt}</strong></div>
+        <div class="qa-box"><span>TARGET UNTUNG</span><strong class="mono-num" style="color:#34d399;">${eng.tpFmt}</strong></div>
       </div>
       <div style="font-size:11.5px;color:#e2e8f0;padding-top:6px;border-top:1px solid rgba(255,255,255,0.08);">
-        <strong>ARAHAN:</strong> ${eng.arahanText}
+        <strong>SARAN JUJUR:</strong> ${eng.arahanText}
       </div>
-    </div>
-
-    <div style="padding:10px 12px;border-radius:12px;background:#0d0f17;border:1px solid rgba(234,179,8,0.16);font-size:11.5px;color:#cbd5e1;margin-bottom:10px;">
-      <strong>BIAYA:</strong> Biaya ${eng.feePctOfRisk}% dari risiko (spread + slippage) — ${eng.feePctOfRisk <= 40 ? "wajar di bawah 50%" : "tinggi, tunggu volatilitas lebih tenang"}.
     </div>
 
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
@@ -1264,7 +1286,7 @@ window.trackPartnerReferralClick = function (partnerId) {
 window.openBrokerShortcutModal = function () {
   const a = state.analysis;
   if (a) {
-    const planText = `Setup ${state.assetName} (${state.timeframe.toUpperCase()}): Entry ${a.entryFormatted} | SL ${a.slFormatted} | TP ${a.tpFormatted}`;
+    const planText = `Setup ${state.assetName} (${state.timeframe.toUpperCase()}): Harga Beli ${a.entryFormatted} | Batas Rugi ${a.slFormatted} | Target Untung ${a.tpFormatted}`;
     if (navigator.clipboard) navigator.clipboard.writeText(planText).catch(() => {});
   }
 
@@ -1274,7 +1296,7 @@ window.openBrokerShortcutModal = function () {
   if (!modal || !listEl) return;
 
   if (setupSummary && a) {
-    setupSummary.innerHTML = `Angka rencana <strong>${state.assetName}</strong> (Entry <strong>${a.entryFormatted}</strong> • SL <strong>${a.slFormatted}</strong> • TP <strong>${a.tpFormatted}</strong>) otomatis disalin. Tinggal buka aplikasi broker resmi di bawah:`;
+    setupSummary.innerHTML = `Angka rencana <strong>${state.assetName}</strong> (Beli <strong>${a.entryFormatted}</strong> • Batas Rugi <strong>${a.slFormatted}</strong> • Target <strong>${a.tpFormatted}</strong>) otomatis disalin. Pilih broker resmi di bawah:`;
   }
 
   const matched = BROKER_PARTNERS.filter((b) => b.categories.includes(state.cat));
