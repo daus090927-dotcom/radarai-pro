@@ -1,4 +1,4 @@
-const CACHE_NAME = "radarai-v38-public-release-1s-fullscreen";
+const CACHE_NAME = "radarai-v39-5pillars-beginner-news";
 const ASSETS = [
   "./",
   "./index.html",

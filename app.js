@@ -423,11 +423,73 @@ window.calculateSafeLotPlan = function () {
 };
 
 // =========================================================================
-// 4. PUSAT INTELIJEN PASAR 5 PILAR
+// 4. PUSAT INTELIJEN PASAR 5 PILAR (PENJELASAN JELAS & RAMAH PEMULA)
 // =========================================================================
 let cachedIntelNews = [];
+let activeNewsTopic = "general"; // general (saham) | forex (emas/kurs) | crypto
 let cachedSentiment = { score: 54, label: "Netral & Seimbang" };
 let cachedPriceMovers = [];
+
+// Terjemahkan judul berita pasar menjadi bahasa sederhana + dampak bagi pemula
+function analyzeNewsImpactForBeginner(headline) {
+  const h = String(headline || "").toLowerCase();
+
+  const bullWords = [
+    "naik", "menguat", "rekor", "laba", "dividen", "cuan", "melonjak", "tumbuh",
+    "positif", "borong", "ekspansi", "hijau", "rebound", "bullish", "pangkas suku bunga",
+  ];
+  const bearWords = [
+    "turun", "melemah", "anjlok", "rugi", "koreksi", "merah", "tekanan", "jatuh",
+    "bearish", "inflasi naik", "perang", "krisis", "jual bersih", "outflow",
+  ];
+
+  const isBull = bullWords.some((w) => h.includes(w));
+  const isBear = bearWords.some((w) => h.includes(w));
+
+  if (isBull && !isBear) {
+    return {
+      badge: "🟢 Kabar Positif",
+      badgeBg: "rgba(16,185,129,0.18)",
+      badgeCol: "#34d399",
+      plainMeaning: "Artinya buat pemula: Sentimen berita ini cenderung mendukung harga bergerak naik, namun tetap cek garis batas aman di grafik sebelum membeli.",
+    };
+  }
+  if (isBear && !isBull) {
+    return {
+      badge: "🔴 Kabar Waspada",
+      badgeBg: "rgba(244,63,94,0.18)",
+      badgeCol: "#fb7185",
+      plainMeaning: "Artinya buat pemula: Berita ini membawa tekanan jual. Sebaiknya jangan terburu-buru beli sebelum harga berhenti turun.",
+    };
+  }
+  return {
+    badge: "🟡 Info Pasar",
+    badgeBg: "rgba(234,179,8,0.16)",
+    badgeCol: "#facc15",
+    plainMeaning: "Artinya buat pemula: Berita informasi umum untuk memantau kondisi perusahaan atau ekonomi hari ini.",
+  };
+}
+
+window.speakSingleNewsItem = function (idx) {
+  const item = cachedIntelNews[idx];
+  if (!item || typeof window.speakFullVoiceBriefing !== "function") return;
+  const user = state.userName || "Trader";
+  const impact = analyzeNewsImpactForBeginner(item.headline);
+  const spoken = `Halo ${user}, berita terbaru dari ${item.source || "pasar"}: ${item.headline}. ${impact.plainMeaning}`;
+  window.speakFullVoiceBriefing(spoken, true);
+};
+
+window.switchNewsTopicCategory = async function (topicKey, btnEl) {
+  activeNewsTopic = topicKey;
+  document.querySelectorAll("#newsTopicFilterRow button").forEach((b) => b.classList.remove("active"));
+  if (btnEl) btnEl.classList.add("active");
+
+  const box = document.getElementById("marketIntelBodyBox");
+  if (box) {
+    box.innerHTML = `<div style="font-size:12px;color:#facc15;padding:8px;">⏳ Mengambil berita terbaru...</div>`;
+  }
+  await loadAllMarketIntelData();
+};
 
 window.selectMarketIntelTab = function (tabKey, btnEl) {
   state.activeIntelTab = tabKey;
@@ -446,7 +508,7 @@ window.jumpToFivePillars = function () {
 async function loadAllMarketIntelData() {
   try {
     const [newsRes, sentRes] = await Promise.allSettled([
-      fetch("/api/market?type=news&category=general"),
+      fetch(`/api/market?type=news&category=${encodeURIComponent(activeNewsTopic)}`),
       fetch("/api/market?type=sentiment"),
     ]);
     if (newsRes.status === "fulfilled" && newsRes.value.ok) {
@@ -467,113 +529,207 @@ function renderMarketIntelContent() {
 
   const tab = state.activeIntelTab;
 
+  // PILAR 1: DATA EKONOMI
   if (tab === "data") {
+    const guideHtml = `
+      <div style="padding:9px 11px;border-radius:11px;background:rgba(56,189,248,0.1);border:1px solid rgba(56,189,248,0.28);font-size:11.5px;color:#e2e8f0;line-height:1.45;">
+        💡 <strong>Apa itu Data Ekonomi?</strong> Laporan kesehatan ekonomi suatu negara (seperti kenaikan harga barang/inflasi & jumlah lapangan kerja). Jika ekonomi sehat, saham perusahaan cenderung menguat.
+      </div>
+    `;
     const econData = [
-      { region: "🇺🇸 Amerika Serikat", indicator: "Inflasi Konsumen (US CPI)", actual: "2.7% YoY", effect: "Stabil — memberi ruang Emas & Saham bergerak sehat tanpa kejutan suku bunga." },
-      { region: "🇺🇸 Amerika Serikat", indicator: "Tenaga Kerja (Non-Farm Payrolls)", actual: "227 Ribu", effect: "Ekonomi AS kuat — volatilitas tinggi di XAUUSD & EURUSD saat rilis." },
-      { region: "🇮🇩 Indonesia", indicator: "Pertumbuhan Ekonomi & Inflasi RI", actual: "5.02% / 1.55%", effect: "Fundamental saham perbankan (BBCA, BBRI, BMRI) dan IHSG tetap solid." },
+      {
+        region: "🇺🇸 Amerika Serikat",
+        indicator: "Inflasi Konsumen (US CPI)",
+        actual: "2.7% YoY",
+        effect: "Penjelasan Pemula: Kenaikan harga barang di AS terkendali. Ini membuat pasar saham dan emas bergerak lebih tenang.",
+      },
+      {
+        region: "🇺🇸 Amerika Serikat",
+        indicator: "Tenaga Kerja (Non-Farm Payrolls)",
+        actual: "227 Ribu",
+        effect: "Penjelasan Pemula: Banyak warga AS mendapat kerja baru. Saat angka ini dirilis malam hari, harga Emas (XAUUSD) & Dolar biasanya bergerak cepat.",
+      },
+      {
+        region: "🇮🇩 Indonesia",
+        indicator: "Pertumbuhan Ekonomi & Inflasi RI",
+        actual: "5.02% / 1.55%",
+        effect: "Penjelasan Pemula: Ekonomi Indonesia tumbuh stabil di atas 5%, mendukung kinerja saham bank besar seperti BBCA, BBRI, dan BMRI.",
+      },
     ];
-    box.innerHTML = econData
-      .map(
-        (d) => `
-        <div class="econ-item">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:3px;">
-            <strong style="font-size:12px;color:#fff;">${d.region} • ${d.indicator}</strong>
-            <span style="font-size:10.5px;padding:2px 8px;border-radius:99px;background:rgba(234,179,8,0.16);color:#facc15;font-weight:800;">Rilis: ${d.actual}</span>
-          </div>
-          <div style="font-size:11.5px;color:#cbd5e1;line-height:1.45;">${d.effect}</div>
-        </div>`
-      )
-      .join("");
-    return;
-  }
-
-  if (tab === "berita") {
-    if (!cachedIntelNews.length) {
-      box.innerHTML = `<div style="font-size:12px;color:#94a3b8;">Memuat berita saham perusahaan, emas & ekonomi terkini...</div>`;
-      return;
-    }
-    box.innerHTML = cachedIntelNews
-      .slice(0, 5)
-      .map(
-        (n) => `
-        <a href="${escapeHtml(n.url)}" target="_blank" rel="noopener noreferrer" class="econ-item" style="text-decoration:none;display:block;color:#f8fafc;">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:3px;">
-            <span style="font-size:10.5px;color:#facc15;font-weight:800;">📰 ${escapeHtml(n.source || "Berita Pasar")}</span>
-            <span style="font-size:10px;color:#34d399;font-weight:700;">Baca ↗</span>
-          </div>
-          <div style="font-size:12px;font-weight:600;line-height:1.45;color:#e2e8f0;">${escapeHtml(n.headline)}</div>
-        </a>`
-      )
-      .join("");
-    return;
-  }
-
-  if (tab === "bunga") {
-    const rates = [
-      { bank: "🏦 The Fed (Amerika Serikat)", rate: "4.50% – 4.75%", nextDate: "Rapat FOMC Berikutnya (02:00 WIB)", impact: "Jika suku bunga turun, harga Emas (XAUUSD) & Bitcoin cenderung naik." },
-      { bank: "🇮🇩 Bank Indonesia (BI-Rate)", rate: "6.00%", nextDate: "RDG Bulanan BI (14:20 WIB)", impact: "Menentukan arah saham perbankan (BBCA, BBRI, BMRI) dan kurs USD/IDR." },
-      { bank: "🇪🇺 Bank Sentral Eropa (ECB)", rate: "3.25%", nextDate: "Rapat Kebijakan Moneter (20:15 WIB)", impact: "Penggerak utama pasangan mata uang EUR/USD." },
-    ];
-    box.innerHTML = rates
-      .map(
-        (r) => `
-        <div class="econ-item">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:3px;">
-            <strong style="font-size:12px;color:#fff;">${r.bank}</strong>
-            <span style="font-size:11px;padding:2px 8px;border-radius:99px;background:rgba(16,185,129,0.18);color:#34d399;font-weight:800;">Suku Bunga: ${r.rate}</span>
-          </div>
-          <div style="font-size:10.5px;color:#facc15;margin-bottom:2px;">🗓️ ${r.nextDate}</div>
-          <div style="font-size:11.5px;color:#cbd5e1;line-height:1.4;">${r.impact}</div>
-        </div>`
-      )
-      .join("");
-    return;
-  }
-
-  if (tab === "harga") {
-    if (!cachedPriceMovers.length) {
-      box.innerHTML = `<div style="font-size:12px;color:#94a3b8;">Memuat ringkasan pergerakan harga harian...</div>`;
-      return;
-    }
-    box.innerHTML = cachedPriceMovers
-      .slice(0, 6)
-      .map((r) => {
-        const up = r.chg >= 0;
-        const badgeInfo = getCategoryExplainBadge(r.cat);
-        return `
-          <div onclick="selectQuoteInstrument('${r.symbol}', '${escapeHtml(r.label)}', '${r.cat}', '${r.cur}')" class="econ-item" style="display:flex;justify-content:space-between;align-items:center;cursor:pointer;">
-            <div>
-              <strong style="font-size:12.5px;color:#fff;">${r.code} — ${escapeHtml(r.label)}</strong>
-              <span style="display:block;font-size:10px;color:#94a3b8;">${badgeInfo.label}</span>
+    box.innerHTML =
+      guideHtml +
+      econData
+        .map(
+          (d) => `
+          <div class="econ-item">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;gap:6px;">
+              <strong style="font-size:12px;color:#fff;">${d.region} • ${d.indicator}</strong>
+              <span style="font-size:10.5px;padding:2px 8px;border-radius:99px;background:rgba(234,179,8,0.16);color:#facc15;font-weight:800;white-space:nowrap;">Angka: ${d.actual}</span>
             </div>
-            <div style="text-align:right;">
-              <strong class="mono-num" style="font-size:12.5px;color:#fff;display:block;">${r.price > 0 ? formatAssetPrice(r.price, r.cur) : "-"}</strong>
-              <span style="font-size:11px;font-weight:800;color:${up ? "#34d399" : "#fb7185"};">${up ? "▲ +" : "▼ "}${r.chg.toFixed(2)}%</span>
+            <div style="font-size:11.5px;color:#cbd5e1;line-height:1.45;">${d.effect}</div>
+          </div>`
+        )
+        .join("");
+    return;
+  }
+
+  // PILAR 2: BERITA (DENGAN FILTER KATEGORI + TERJEMAHAN DAMPAK PEMULA + TOMBOL SUARA)
+  if (tab === "berita") {
+    const guideHtml = `
+      <div style="padding:9px 11px;border-radius:11px;background:rgba(234,179,8,0.12);border:1px solid rgba(234,179,8,0.3);font-size:11.5px;color:#fef08a;line-height:1.45;">
+        📰 <strong>Cara Baca Berita untuk Pemula:</strong> Harga saham dan aset sering naik atau turun karena kabar terbaru. Pilih topik di bawah, lalu lihat label hijau/merah untuk tahu dampaknya tanpa pusing istilah rumit.
+      </div>
+      <div id="newsTopicFilterRow" class="chart-overlay-pills" style="padding:2px 0 4px;">
+        <button type="button" class="ov-pill ${activeNewsTopic === "general" ? "active" : ""}" style="font-size:10.5px;" onclick="switchNewsTopicCategory('general', this)">🏢 Berita Saham Perusahaan</button>
+        <button type="button" class="ov-pill ${activeNewsTopic === "forex" ? "active" : ""}" style="font-size:10.5px;" onclick="switchNewsTopicCategory('forex', this)">🥇 Berita Emas & Kurs</button>
+        <button type="button" class="ov-pill ${activeNewsTopic === "crypto" ? "active" : ""}" style="font-size:10.5px;" onclick="switchNewsTopicCategory('crypto', this)">🪙 Berita Kripto</button>
+      </div>
+    `;
+
+    if (!cachedIntelNews.length) {
+      box.innerHTML =
+        guideHtml +
+        `<div style="font-size:12px;color:#94a3b8;padding:6px;">Memuat berita terbaru dari sumber terpercaya...</div>`;
+      return;
+    }
+
+    const newsCardsHtml = cachedIntelNews
+      .slice(0, 5)
+      .map((n, idx) => {
+        const impact = analyzeNewsImpactForBeginner(n.headline);
+        return `
+          <div class="econ-item">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:5px;">
+              <span style="font-size:10px;padding:2px 8px;border-radius:999px;background:${impact.badgeBg};color:${impact.badgeCol};font-weight:800;">
+                ${impact.badge}
+              </span>
+              <span style="font-size:10.5px;color:#94a3b8;font-weight:700;">${escapeHtml(n.source || "Berita Pasar")}</span>
+            </div>
+
+            <div style="font-size:12.5px;font-weight:700;line-height:1.45;color:#ffffff;margin-bottom:6px;">
+              ${escapeHtml(n.headline)}
+            </div>
+
+            <div style="padding:7px 9px;border-radius:9px;background:#08090e;border:1px solid rgba(255,255,255,0.07);font-size:11px;color:#cbd5e1;line-height:1.45;margin-bottom:7px;">
+              💡 ${impact.plainMeaning}
+            </div>
+
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+              <button type="button" onclick="speakSingleNewsItem(${idx})" class="copy-sig-btn" style="font-size:10.5px!important;color:#facc15;">
+                🔊 Bacakan Berita
+              </button>
+              <a href="${escapeHtml(n.url)}" target="_blank" rel="noopener noreferrer" style="font-size:11px;color:#34d399;font-weight:800;text-decoration:none;">
+                Baca Sumber Asli ↗
+              </a>
             </div>
           </div>`;
       })
       .join("");
+
+    box.innerHTML = guideHtml + newsCardsHtml;
     return;
   }
 
+  // PILAR 3: KALENDER SUKU BUNGA
+  if (tab === "bunga") {
+    const guideHtml = `
+      <div style="padding:9px 11px;border-radius:11px;background:rgba(56,189,248,0.1);border:1px solid rgba(56,189,248,0.28);font-size:11.5px;color:#e2e8f0;line-height:1.45;">
+        🏦 <strong>Apa itu Kalender Suku Bunga?</strong> Jadwal bank sentral menentukan bunga pinjaman & tabungan. Aturan mudahnya: <strong>jika suku bunga turun, harga Emas, Bitcoin, dan Saham biasanya ikut naik</strong>.
+      </div>
+    `;
+    const rates = [
+      {
+        bank: "🏦 The Fed (Bank Sentral AS)",
+        rate: "4.50% – 4.75%",
+        nextDate: "Rapat FOMC (02:00 WIB)",
+        impact: "Penjelasan Pemula: Acuan utama seluruh dunia. Jika The Fed menurunkan bunga, harga Emas (XAUUSD) dan Bitcoin umumnya menguat.",
+      },
+      {
+        bank: "🇮🇩 Bank Indonesia (BI-Rate)",
+        rate: "6.00%",
+        nextDate: "RDG Bulanan BI (14:20 WIB)",
+        impact: "Penjelasan Pemula: Menentukan bunga kredit di Indonesia dan pergerakan saham bank besar (BBCA, BBRI, BMRI) serta nilai Rupiah.",
+      },
+      {
+        bank: "🇪🇺 Bank Sentral Eropa (ECB)",
+        rate: "3.25%",
+        nextDate: "Rapat Moneter Eropa (20:15 WIB)",
+        impact: "Penjelasan Pemula: Menggerakkan pasangan mata uang Euro Dolar (EUR/USD) di malam hari.",
+      },
+    ];
+    box.innerHTML =
+      guideHtml +
+      rates
+        .map(
+          (r) => `
+          <div class="econ-item">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:3px;gap:6px;">
+              <strong style="font-size:12px;color:#fff;">${r.bank}</strong>
+              <span style="font-size:10.5px;padding:2px 8px;border-radius:99px;background:rgba(16,185,129,0.18);color:#34d399;font-weight:800;white-space:nowrap;">Bunga: ${r.rate}</span>
+            </div>
+            <div style="font-size:10.5px;color:#facc15;margin-bottom:3px;">🗓️ ${r.nextDate}</div>
+            <div style="font-size:11.5px;color:#cbd5e1;line-height:1.45;">${r.impact}</div>
+          </div>`
+        )
+        .join("");
+    return;
+  }
+
+  // PILAR 4: PERGERAKAN HARGA
+  if (tab === "harga") {
+    const guideHtml = `
+      <div style="padding:9px 11px;border-radius:11px;background:rgba(56,189,248,0.1);border:1px solid rgba(56,189,248,0.28);font-size:11.5px;color:#e2e8f0;line-height:1.45;">
+        📈 <strong>Cara Baca Pergerakan Harga:</strong> Warna <strong style="color:#34d399;">hijau (+)</strong> berarti harga sedang naik dibanding kemarin, sedangkan <strong style="color:#fb7185;">merah (-)</strong> berarti harga sedang turun. Ketuk salah satu untuk membuka grafiknya.
+      </div>
+    `;
+    if (!cachedPriceMovers.length) {
+      box.innerHTML = guideHtml + `<div style="font-size:12px;color:#94a3b8;padding:6px;">Memuat ringkasan pergerakan harga harian...</div>`;
+      return;
+    }
+    box.innerHTML =
+      guideHtml +
+      cachedPriceMovers
+        .slice(0, 6)
+        .map((r) => {
+          const up = r.chg >= 0;
+          const badgeInfo = getCategoryExplainBadge(r.cat);
+          return `
+            <div onclick="selectQuoteInstrument('${r.symbol}', '${escapeHtml(r.label)}', '${r.cat}', '${r.cur}')" class="econ-item" style="display:flex;justify-content:space-between;align-items:center;cursor:pointer;">
+              <div>
+                <strong style="font-size:12.5px;color:#fff;">${r.code} — ${escapeHtml(r.label)}</strong>
+                <span style="display:block;font-size:10px;color:#94a3b8;">${badgeInfo.label}</span>
+              </div>
+              <div style="text-align:right;">
+                <strong class="mono-num" style="font-size:12.5px;color:#fff;display:block;">${r.price > 0 ? formatAssetPrice(r.price, r.cur) : "-"}</strong>
+                <span style="font-size:11px;font-weight:800;color:${up ? "#34d399" : "#fb7185"};">${up ? "▲ Naik +" : "▼ Turun "}${r.chg.toFixed(2)}%</span>
+              </div>
+            </div>`;
+        })
+        .join("");
+    return;
+  }
+
+  // PILAR 5: SENTIMEN PASAR
   if (tab === "sentimen") {
     const score = cachedSentiment.score || 54;
     const barColor = score >= 65 ? "#facc15" : score <= 35 ? "#34d399" : "#38bdf8";
     box.innerHTML = `
+      <div style="padding:9px 11px;border-radius:11px;background:rgba(56,189,248,0.1);border:1px solid rgba(56,189,248,0.28);font-size:11.5px;color:#e2e8f0;line-height:1.45;">
+        🧭 <strong>Apa itu Sentimen Pasar?</strong> Alat pengukur perasaan mayoritas trader di dunia hari ini (apakah sedang takut menjual atau terlalu bernafsu membeli).
+      </div>
       <div class="econ-item">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-          <strong style="font-size:12.5px;color:#fff;">🧭 Indeks Psikologi & Sentimen Pasar</strong>
+          <strong style="font-size:12.5px;color:#fff;">Skor Psikologi Pasar Hari Ini</strong>
           <strong class="mono-num" style="font-size:14px;color:${barColor};">${score} / 100</strong>
         </div>
         <div class="meter-track" style="margin-bottom:8px;">
           <div class="meter-fill" style="width:${score}%;background:${barColor};"></div>
         </div>
-        <div style="font-size:12px;color:#f8fafc;font-weight:700;margin-bottom:4px;">Status: ${escapeHtml(cachedSentiment.label)}</div>
-        <div style="font-size:11.5px;color:#cbd5e1;line-height:1.45;">
-          • <strong>Skor 0–30 (Takut):</strong> Banyak pelaku pasar panik jual — sering muncul harga diskon.<br/>
-          • <strong>Skor 45–60 (Netral):</strong> Pembeli dan penjual seimbang.<br/>
-          • <strong>Skor 75–100 (Rakus):</strong> Pasar terlalu euforia — hati-hati jangan FOMO di pucuk.
+        <div style="font-size:12px;color:#facc15;font-weight:700;margin-bottom:6px;">Kondisi: ${escapeHtml(cachedSentiment.label)}</div>
+        <div style="font-size:11.5px;color:#cbd5e1;line-height:1.5;">
+          • <strong>Skor 0–30 (Takut):</strong> Banyak orang panik jual — pemula bisa mulai mencari peluang beli bertahap di harga murah.<br/>
+          • <strong>Skor 45–60 (Netral):</strong> Pembeli dan penjual seimbang — ikuti garis entry di grafik.<br/>
+          • <strong>Skor 75–100 (Rakus / FOMO):</strong> Hati-hati, banyak yang ikut-ikutan beli di harga pucuk sehingga rawan berbalik turun.
         </div>
       </div>
     `;

@@ -1,33 +1,42 @@
-// api/market.js — Unified Market Intel (News, Fear & Greed Sentiment, Quotes & Klines)
+// api/market.js — Unified Market Intel (Beginner-Friendly News by Category, Sentiment & Klines)
 const stockHandler = require("./stock");
 
 async function fetchRssNews(category) {
   try {
     const q =
       category === "crypto"
-        ? "bitcoin ethereum crypto market news today"
+        ? "harga bitcoin ethereum kripto hari ini"
         : category === "forex"
-        ? "harga emas XAUUSD forex suku bunga The Fed hari ini"
-        : "IHSG saham perusahaan BEI ekonomi Indonesia hari ini";
-    const hl = category === "crypto" ? "en-US" : "id";
-    const gl = category === "crypto" ? "US" : "ID";
-    const ceid = category === "crypto" ? "US:en" : "ID:id";
-    const url = `https://news.google.com/rss/search?q=${encodeURIComponent(q)}&hl=${hl}&gl=${gl}&ceid=${ceid}`;
+        ? "harga emas XAUUSD dolar rupiah hari ini"
+        : "saham perusahaan IHSG BBCA BBRI BEI hari ini";
+
+    const url = `https://news.google.com/rss/search?q=${encodeURIComponent(q)}&hl=id&gl=ID&ceid=ID:id`;
     const res = await fetch(url, { signal: AbortSignal.timeout(5000) });
     const xml = await res.text();
     const items = [];
     const itemRegex = /<item>([\s\S]*?)<\/item>/g;
     let m;
+
     while ((m = itemRegex.exec(xml)) !== null && items.length < 6) {
       const block = m[1];
       const titleMatch = block.match(/<title>(?:<!\[CDATA\[)?(.*?)(?:\]\]>)?<\/title>/);
       const linkMatch = block.match(/<link>(.*?)<\/link>/);
       const sourceMatch = block.match(/<source[^>]*>(.*?)<\/source>/);
+      const pubMatch = block.match(/<pubDate>(.*?)<\/pubDate>/);
+
       if (titleMatch && linkMatch) {
+        const cleanTitle = titleMatch[1]
+          .replace(/&amp;/g, "&")
+          .replace(/&quot;/g, '"')
+          .replace(/&#39;/g, "'")
+          .replace(/\s+-\s+[^-]+$/, "")
+          .trim();
+
         items.push({
-          headline: titleMatch[1].replace(/&amp;/g, "&").replace(/&quot;/g, '"').trim(),
+          headline: cleanTitle,
           url: linkMatch[1].trim(),
           source: sourceMatch ? sourceMatch[1].trim() : "Berita Pasar",
+          pubDate: pubMatch ? pubMatch[1].trim() : "",
         });
       }
     }
@@ -48,13 +57,13 @@ async function fetchMarketSentiment() {
       const score = Number(d.value) || 50;
       const labelIndo =
         score >= 75
-          ? "Sangat Rakus (Rawan Koreksi)"
+          ? "Sangat Rakus (Banyak yang FOMO — hati-hati harga sudah tinggi)"
           : score >= 55
-          ? "Optimis (Pembeli Dominan)"
+          ? "Optimis (Pembeli mulai ramai masuk)"
           : score <= 25
-          ? "Sangat Takut (Area Diskon)"
+          ? "Sangat Takut (Banyak yang panik jual — sering muncul harga murah)"
           : score <= 45
-          ? "Cemas (Tekanan Jual)"
+          ? "Cemas (Pelaku pasar masih ragu-ragu)"
           : "Netral & Seimbang";
       return { ok: true, score, label: labelIndo, rawClass: d.value_classification };
     }
