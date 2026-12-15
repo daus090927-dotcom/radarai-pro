@@ -1,11 +1,10 @@
 // =========================================================================
-// APP.JS — RadarAI (Public Release: 1s Live Candles + Fullscreen Chart + Safe Lot)
+// APP.JS — RadarAI (Public Release: 1s Live Candles + Fullscreen Chart + ML + 5 Pillars)
 // =========================================================================
 
 const USER_NAME_KEY = "radarai_user_display_name_v2";
 const PARTNER_LINKS_KEY = "radarai_partner_links_v1";
 const PARTNER_CLICKS_KEY = "radarai_partner_clicks_v1";
-// SHA-256 dari PIN admin (tidak menampilkan angka PIN mentah di kode publik)
 const ADMIN_PIN_SHA256 = "62f756a813c8a53d29524c48b703d3c0056c260d51c1765f170d44df5b4cf009";
 
 const TF_SECONDS_MAP = {
@@ -75,7 +74,7 @@ const BROKER_PARTNERS = [
     id: "exness",
     name: "Exness Global (MT4 / MT5)",
     regulator: "FCA • CySEC • FSCA",
-    serverInfo: "Server: Exness-MT5Real / Exness-MT5Trial (UTC+0)",
+    serverInfo: "Server: Exness-MT5Real15 / Exness-MT5Trial (UTC+0)",
     categories: ["commodity", "forex", "index", "crypto"],
     desc: "Trading Emas XAUUSD, Forex, Kripto & Indeks dengan eksekusi instan dan spread tipis.",
     defaultUrl: "https://www.exness.com",
@@ -138,7 +137,7 @@ const state = {
   cat: "crypto",
   isStock: false,
   currency: "USD",
-  timeframe: "1s", // Default 1 Detik (1s) supaya lilin langsung terbentuk setiap 1 detik
+  timeframe: "1s",
   chartType: "candle",
   rsiPeriod: 3,
   activeEngine: "fibonacci",
@@ -268,7 +267,6 @@ function startMasterPerSecondEngine() {
       }
     }
 
-    // Otomatis lahirkan lilin baru tepat setiap 1 detik (pada 1s) atau pergantian timeframe
     if (state.lastCandles.length > 0 && isMarketCurrentlyTrading(state.symbol)) {
       const currentBucketTime = Math.floor(srvSec / tfSec) * tfSec;
       const lastCandle = state.lastCandles[state.lastCandles.length - 1];
@@ -415,7 +413,6 @@ window.calculateSafeLotPlan = function () {
   const maxLossRp = Math.round(modalRp * (riskPct / 100));
   const slPct = state.analysis ? Math.max(0.25, state.analysis.slPercent) : 1.0;
 
-  // Estimasi lot mikro Exness (1 lot = $100.000, 0.01 lot = $1.000 ~ Rp 16.000.000 notional)
   const safePositionRp = Math.round(maxLossRp / (slPct / 100));
   const recommendedLot = Math.max(0.01, Math.min(2.0, +(safePositionRp / 16000000).toFixed(2)));
 
@@ -426,11 +423,10 @@ window.calculateSafeLotPlan = function () {
 // 4. PUSAT INTELIJEN PASAR 5 PILAR (PENJELASAN JELAS & RAMAH PEMULA)
 // =========================================================================
 let cachedIntelNews = [];
-let activeNewsTopic = "general"; // general (saham) | forex (emas/kurs) | crypto
+let activeNewsTopic = "general";
 let cachedSentiment = { score: 54, label: "Netral & Seimbang" };
 let cachedPriceMovers = [];
 
-// Terjemahkan judul berita pasar menjadi bahasa sederhana + dampak bagi pemula
 function analyzeNewsImpactForBeginner(headline) {
   const h = String(headline || "").toLowerCase();
 
@@ -529,7 +525,6 @@ function renderMarketIntelContent() {
 
   const tab = state.activeIntelTab;
 
-  // PILAR 1: DATA EKONOMI
   if (tab === "data") {
     const guideHtml = `
       <div style="padding:9px 11px;border-radius:11px;background:rgba(56,189,248,0.1);border:1px solid rgba(56,189,248,0.28);font-size:11.5px;color:#e2e8f0;line-height:1.45;">
@@ -573,7 +568,6 @@ function renderMarketIntelContent() {
     return;
   }
 
-  // PILAR 2: BERITA (DENGAN FILTER KATEGORI + TERJEMAHAN DAMPAK PEMULA + TOMBOL SUARA)
   if (tab === "berita") {
     const guideHtml = `
       <div style="padding:9px 11px;border-radius:11px;background:rgba(234,179,8,0.12);border:1px solid rgba(234,179,8,0.3);font-size:11.5px;color:#fef08a;line-height:1.45;">
@@ -630,7 +624,6 @@ function renderMarketIntelContent() {
     return;
   }
 
-  // PILAR 3: KALENDER SUKU BUNGA
   if (tab === "bunga") {
     const guideHtml = `
       <div style="padding:9px 11px;border-radius:11px;background:rgba(56,189,248,0.1);border:1px solid rgba(56,189,248,0.28);font-size:11.5px;color:#e2e8f0;line-height:1.45;">
@@ -675,7 +668,6 @@ function renderMarketIntelContent() {
     return;
   }
 
-  // PILAR 4: PERGERAKAN HARGA
   if (tab === "harga") {
     const guideHtml = `
       <div style="padding:9px 11px;border-radius:11px;background:rgba(56,189,248,0.1);border:1px solid rgba(56,189,248,0.28);font-size:11.5px;color:#e2e8f0;line-height:1.45;">
@@ -709,7 +701,6 @@ function renderMarketIntelContent() {
     return;
   }
 
-  // PILAR 5: SENTIMEN PASAR
   if (tab === "sentimen") {
     const score = cachedSentiment.score || 54;
     const barColor = score >= 65 ? "#facc15" : score <= 35 ? "#34d399" : "#38bdf8";
@@ -814,7 +805,7 @@ function initChart() {
       borderColor: "rgba(234, 179, 8, 0.22)",
       timeVisible: true,
       secondsVisible: true,
-      rightOffset: 3, // Lilin memenuhi lebar layar secara luas tanpa ruang kosong berlebihan
+      rightOffset: 10,
       barSpacing: window.innerWidth < 768 ? 8 : 10,
       minBarSpacing: 2.5,
     },
@@ -879,7 +870,7 @@ function initRsiSubChartBelowCandles() {
       borderColor: "rgba(234, 179, 8, 0.22)",
       timeVisible: true,
       secondsVisible: true,
-      rightOffset: 3,
+      rightOffset: 10,
     },
   });
 
@@ -1037,7 +1028,7 @@ window.showRecentBars = function (customBars) {
   const n = state.lastCandles.length;
   const isFs = document.body.classList.contains("chart-is-fullscreen");
   const visibleCount = customBars || (isFs ? 70 : window.innerWidth < 768 ? 42 : 75);
-  const range = { from: Math.max(0, n - visibleCount), to: n + 2 };
+  const range = { from: Math.max(0, n - visibleCount), to: n + 12 };
   chart.timeScale().setVisibleLogicalRange(range);
   if (rsiChart) {
     try { rsiChart.timeScale().setVisibleLogicalRange(range); } catch {}
@@ -1088,6 +1079,7 @@ function attachInfiniteHistoryScroll() {
         syncAllChartSeriesData(merged);
         renderChartOverlays(merged);
         updateRsiPanelDisplay(merged, false);
+        if (typeof runMlPredictionAndRender === "function") runMlPredictionAndRender();
         if (beforeRange && addedCount > 0) {
           const newRange = { from: beforeRange.from + addedCount, to: beforeRange.to + addedCount };
           chart.timeScale().setVisibleLogicalRange(newRange);
@@ -1140,6 +1132,7 @@ function applyIncomingLiveTick(newPrice, candleTimeSec = null, openP = null, hig
     if (state.showVolume && volumeSeries) {
       volumeSeries.update({ time: freshCandle.time, value: freshCandle.volume, color: "rgba(16,185,129,0.28)" });
     }
+    if (typeof runMlPredictionAndRender === "function") runMlPredictionAndRender();
   } else {
     cur.close = newPrice;
     if (openP) cur.open = openP;
@@ -1471,6 +1464,7 @@ function applyChartData(candles, sourceLabel, livePrice, changePct) {
   renderChartOverlays(candles);
   updateRsiPanelDisplay(candles, false);
   renderAnalysisUI();
+  if (typeof runMlPredictionAndRender === "function") runMlPredictionAndRender();
   calculateSafeLotPlan();
   showRecentBars();
 }
@@ -1690,6 +1684,7 @@ async function analyzeScreenshotWithHonestAI(imageBase64, questionText) {
         symbol: state.symbol,
         livePrice: formatAssetPrice(state.lastCandles[state.lastCandles.length - 1]?.close, state.currency),
         analysis: state.analysis,
+        mlPrediction: window.mlState?.lastPrediction || null,
         imageBase64,
       }),
     });
@@ -1891,7 +1886,7 @@ window.openBrokerShortcutModal = function () {
       const serverHtml = p.serverInfo
         ? `<div style="margin-top:5px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
             <span style="font-size:10px;color:#facc15;font-family:'JetBrains Mono',monospace;">${p.serverInfo}</span>
-            <button type="button" onclick="copyExnessServerName('Exness-MT5Real', event)" style="padding:2px 7px;border-radius:6px;border:1px solid rgba(250,204,21,0.4);background:#141720;color:#facc15;font-size:9.5px;font-weight:700;">Salin Server</button>
+            <button type="button" onclick="copyExnessServerName('Exness-MT5Real15', event)" style="padding:2px 7px;border-radius:6px;border:1px solid rgba(250,204,21,0.4);background:#141720;color:#facc15;font-size:9.5px;font-weight:700;">Salin Server</button>
           </div>`
         : "";
 
@@ -2212,6 +2207,7 @@ window.handleSidebarNav = function (target, btnEl) {
       if (state.lastCandles.length) {
         syncAllChartSeriesData(state.lastCandles);
         updateRsiPanelDisplay(state.lastCandles, false);
+        if (typeof runMlPredictionAndRender === "function") runMlPredictionAndRender();
       }
       showRecentBars();
     }, 50);

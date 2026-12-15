@@ -6,9 +6,9 @@
   <meta name="theme-color" content="#07080c" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>RadarAI — Saham Perusahaan, Trading 1s Live & Analisa Jujur</title>
+  <title>RadarAI — Saham Perusahaan, Trading 1s Live & Analisa ML Jujur</title>
 
-  <meta name="description" content="RadarAI — Aplikasi analisa pasar real-time untuk saham perusahaan IDX & US, trading Emas/Forex/Kripto lilin 1 detik, layar penuh, RSI(3)/RSI(14), Pusat Informasi 5 Pilar, dan koneksi Exness." />
+  <meta name="description" content="RadarAI — Aplikasi analisa pasar real-time untuk saham perusahaan IDX & US, trading Emas/Forex/Kripto lilin 1 detik, layar penuh, Prediksi Machine Learning, Pusat Informasi 5 Pilar, dan koneksi Exness." />
   <link rel="icon" type="image/jpeg" sizes="512x512" href="/favicon.jpg" />
   <link rel="apple-touch-icon" href="/favicon.jpg" />
   <link rel="manifest" href="manifest.json" />
@@ -61,7 +61,7 @@
       </p>
 
       <div style="text-align:left;padding:9px 11px;border-radius:11px;background:#0a0b10;border:1px solid rgba(234,179,8,0.22);font-size:11px;color:#94a3b8;line-height:1.45;margin-bottom:12px;">
-        ⚖️ <strong>Keamanan & Kejujuran:</strong> RadarAI adalah alat bantu baca grafik real-time dan manajemen risiko, bukan jaminan profit. Selalu gunakan batas rugi (Stop Loss) dan modal dingin.
+        ⚖️ <strong>Keamanan & Kejujuran:</strong> RadarAI adalah alat bantu baca grafik real-time, simulasi Machine Learning, dan manajemen risiko, bukan jaminan profit. Selalu gunakan batas rugi (Stop Loss) dan modal dingin.
       </div>
 
       <form onsubmit="submitQuickNameLogin(event)">
@@ -323,7 +323,6 @@
 
       <!-- KANVAS GRAFIK UTAMA (BISA DIPERBESAR SATU LAYAR PENUH) -->
       <section id="chartWrapper" class="chart-tab-section glass-panel" style="padding:10px!important;" data-section="chart">
-        <!-- BARIS ATAS KHUSUS SAAT LAYAR PENUH -->
         <div class="fullscreen-floating-bar">
           <strong id="fsLivePriceLabel" class="mono-num" style="font-size:12.5px;color:#facc15;">Chart Layar Penuh</strong>
           <div style="display:flex;gap:6px;">
@@ -351,6 +350,7 @@
           <button type="button" class="ov-pill active" onclick="toggleChartOverlay('showStructure', this)">struktur</button>
           <button type="button" class="ov-pill active" onclick="toggleChartOverlay('showLevels', this)">level</button>
           <button type="button" class="ov-pill active" onclick="toggleChartOverlay('showPatterns', this)">pola lilin</button>
+          <button type="button" class="ov-pill active" onclick="toggleMlProjectionOverlay(this)">proyeksi ML</button>
         </div>
       </section>
 
@@ -453,6 +453,42 @@
           Upload gambar grafik atau ketik pertanyaanmu di atas untuk dianalisis dengan jujur.
         </div>
       </section>
+
+      <!-- PANEL MACHINE LEARNING & SIMULASI SKENARIO GENERATIF -->
+      <section id="mlPredictorCard" class="chart-tab-section glass-panel" data-section="chart">
+        <div class="section-head">
+          <h3>🤖 Prediksi Machine Learning & Skenario</h3>
+          <span id="mlRegimeBadge" class="status-badge gold">Melatih Model...</span>
+        </div>
+
+        <div style="display:flex;justify-content:space-between;align-items:center;font-size:11.5px;font-weight:800;margin-bottom:5px;">
+          <span id="mlBullProbText" style="color:#34d399;">Peluang Naik: 50%</span>
+          <span id="mlBearProbText" style="color:#fb7185;">Peluang Turun: 50%</span>
+        </div>
+
+        <div style="width:100%;height:9px;border-radius:999px;background:#f43f5e;overflow:hidden;margin-bottom:10px;">
+          <div id="mlBullProbBar" style="width:50%;height:100%;background:#10b981;transition:width 0.35s ease;"></div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:10px;">
+          <div class="qa-box">
+            <span>SKENARIO NAIK</span>
+            <strong id="mlScenarioOptPrice" class="mono-num" style="color:#34d399;">-</strong>
+          </div>
+          <div class="qa-box">
+            <span>PROYEKSI NORMAL</span>
+            <strong id="mlScenarioMedPrice" class="mono-num" style="color:#38bdf8;">-</strong>
+          </div>
+          <div class="qa-box">
+            <span>BATAS RISIKO</span>
+            <strong id="mlScenarioLowPrice" class="mono-num" style="color:#fb7185;">-</strong>
+          </div>
+        </div>
+
+        <div id="mlHonestExplanationText" style="padding:9px 11px;border-radius:12px;background:#0a0b10;border:1px solid rgba(56,189,248,0.22);font-size:11.5px;line-height:1.5;color:#e2e8f0;">
+          Menjalankan pelatihan pola historis dan 120 simulasi jalur harga...
+        </div>
+      </section>
     </main>
 
     <!-- KOLOM KANAN: KABAR PANTAUAN, ATUR PERSEN KENAIKAN & AKADEMI -->
@@ -465,7 +501,6 @@
           </button>
         </div>
 
-        <!-- PENGATURAN BATAS PERSEN KENAIKAN OTOMATIS -->
         <div style="padding:10px;border-radius:13px;background:#0a0b10;border:1px solid rgba(234,179,8,0.22);margin-bottom:10px;">
           <div style="font-size:11.5px;font-weight:800;color:#facc15;margin-bottom:6px;">
             📈 Batas Minimal Persen Kenaikan Notifikasi
@@ -521,7 +556,7 @@
       </div>
 
       <div class="disclaimer-box">
-        <strong>Alat baca chart & pusat intelijen pasar • Bukan nasihat investasi.</strong> Keputusan dan risiko transaksi tetap di tangan masing-masing pengguna.
+        <strong>Alat baca chart, prediksi ML & pusat intelijen pasar • Bukan nasihat investasi.</strong> Keputusan dan risiko transaksi tetap di tangan masing-masing pengguna.
       </div>
     </aside>
   </div>
@@ -564,6 +599,7 @@
 
   <script src="api-auth.js"></script>
   <script src="analyzer.js"></script>
+  <script src="ml-predictor.js"></script>
   <script src="firebase-agents.js"></script>
   <script src="fast-ticks.js"></script>
   <script src="academy.js"></script>

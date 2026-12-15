@@ -1,10 +1,11 @@
-const CACHE_NAME = "radarai-v39-5pillars-beginner-news";
+const CACHE_NAME = "radarai-v40-ml-generative-predictor";
 const ASSETS = [
   "./",
   "./index.html",
   "./native.css",
   "./api-auth.js",
   "./analyzer.js",
+  "./ml-predictor.js",
   "./firebase-agents.js",
   "./fast-ticks.js",
   "./academy.js",
