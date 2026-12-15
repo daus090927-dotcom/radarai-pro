@@ -71,7 +71,7 @@
     </div>
   </div>
 
-  <!-- TOP HEADER DENGAN INDIKATOR LIVE PER DETIK -->
+  <!-- TOP HEADER DENGAN JAM SERVER EXNESS (UTC+0) TERSINKRON -->
   <header class="super-topbar">
     <div style="display:flex;align-items:center;gap:9px;min-width:0;cursor:pointer;" onclick="promptChangeUserName()">
       <div class="brand-logo"><img src="/favicon.jpg" alt="RadarAI" /></div>
@@ -82,7 +82,7 @@
     </div>
 
     <div style="display:flex;align-items:center;gap:6px;">
-      <span class="live-pulse-pill"><span class="live-dot"></span> <span id="liveSecondClock" class="mono-num">LIVE</span></span>
+      <span class="live-pulse-pill"><span class="live-dot"></span> <span id="liveSecondClock" class="mono-num">SRV SYNC</span></span>
       <button type="button" class="copy-sig-btn" onclick="speakFullVoiceBriefing(null, true)">🔊 Suara</button>
     </div>
   </header>
@@ -162,7 +162,7 @@
         </div>
       </section>
 
-      <!-- PUSAT INFORMASI PASAR 5-IN-1 (DATA EKONOMI, BERITA, KALENDER SUKU BUNGA, PERGERAKAN HARGA, SENTIMEN PASAR) -->
+      <!-- PUSAT INFORMASI PASAR 5-IN-1 -->
       <section id="fivePillarsIntelSection" class="home-tab-section pasar-tab-section glass-panel" data-section="pasar">
         <div class="section-head" style="margin-bottom:6px;">
           <h3>🧭 Pusat Informasi Pasar (5 Pilar)</h3>
@@ -188,7 +188,7 @@
         <div class="quick-menu-grid">
           <button type="button" class="qmenu-item" onclick="handleSidebarNav('kabar', document.querySelector('.nav-btn[data-target=\'kabar\']'))">
             <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
-            <strong>Pantauan</strong>
+            <strong>Pantauan & %</strong>
             <small id="homePantauanCountText">0 dari 10 slot</small>
           </button>
           <button type="button" class="qmenu-item" onclick="handleSidebarNav('chart', document.querySelector('.nav-btn[data-target=\'chart\']')); document.getElementById('chartVisionCard')?.scrollIntoView({behavior:'smooth'});">
@@ -227,7 +227,7 @@
         </div>
       </section>
 
-      <!-- ==================== TAB PASAR (30 SAHAM PERUSAHAAN & TRADING) ==================== -->
+      <!-- ==================== TAB PASAR (35 SAHAM PERUSAHAAN & TRADING) ==================== -->
       <section class="pasar-tab-section glass-panel" data-section="pasar">
         <div class="section-head">
           <h3>Saham Perusahaan & Pasar Trading</h3>
@@ -235,7 +235,7 @@
         </div>
 
         <div id="pasarFilterTabsRow" class="chart-overlay-pills" style="padding-top:0;padding-bottom:8px;">
-          <button type="button" class="ov-pill active" onclick="filterPasarBoardCategory('all', this)">Semua (30)</button>
+          <button type="button" class="ov-pill active" onclick="filterPasarBoardCategory('all', this)">Semua (35)</button>
           <button type="button" class="ov-pill" onclick="filterPasarBoardCategory('stock', this)">🏢 Saham Perusahaan</button>
           <button type="button" class="ov-pill" onclick="filterPasarBoardCategory('commodity', this)">🥇 Emas & Komoditas</button>
           <button type="button" class="ov-pill" onclick="filterPasarBoardCategory('crypto', this)">🪙 Trading Kripto</button>
@@ -243,7 +243,7 @@
         </div>
 
         <form class="search-asset-form" style="margin-bottom:10px;" onsubmit="searchUniversalAsset(event)">
-          <input type="text" id="customSymbolInput" placeholder="Cari saham (BMRI, NVDA) atau trading (XAUUSD, XRP)..." />
+          <input type="text" id="customSymbolInput" placeholder="Cari saham (ICBP, BMRI, NVDA) atau trading (XAUUSD, XRP)..." />
           <button type="submit">Cari</button>
         </form>
 
@@ -261,6 +261,8 @@
             <button class="asset-pill" data-cat="stock" data-symbol="BMRI.JK" data-name="Saham Bank Mandiri (BMRI)" data-type="stock" data-currency="IDR" onclick="selectAsset(this)">BMRI</button>
             <button class="asset-pill" data-cat="stock" data-symbol="TLKM.JK" data-name="Saham Telkom (TLKM)" data-type="stock" data-currency="IDR" onclick="selectAsset(this)">TLKM</button>
             <button class="asset-pill" data-cat="stock" data-symbol="ASII.JK" data-name="Saham Astra (ASII)" data-type="stock" data-currency="IDR" onclick="selectAsset(this)">ASII</button>
+            <button class="asset-pill" data-cat="stock" data-symbol="ICBP.JK" data-name="Saham Indofood CBP (ICBP)" data-type="stock" data-currency="IDR" onclick="selectAsset(this)">ICBP</button>
+            <button class="asset-pill" data-cat="stock" data-symbol="PTBA.JK" data-name="Saham Bukit Asam (PTBA)" data-type="stock" data-currency="IDR" onclick="selectAsset(this)">PTBA</button>
             <button class="asset-pill" data-cat="stock" data-symbol="NVDA" data-name="Saham NVIDIA (NVDA)" data-type="stock" data-currency="USD" onclick="selectAsset(this)">NVDA</button>
             <button class="asset-pill" data-cat="forex" data-symbol="EURUSD=X" data-name="EUR/USD" data-type="stock" data-currency="USD" onclick="selectAsset(this)">EURUSD</button>
             <button class="asset-pill" data-cat="forex" data-symbol="GBPUSD=X" data-name="GBP/USD" data-type="stock" data-currency="USD" onclick="selectAsset(this)">GBPUSD</button>
@@ -273,7 +275,10 @@
           </div>
 
           <div style="padding:8px 10px;border-radius:11px;background:#0a0b10;border:1px solid rgba(56,189,248,0.28);">
-            <strong id="assetCategoryExplainBadge" style="display:block;font-size:11px;color:#38bdf8;">🪙 Trading Kripto (24 Jam)</strong>
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:4px;">
+              <strong id="assetCategoryExplainBadge" style="font-size:11px;color:#38bdf8;">🪙 Trading Kripto (24 Jam)</strong>
+              <span id="syncedDualServerClockText" class="mono-num" style="font-size:10px;color:#facc15;">Server Exness (UTC+0) Tersinkron</span>
+            </div>
             <span id="assetCategoryExplainDesc" style="display:block;font-size:10.5px;color:#94a3b8;margin-top:2px;">Aset digital blockchain (bukan saham perusahaan) — aktif membentuk lilin baru 24 jam nonstop.</span>
           </div>
 
@@ -292,7 +297,7 @@
             <button type="button" class="copy-sig-btn" onclick="showRecentBars()">Fokus Terbaru</button>
           </div>
 
-          <!-- 7 TIMEFRAME (Default m1 agar lilin baru langsung terlihat terbentuk setiap menit) -->
+          <!-- 7 TIMEFRAME -->
           <div class="timeframe-group">
             <button class="tf-btn active" data-tf="1m" onclick="selectTimeframe(this)">m1</button>
             <button class="tf-btn" data-tf="5m" onclick="selectTimeframe(this)">m5</button>
@@ -308,7 +313,7 @@
         </div>
       </header>
 
-      <!-- KANVAS GRAFIK UTAMA (LILIN, HEIKIN ASHI, BATANG, GARIS, AREA) -->
+      <!-- KANVAS GRAFIK UTAMA -->
       <section id="chartWrapper" class="chart-tab-section glass-panel" style="padding:10px!important;" data-section="chart">
         <div id="chartTypeBar" class="chart-overlay-pills" style="padding-top:0;padding-bottom:8px;">
           <button type="button" class="ov-pill active" onclick="setChartType('candle', this)">🕯️ Lilin</button>
@@ -411,7 +416,7 @@
       </section>
     </main>
 
-    <!-- KOLOM KANAN: KABAR PANTAUAN & AKADEMI -->
+    <!-- KOLOM KANAN: KABAR PANTAUAN, ATUR PERSEN KENAIKAN & AKADEMI -->
     <aside class="right-panel">
       <div class="kabar-panel-only glass-panel" data-section="kabar">
         <div class="section-head">
@@ -419,6 +424,26 @@
           <button type="button" id="toggleAutoVoiceBtn" onclick="toggleAutoVoiceBrief()" class="copy-sig-btn" style="color:#facc15;">
             🔊 Suara Auto: AKTIF
           </button>
+        </div>
+
+        <!-- PENGATURAN BATAS PERSEN KENAIKAN OTOMATIS -->
+        <div style="padding:10px;border-radius:13px;background:#0a0b10;border:1px solid rgba(234,179,8,0.22);margin-bottom:10px;">
+          <div style="font-size:11.5px;font-weight:800;color:#facc15;margin-bottom:6px;">
+            📈 Batas Minimal Persen Kenaikan Notifikasi
+          </div>
+          <div id="gainPresetButtonsRow" class="chart-overlay-pills" style="padding-top:0;padding-bottom:7px;">
+            <button type="button" data-preset="scalping" class="ov-pill" style="font-size:10.5px;" onclick="applyGainThresholdPreset('scalping', this)">⚡ Cepat (+0.25%)</button>
+            <button type="button" data-preset="sensitif" class="ov-pill active" style="font-size:10.5px;" onclick="applyGainThresholdPreset('sensitif', this)">🎯 Sensitif (+0.5%)</button>
+            <button type="button" data-preset="standar" class="ov-pill" style="font-size:10.5px;" onclick="applyGainThresholdPreset('standar', this)">🛡️ Standar (+1.5%)</button>
+          </div>
+          <form onsubmit="saveCustomGainThreshold(event)" style="display:flex;gap:6px;margin-bottom:5px;">
+            <input type="number" step="0.05" min="0.05" max="50" id="customGainPercentInput" placeholder="Atur persen kustom (misal: 0.5)..."
+              style="flex:1;min-height:35px;border-radius:10px;background:#121520;border:1px solid rgba(234,179,8,0.3);color:#fff;padding:0 10px;font-size:11.5px;" />
+            <button type="submit" style="padding:0 12px;min-height:35px;border-radius:10px;border:none;background:#eab308;color:#090a0f;font-size:11px;font-weight:800;">Atur %</button>
+          </form>
+          <div id="activeGainThresholdSummary" style="font-size:10.5px;color:#94a3b8;">
+            Aktif: Saham <strong>+0.5%</strong> • Emas/Forex <strong>+0.3%</strong> • Kripto <strong>+1.0%</strong>
+          </div>
         </div>
 
         <form onsubmit="addRadarPriceAlert(event)" style="display:flex;gap:6px;margin-bottom:8px;">
@@ -498,7 +523,7 @@
     </div>
   </div>
 
- <script src="api-auth.js"></script>
+  <script src="api-auth.js"></script>
   <script src="analyzer.js"></script>
   <script src="firebase-agents.js"></script>
   <script src="fast-ticks.js"></script>

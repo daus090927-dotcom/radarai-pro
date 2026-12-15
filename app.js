@@ -1,5 +1,5 @@
 // =========================================================================
-// APP.JS — RadarAI (Live Candle Spawner + Countdown Timer + 1s Multi-Feed)
+// APP.JS — RadarAI (Synced Server Clock UTC+0 / Exness + Live Candle Spawner)
 // =========================================================================
 
 const USER_NAME_KEY = "radarai_user_display_name_v2";
@@ -17,12 +17,60 @@ const TF_SECONDS_MAP = {
   "1d": 86400,
 };
 
+// =========================================================================
+// 0. SINKRONISASI JAM SERVER RESMI (EXNESS MT5 UTC+0 & BURSA GLOBAL)
+// =========================================================================
+window.serverTimeOffsetMs = 0;
+window.serverClockSynced = false;
+
+window.getSyncedServerNowMs = function () {
+  return Date.now() + (window.serverTimeOffsetMs || 0);
+};
+
+async function syncOfficialServerClock() {
+  const timeEndpoints = [
+    "https://data-api.binance.vision/api/v3/time",
+    "https://api1.binance.com/api/v3/time",
+  ];
+
+  for (const url of timeEndpoints) {
+    try {
+      const t0 = Date.now();
+      const res = await fetch(url, { cache: "no-store" });
+      const t1 = Date.now();
+      if (!res.ok) continue;
+      const json = await res.json();
+      const srvTime = Number(json?.serverTime);
+      if (Number.isFinite(srvTime) && srvTime > 1700000000000) {
+        const halfRtt = Math.round((t1 - t0) / 2);
+        window.serverTimeOffsetMs = srvTime + halfRtt - t1;
+        window.serverClockSynced = true;
+        return;
+      }
+    } catch {}
+  }
+
+  try {
+    const t0 = Date.now();
+    const res = await fetch("/api/stock?symbol=GC%3DF&interval=1m", { cache: "no-store" });
+    const t1 = Date.now();
+    const dateHdr = res.headers.get("date");
+    if (dateHdr) {
+      const srvTime = Date.parse(dateHdr);
+      if (Number.isFinite(srvTime)) {
+        window.serverTimeOffsetMs = srvTime + Math.round((t1 - t0) / 2) - t1;
+        window.serverClockSynced = true;
+      }
+    }
+  } catch {}
+}
+
 const BROKER_PARTNERS = [
   {
     id: "exness",
     name: "Exness Global (MT4 / MT5)",
     regulator: "FCA • CySEC • FSCA",
-    serverInfo: "Server: Exness-MT5Real / Exness-MT5Trial",
+    serverInfo: "Server: Exness-MT5Real / Exness-MT5Trial (UTC+0)",
     categories: ["commodity", "forex", "index", "crypto"],
     desc: "Trading Emas XAUUSD, Forex, Kripto & Indeks dengan eksekusi instan dan spread tipis.",
     defaultUrl: "https://www.exness.com",
@@ -85,7 +133,7 @@ const state = {
   cat: "crypto",
   isStock: false,
   currency: "USD",
-  timeframe: "1m", // Default 1 menit agar pembentukan lilin baru langsung terlihat setiap 60 detik
+  timeframe: "1m",
   chartType: "candle",
   rsiPeriod: 3,
   activeEngine: "fibonacci",
@@ -163,7 +211,7 @@ function getCategoryExplainBadge(cat) {
 }
 
 function isIdxMarketOpenWib() {
-  const wib = new Date(Date.now() + 7 * 3600 * 1000);
+  const wib = new Date(window.getSyncedServerNowMs() + 7 * 3600 * 1000);
   const day = wib.getUTCDay();
   const totalMin = wib.getUTCHours() * 60 + wib.getUTCMinutes();
   if (day === 0 || day === 6) return false;
@@ -177,27 +225,38 @@ function isMarketCurrentlyTrading(symbol) {
   return true;
 }
 
+function formatUtcClock(ms) {
+  const d = new Date(ms);
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`;
+}
+
 // =========================================================================
-// 1. MESIN UTAMA PER DETIK: JAM REAL-TIME, HITUNG MUNDUR LILIN & SPAWN LILIN BARU
+// 1. MESIN UTAMA PER DETIK: JAM SERVER EXNESS (UTC+0), WIB & COUNTDOWN LILIN
 // =========================================================================
 function startMasterPerSecondEngine() {
   setInterval(() => {
-    const nowMs = Date.now();
-    const nowSec = Math.floor(nowMs / 1000);
+    const srvMs = window.getSyncedServerNowMs();
+    const srvSec = Math.floor(srvMs / 1000);
 
-    // 1. Update Jam Detik di Top Header
+    // Jam Server Exness (UTC+0) & WIB (UTC+7) yang sudah dikalibrasi
+    const srvUtcStr = formatUtcClock(srvMs);
+    const wibStr = formatUtcClock(srvMs + 7 * 3600 * 1000);
+
     const clockEl = document.getElementById("liveSecondClock");
     if (clockEl) {
-      clockEl.textContent = new Date(nowMs).toLocaleTimeString("id-ID", {
-        hour: "2-digit",
-        minute: "2-digit",
-        second: "2-digit",
-      });
+      clockEl.textContent = `SRV ${srvUtcStr}`;
+      clockEl.title = `Jam Server Exness (UTC+0): ${srvUtcStr} | Waktu Indonesia (WIB): ${wibStr}`;
     }
 
-    // 2. Hitung mundur menuju lilin berikutnya (seperti TradingView / Exness)
+    const dualClockEl = document.getElementById("syncedDualServerClockText");
+    if (dualClockEl) {
+      dualClockEl.textContent = `Server Exness (UTC+0): ${srvUtcStr} • WIB: ${wibStr}`;
+    }
+
+    // Hitung mundur menuju lilin berikutnya sesuai jam server resmi
     const tfSec = TF_SECONDS_MAP[state.timeframe] || 60;
-    const remSec = tfSec - (nowSec % tfSec);
+    const remSec = tfSec - (srvSec % tfSec);
     const cdEl = document.getElementById("candleCountdownBadge");
     if (cdEl) {
       if (!isMarketCurrentlyTrading(state.symbol)) {
@@ -211,9 +270,9 @@ function startMasterPerSecondEngine() {
       }
     }
 
-    // 3. Otomatis lahirkan lilin baru tepat saat waktu timeframe berganti
+    // Otomatis lahirkan lilin baru tepat saat detik pergantian server tiba
     if (state.lastCandles.length > 0 && isMarketCurrentlyTrading(state.symbol)) {
-      const currentBucketTime = Math.floor(nowSec / tfSec) * tfSec;
+      const currentBucketTime = Math.floor(srvSec / tfSec) * tfSec;
       const lastCandle = state.lastCandles[state.lastCandles.length - 1];
       if (currentBucketTime > lastCandle.time) {
         applyIncomingLiveTick(
@@ -286,7 +345,8 @@ async function loadDailyGreetingPulse(speakNow = false) {
   const greetBox = document.getElementById("dailyPersonalGreetingText");
   const timeEl = document.getElementById("topGreetingTimeLabel");
 
-  const hourWib = (new Date().getUTCHours() + 7) % 24;
+  const wibDate = new Date(window.getSyncedServerNowMs() + 7 * 3600 * 1000);
+  const hourWib = wibDate.getUTCHours();
   const timeGreet =
     hourWib < 11 ? "Selamat pagi" : hourWib < 15 ? "Selamat siang" : hourWib < 19 ? "Selamat sore" : "Selamat malam";
   if (timeEl) timeEl.textContent = timeGreet;
@@ -297,8 +357,8 @@ async function loadDailyGreetingPulse(speakNow = false) {
   }
 
   const targets = [
-    { symbol: "BTCUSDT", label: "Bitcoin", spoken: "Bitcoin" },
     { symbol: "GC=F", label: "Emas Dunia", spoken: "Emas dunia" },
+    { symbol: "BTCUSDT", label: "Bitcoin", spoken: "Bitcoin" },
     { symbol: "BBCA.JK", label: "Saham Bank BCA", spoken: "saham Bank BCA" },
     { symbol: "EURUSD=X", label: "Euro Dolar", spoken: "Euro Dolar" },
   ];
@@ -341,7 +401,7 @@ async function loadDailyGreetingPulse(speakNow = false) {
 }
 
 // =========================================================================
-// 3. PUSAT INFORMASI PASAR 5 PILAR (DATA EKONOMI, BERITA, SUKU BUNGA, HARGA, SENTIMEN)
+// 3. PUSAT INTELIJEN PASAR 5 PILAR (DATA EKONOMI, BERITA, SUKU BUNGA, HARGA, SENTIMEN)
 // =========================================================================
 let cachedIntelNews = [];
 let cachedSentiment = { score: 54, label: "Netral & Seimbang" };
@@ -840,7 +900,7 @@ function applyIncomingLiveTick(newPrice, candleTimeSec = null, openP = null, hig
   if (!state.lastCandles.length || !Number.isFinite(newPrice) || newPrice <= 0) return;
 
   const tfSec = TF_SECONDS_MAP[state.timeframe] || 60;
-  const nowBucket = Math.floor(Math.floor(Date.now() / 1000) / tfSec) * tfSec;
+  const nowBucket = Math.floor(Math.floor(window.getSyncedServerNowMs() / 1000) / tfSec) * tfSec;
   const targetTime = candleTimeSec || nowBucket;
 
   const lastIdx = state.lastCandles.length - 1;
@@ -935,7 +995,6 @@ function startLiveFeedForActiveSymbol() {
       };
     } catch {}
 
-    // Penarikan REST cadangan tiap 1 detik agar tidak pernah macet walau WS tertahan jaringan
     let busyCrypto = false;
     perSecondPollTimer = setInterval(async () => {
       if (document.hidden || state.symbol !== sym || busyCrypto) return;
@@ -953,7 +1012,6 @@ function startLiveFeedForActiveSymbol() {
     return;
   }
 
-  // Penarikan 1 detik untuk Forex, Indeks & Saham
   let stockTickBusy = false;
   perSecondPollTimer = setInterval(async () => {
     if (document.hidden || state.symbol !== sym || stockTickBusy) return;
@@ -969,7 +1027,6 @@ function startLiveFeedForActiveSymbol() {
   }, 1000);
 }
 
-// Live Multi-Ticker untuk menggerakkan seluruh baris harga di tab Pasar & Favorit
 function startBoardLiveMultiTicker() {
   if (!boardTickerWs || boardTickerWs.readyState > 1) {
     try {
@@ -1013,11 +1070,10 @@ function startBoardLiveMultiTicker() {
     } catch {}
   }
 
-  // Refresh berkala untuk Saham & Forex di tab Pasar setiap 12 detik
   setInterval(async () => {
     if (document.hidden || !allLoadedBoardRows.length) return;
     const nonCrypto = allLoadedBoardRows.filter((r) => r.cat !== "crypto" && r.symbol !== "GC=F");
-    for (const item of nonCrypto.slice(0, 8)) {
+    for (const item of nonCrypto.slice(0, 10)) {
       try {
         const d = await fetchUniversalCandles(item.symbol, "1d");
         if (d && d.price > 0) {
@@ -1280,7 +1336,7 @@ window.selectAnalysisEngine = function (engineId) {
 };
 
 function buildBeginnerClearVerdictHtml(a, userName) {
-  const todayStr = new Date().toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "short", year: "numeric" });
+  const todayStr = new Date(window.getSyncedServerNowMs()).toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "short", year: "numeric" });
   const jenisLabel = state.cat === "stock" ? "saham perusahaan" : "aset trading";
 
   if (a.action === "BUY") {
@@ -1728,7 +1784,7 @@ window.savePartnerAffiliateLinks = async function () {
 };
 
 // =========================================================================
-// 8. DAFTAR 30 SAHAM PERUSAHAAN & ASET TRADING + FILTER KATEGORI
+// 8. DAFTAR 35 SAHAM PERUSAHAAN & ASET TRADING + FILTER KATEGORI
 // =========================================================================
 function formatAssetPrice(val, cur) {
   if (!Number.isFinite(val) || val <= 0) return "-";
@@ -1751,6 +1807,11 @@ const QUOTE_WATCHLIST = [
   { symbol: "ASII.JK", code: "ASII", label: "Astra International", typeTag: "Saham Perusahaan", cat: "stock", cur: "IDR" },
   { symbol: "ADRO.JK", code: "ADRO", label: "Alamtri Resources", typeTag: "Saham Perusahaan", cat: "stock", cur: "IDR" },
   { symbol: "ANTM.JK", code: "ANTM", label: "Aneka Tambang", typeTag: "Saham Perusahaan", cat: "stock", cur: "IDR" },
+  { symbol: "ICBP.JK", code: "ICBP", label: "Indofood CBP", typeTag: "Saham Perusahaan", cat: "stock", cur: "IDR" },
+  { symbol: "INDF.JK", code: "INDF", label: "Indofood Sukses Makmur", typeTag: "Saham Perusahaan", cat: "stock", cur: "IDR" },
+  { symbol: "UNVR.JK", code: "UNVR", label: "Unilever Indonesia", typeTag: "Saham Perusahaan", cat: "stock", cur: "IDR" },
+  { symbol: "PTBA.JK", code: "PTBA", label: "Bukit Asam", typeTag: "Saham Perusahaan", cat: "stock", cur: "IDR" },
+  { symbol: "MDKA.JK", code: "MDKA", label: "Merdeka Copper Gold", typeTag: "Saham Perusahaan", cat: "stock", cur: "IDR" },
   { symbol: "GOTO.JK", code: "GOTO", label: "GoTo Gojek Tokopedia", typeTag: "Saham Perusahaan", cat: "stock", cur: "IDR" },
   { symbol: "NVDA", code: "NVDA", label: "NVIDIA Corporation", typeTag: "Saham Perusahaan", cat: "stock", cur: "USD" },
   { symbol: "AAPL", code: "AAPL", label: "Apple Inc.", typeTag: "Saham Perusahaan", cat: "stock", cur: "USD" },
@@ -1951,7 +2012,7 @@ window.handleSidebarNav = function (target, btnEl) {
 };
 const switchMobileTab = window.handleSidebarNav;
 
-window.addEventListener("DOMContentLoaded", () => {
+window.addEventListener("DOMContentLoaded", async () => {
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("./sw.js").then((reg) => reg.update()).catch(() => {});
   }
@@ -1971,6 +2032,9 @@ window.addEventListener("DOMContentLoaded", () => {
       });
     } catch {}
   }
+
+  await syncOfficialServerClock();
+  setInterval(syncOfficialServerClock, 60000);
 
   startMasterPerSecondEngine();
   checkAndShowLoginGate();
