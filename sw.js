@@ -1,4 +1,4 @@
-const CACHE_NAME = "radarai-v33-live-ticker-expanded";
+const CACHE_NAME = "radarai-v34-rsi-1sec-live";
 const ASSETS = [
   "./",
   "./index.html",

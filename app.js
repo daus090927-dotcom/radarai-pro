@@ -1,5 +1,5 @@
 // =========================================================================
-// APP.JS — RadarAI (Live Multi-Ticker Pasar + 24+ Saham & Trading + Exness IB)
+// APP.JS — RadarAI (Sub-Chart RSI(3)/RSI(14) + Per-Second Live Engine + 5 Pilar)
 // =========================================================================
 
 const USER_NAME_KEY = "radarai_user_display_name_v2";
@@ -7,10 +7,6 @@ const PARTNER_LINKS_KEY = "radarai_partner_links_v1";
 const PARTNER_CLICKS_KEY = "radarai_partner_clicks_v1";
 const PARTNER_ADMIN_PIN = "090927";
 
-// =========================================================================
-// TEMPAT PASANG LINK AFILIASI / IB EXNESS & BROKER LAINNYA
-// Tempel link referral milikmu di kolom partnerUrl atau lewat tombol di aplikasi
-// =========================================================================
 const BROKER_PARTNERS = [
   {
     id: "exness",
@@ -20,7 +16,7 @@ const BROKER_PARTNERS = [
     categories: ["commodity", "forex", "index", "crypto"],
     desc: "Trading Emas XAUUSD, Forex, Kripto & Indeks dengan eksekusi instan dan spread tipis.",
     defaultUrl: "https://www.exness.com",
-    partnerUrl: "", // <-- Tempel link Exness IB milikmu di sini (contoh: "https://one.exnesstrack.org/a/xxxx")
+    partnerUrl: "",
   },
   {
     id: "finex",
@@ -71,7 +67,6 @@ const BROKER_PARTNERS = [
 
 let remotePartnerLinks = {};
 let remotePartnerClicks = {};
-let brokerTapCounter = 0;
 
 const state = {
   userName: localStorage.getItem(USER_NAME_KEY) || "",
@@ -82,6 +77,7 @@ const state = {
   currency: "USD",
   timeframe: "1h",
   chartType: "candle",
+  rsiPeriod: 3, // Default RSI(3) sesuai tampilan pilihanmu, bisa diganti RSI(14)
   activeEngine: "fibonacci",
   activeIntelTab: "data",
   activePasarFilter: "all",
@@ -135,9 +131,14 @@ let slLine = null;
 let tpLine = null;
 let fiboLines = [];
 
+// Sub-Chart RSI tepat di bawah Grafik Lilin
+let rsiChart = null;
+let rsiLineSeries = null;
+let isSyncingTimeScale = false;
+
 let liveStreamWs = null;
 let boardTickerWs = null;
-let livePollTimer = null;
+let perSecondPollTimer = null;
 let historyLoading = false;
 const historyExhausted = new Set();
 
@@ -153,8 +154,23 @@ function getCategoryExplainBadge(cat) {
 }
 
 // =========================================================================
-// 1. GERBANG LOGIN & SAPAAN SUARA NATURAL
+// 1. GERBANG LOGIN, SAPAAN SUARA & JAM DETIK REAL-TIME
 // =========================================================================
+function startPerSecondClock() {
+  const clockEl = document.getElementById("liveSecondClock");
+  if (!clockEl) return;
+  const tickClock = () => {
+    const now = new Date();
+    clockEl.textContent = now.toLocaleTimeString("id-ID", {
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+    });
+  };
+  tickClock();
+  setInterval(tickClock, 1000);
+}
+
 function checkAndShowLoginGate() {
   const gate = document.getElementById("userLoginGate");
   if (!gate) return;
@@ -275,6 +291,13 @@ window.selectMarketIntelTab = function (tabKey, btnEl) {
   document.querySelectorAll("#marketIntelTabsRow button").forEach((b) => b.classList.remove("active"));
   if (btnEl) btnEl.classList.add("active");
   renderMarketIntelContent();
+};
+
+window.jumpToFivePillars = function () {
+  handleSidebarNav("pasar", document.querySelector('.nav-btn[data-target="pasar"]'));
+  setTimeout(() => {
+    document.getElementById("fivePillarsIntelSection")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, 80);
 };
 
 async function loadAllMarketIntelData() {
@@ -445,7 +468,7 @@ function renderMarketIntelContent() {
 }
 
 // =========================================================================
-// 3. GRAFIK MULTI-MODE (LILIN, HEIKIN ASHI, BATANG, GARIS, AREA) + 1000+ LILIN
+// 3. GRAFIK MULTI-MODE + SUB-CHART RSI(3) / RSI(14) DI BAWAH GRAFIK LILIN
 // =========================================================================
 function initChart() {
   const container = document.getElementById("tv-chart");
@@ -453,7 +476,7 @@ function initChart() {
 
   chart = LightweightCharts.createChart(container, {
     width: container.clientWidth || 340,
-    height: window.innerWidth < 768 ? 305 : 400,
+    height: window.innerWidth < 768 ? 285 : 370,
     layout: {
       background: { type: "solid", color: "#090a0f" },
       textColor: "#94a3b8",
@@ -505,16 +528,180 @@ function initChart() {
   volumeSeries = chart.addHistogramSeries({ priceFormat: { type: "volume" }, priceScaleId: "" });
   volumeSeries.priceScale().applyOptions({ scaleMargins: { top: 0.84, bottom: 0 } });
 
+  initRsiSubChartBelowCandles();
   attachInfiniteHistoryScroll();
 
   if ("ResizeObserver" in window) {
     new ResizeObserver(() => {
       if (container.clientWidth > 0 && chart) {
-        chart.applyOptions({ width: container.clientWidth, height: window.innerWidth < 768 ? 305 : 400 });
+        chart.applyOptions({ width: container.clientWidth, height: window.innerWidth < 768 ? 285 : 370 });
+      }
+      const rsiEl = document.getElementById("tv-rsi-chart");
+      if (rsiEl && rsiEl.clientWidth > 0 && rsiChart) {
+        rsiChart.applyOptions({ width: rsiEl.clientWidth, height: 115 });
       }
     }).observe(container);
   }
 }
+
+function initRsiSubChartBelowCandles() {
+  const rsiEl = document.getElementById("tv-rsi-chart");
+  if (!rsiEl || !window.LightweightCharts) return;
+
+  rsiChart = LightweightCharts.createChart(rsiEl, {
+    width: rsiEl.clientWidth || 320,
+    height: 115,
+    layout: {
+      background: { type: "solid", color: "#090a0f" },
+      textColor: "#94a3b8",
+      fontFamily: "'JetBrains Mono', monospace",
+      fontSize: 10,
+    },
+    grid: {
+      vertLines: { color: "rgba(255, 255, 255, 0.04)" },
+      horzLines: { color: "rgba(255, 255, 255, 0.04)" },
+    },
+    crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
+    rightPriceScale: {
+      borderColor: "rgba(234, 179, 8, 0.22)",
+      autoScale: false,
+      scaleMargins: { top: 0.08, bottom: 0.08 },
+    },
+    timeScale: {
+      borderColor: "rgba(234, 179, 8, 0.22)",
+      timeVisible: true,
+      secondsVisible: false,
+      rightOffset: 8,
+    },
+  });
+
+  rsiLineSeries = rsiChart.addLineSeries({
+    color: "#38bdf8",
+    lineWidth: 2,
+    priceLineVisible: false,
+    lastValueVisible: true,
+    autoscaleInfoProvider: () => ({
+      priceRange: { minValue: 0, maxValue: 100 },
+    }),
+  });
+
+  // Garis putus-putus batas 70.00 dan 30.00 persis seperti di gambar
+  rsiLineSeries.createPriceLine({
+    price: 70,
+    color: "rgba(244, 63, 94, 0.7)",
+    lineWidth: 1,
+    lineStyle: LightweightCharts.LineStyle.Dashed,
+    axisLabelVisible: true,
+    title: "",
+  });
+
+  rsiLineSeries.createPriceLine({
+    price: 30,
+    color: "rgba(16, 185, 129, 0.7)",
+    lineWidth: 1,
+    lineStyle: LightweightCharts.LineStyle.Dashed,
+    axisLabelVisible: true,
+    title: "",
+  });
+
+  // Sinkronisasi geser & zoom antara grafik lilin utama dan panel RSI di bawahnya
+  if (chart) {
+    chart.timeScale().subscribeVisibleLogicalRangeChange((range) => {
+      if (isSyncingTimeScale || !range || !rsiChart) return;
+      isSyncingTimeScale = true;
+      try {
+        rsiChart.timeScale().setVisibleLogicalRange(range);
+      } catch {}
+      isSyncingTimeScale = false;
+    });
+
+    rsiChart.timeScale().subscribeVisibleLogicalRangeChange((range) => {
+      if (isSyncingTimeScale || !range || !chart) return;
+      isSyncingTimeScale = true;
+      try {
+        chart.timeScale().setVisibleLogicalRange(range);
+      } catch {}
+      isSyncingTimeScale = false;
+    });
+  }
+}
+
+function computeWilderRsiSeries(candles, period = 3) {
+  if (!candles || candles.length <= period) return [];
+  const res = [];
+  let gains = 0;
+  let losses = 0;
+
+  for (let i = 1; i <= period; i++) {
+    const diff = candles[i].close - candles[i - 1].close;
+    if (diff >= 0) gains += diff;
+    else losses -= diff;
+  }
+
+  let avgG = gains / period;
+  let avgL = losses / period;
+  const firstRsi = avgL === 0 ? (avgG === 0 ? 50 : 100) : 100 - 100 / (1 + avgG / avgL);
+  res.push({ time: candles[period].time, value: +firstRsi.toFixed(2) });
+
+  for (let i = period + 1; i < candles.length; i++) {
+    const diff = candles[i].close - candles[i - 1].close;
+    const g = diff > 0 ? diff : 0;
+    const l = diff < 0 ? -diff : 0;
+    avgG = (avgG * (period - 1) + g) / period;
+    avgL = (avgL * (period - 1) + l) / period;
+    const val = avgL === 0 ? (avgG === 0 ? 50 : 100) : 100 - 100 / (1 + avgG / avgL);
+    res.push({ time: candles[i].time, value: +val.toFixed(2) });
+  }
+  return res;
+}
+
+function updateRsiPanelDisplay(candles, liveOnlyLastPoint = false) {
+  if (!rsiLineSeries || !candles || candles.length <= state.rsiPeriod) return;
+  const rsiData = computeWilderRsiSeries(candles, state.rsiPeriod);
+  if (!rsiData.length) return;
+
+  if (liveOnlyLastPoint) {
+    try {
+      rsiLineSeries.update(rsiData[rsiData.length - 1]);
+    } catch {
+      rsiLineSeries.setData(rsiData);
+    }
+  } else {
+    rsiLineSeries.setData(rsiData);
+  }
+
+  const latestVal = rsiData[rsiData.length - 1].value;
+  const titleEl = document.getElementById("rsiPanelTitleLabel");
+  const badgeEl = document.getElementById("rsiZoneStatusBadge");
+
+  if (titleEl) {
+    titleEl.textContent = `RSI(${state.rsiPeriod}) ${latestVal.toFixed(2)}`;
+    titleEl.style.color = latestVal >= 70 ? "#fb7185" : latestVal <= 30 ? "#34d399" : "#38bdf8";
+  }
+
+  if (badgeEl) {
+    if (latestVal >= 70) {
+      badgeEl.textContent = "Jenuh Beli (≥70)";
+      badgeEl.style.color = "#fb7185";
+    } else if (latestVal <= 30) {
+      badgeEl.textContent = "Jenuh Jual (≤30)";
+      badgeEl.style.color = "#34d399";
+    } else {
+      badgeEl.textContent = "Area Normal";
+      badgeEl.style.color = "#facc15";
+    }
+  }
+}
+
+window.setRsiPeriod = function (period, btnEl) {
+  state.rsiPeriod = Number(period) || 3;
+  document.querySelectorAll("#btnRsi3, #btnRsi14").forEach((b) => b.classList.remove("active"));
+  if (btnEl) btnEl.classList.add("active");
+  if (state.lastCandles.length) {
+    updateRsiPanelDisplay(state.lastCandles, false);
+    showRecentBars();
+  }
+};
 
 function computeHeikinAshi(candles) {
   if (!candles || !candles.length) return [];
@@ -553,7 +740,13 @@ window.showRecentBars = function (customBars) {
   if (!chart || !state.lastCandles.length) return;
   const n = state.lastCandles.length;
   const visibleCount = customBars || (window.innerWidth < 768 ? 55 : 85);
-  chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, n - visibleCount), to: n + 5 });
+  const range = { from: Math.max(0, n - visibleCount), to: n + 5 };
+  chart.timeScale().setVisibleLogicalRange(range);
+  if (rsiChart) {
+    try {
+      rsiChart.timeScale().setVisibleLogicalRange(range);
+    } catch {}
+  }
 };
 
 function attachInfiniteHistoryScroll() {
@@ -598,23 +791,26 @@ function attachInfiniteHistoryScroll() {
         state.lastCandles = merged;
         syncAllChartSeriesData(merged);
         renderChartOverlays(merged);
+        updateRsiPanelDisplay(merged, false);
         if (beforeRange && addedCount > 0) {
-          chart.timeScale().setVisibleLogicalRange({ from: beforeRange.from + addedCount, to: beforeRange.to + addedCount });
+          const newRange = { from: beforeRange.from + addedCount, to: beforeRange.to + addedCount };
+          chart.timeScale().setVisibleLogicalRange(newRange);
+          if (rsiChart) rsiChart.timeScale().setVisibleLogicalRange(newRange);
         }
       }
     } catch {} finally {
       historyLoading = false;
-      if (statusBadge) statusBadge.textContent = `● Live (${state.lastCandles.length} lilin)`;
+      if (statusBadge) statusBadge.textContent = `● Live 1s (${state.lastCandles.length} lilin)`;
     }
   });
 }
 
 // =========================================================================
-// 4. STREAMING REAL-TIME (CHART + DAFTAR PASAR BERGERAK TIAP DETIK)
+// 4. STREAMING REAL-TIME & PENARIKAN DATA PER DETIK (1000ms)
 // =========================================================================
 function stopAllLiveStreams() {
   if (liveStreamWs) { try { liveStreamWs.onclose = null; liveStreamWs.close(); } catch {} liveStreamWs = null; }
-  if (livePollTimer) { clearInterval(livePollTimer); livePollTimer = null; }
+  if (perSecondPollTimer) { clearInterval(perSecondPollTimer); perSecondPollTimer = null; }
 }
 
 function isIdxMarketOpenWib() {
@@ -661,6 +857,9 @@ function applyIncomingLiveTick(newPrice, candleTimeSec = null, openP = null, hig
     }
   }
 
+  // Perbarui indikator RSI(3)/RSI(14) di bawah grafik lilin setiap detik
+  updateRsiPanelDisplay(state.lastCandles, true);
+
   const priceFmt = formatAssetPrice(newPrice, state.currency);
   const priceEl = document.getElementById("livePrice");
   if (priceEl) {
@@ -668,7 +867,7 @@ function applyIncomingLiveTick(newPrice, candleTimeSec = null, openP = null, hig
     if (newPrice > oldClose) priceEl.style.color = "#34d399";
     else if (newPrice < oldClose) priceEl.style.color = "#fb7185";
     clearTimeout(priceEl._flash);
-    priceEl._flash = setTimeout(() => { priceEl.style.color = "#ffffff"; }, 320);
+    priceEl._flash = setTimeout(() => { priceEl.style.color = "#ffffff"; }, 300);
   }
   const heroPrice = document.getElementById("heroCardPrice");
   if (heroPrice && state.symbol === (heroPrice.dataset.symbol || state.symbol)) heroPrice.textContent = priceFmt;
@@ -702,12 +901,13 @@ function startLiveFeedForActiveSymbol() {
       liveStreamWs.onclose = () => {
         liveStreamWs = null;
         if (state.symbol === sym && state.timeframe === tf && !document.hidden) {
-          setTimeout(() => { if (!liveStreamWs && state.symbol === sym) startLiveFeedForActiveSymbol(); }, 2500);
+          setTimeout(() => { if (!liveStreamWs && state.symbol === sym) startLiveFeedForActiveSymbol(); }, 1500);
         }
       };
     } catch {}
 
-    livePollTimer = setInterval(async () => {
+    // Penarikan per 1 detik (1000ms) memastikan harga & lilin terus hidup setiap detik
+    perSecondPollTimer = setInterval(async () => {
       if (document.hidden || state.symbol !== sym) return;
       if (liveStreamWs && liveStreamWs.readyState === WebSocket.OPEN) return;
       try {
@@ -716,22 +916,26 @@ function startLiveFeedForActiveSymbol() {
         const p = parseFloat(j?.price);
         if (p > 0) applyIncomingLiveTick(p);
       } catch {}
-    }, 2500);
+    }, 1000);
     return;
   }
 
-  livePollTimer = setInterval(async () => {
-    if (document.hidden || state.symbol !== sym) return;
+  // Penarikan per 1 detik (1000ms) untuk Forex, Indeks & Saham
+  let stockTickBusy = false;
+  perSecondPollTimer = setInterval(async () => {
+    if (document.hidden || state.symbol !== sym || stockTickBusy) return;
+    stockTickBusy = true;
     try {
       const res = await fetch(`/api/stock?symbol=${encodeURIComponent(sym)}&interval=${encodeURIComponent(tf)}`);
       const json = await res.json();
       const liveP = Number(json?.price || json?.livePrice);
       if (liveP > 0) applyIncomingLiveTick(liveP);
-    } catch {}
-  }, 6000);
+    } catch {} finally {
+      stockTickBusy = false;
+    }
+  }, 1000);
 }
 
-// Live WebSocket Multi-Ticker untuk membuat seluruh daftar di tab Pasar & Favorit bergerak real-time!
 function startBoardLiveMultiTicker() {
   if (boardTickerWs && boardTickerWs.readyState <= 1) return;
   try {
@@ -742,7 +946,7 @@ function startBoardLiveMultiTicker() {
         if (!Array.isArray(list)) return;
 
         for (const t of list) {
-          const bSym = t.s; // misal BTCUSDT, PAXGUSDT, ETHUSDT, SOLUSDT, XRPUSDT, DOGEUSDT
+          const bSym = t.s;
           const mappedSym = bSym === "PAXGUSDT" ? "GC=F" : bSym;
           const priceEl = document.querySelector(`[data-board-price="${mappedSym}"]`);
           const pctEl = document.querySelector(`[data-board-pct="${mappedSym}"]`);
@@ -758,7 +962,7 @@ function startBoardLiveMultiTicker() {
             priceEl.textContent = newText;
             priceEl.style.color = lastP >= openP ? "#34d399" : "#fb7185";
             clearTimeout(priceEl._tFlash);
-            priceEl._tFlash = setTimeout(() => { priceEl.style.color = "#ffffff"; }, 350);
+            priceEl._tFlash = setTimeout(() => { priceEl.style.color = "#ffffff"; }, 300);
           }
 
           if (pctEl && openP > 0) {
@@ -771,7 +975,7 @@ function startBoardLiveMultiTicker() {
     };
     boardTickerWs.onclose = () => {
       boardTickerWs = null;
-      if (!document.hidden) setTimeout(startBoardLiveMultiTicker, 3000);
+      if (!document.hidden) setTimeout(startBoardLiveMultiTicker, 2000);
     };
   } catch {}
 }
@@ -905,7 +1109,7 @@ function applyChartData(candles, sourceLabel, livePrice, changePct) {
       badge.textContent = `● Bursa Tutup (Buka 09:00 WIB) • ${candles.length} lilin`;
       badge.className = "status-badge gold";
     } else {
-      badge.textContent = `● ${sourceLabel} • ${candles.length} lilin`;
+      badge.textContent = `● ${sourceLabel} (1s) • ${candles.length} lilin`;
       badge.className = "status-badge live";
     }
   }
@@ -935,6 +1139,7 @@ function applyChartData(candles, sourceLabel, livePrice, changePct) {
 
   syncAllChartSeriesData(candles);
   renderChartOverlays(candles);
+  updateRsiPanelDisplay(candles, false);
   renderAnalysisUI();
   showRecentBars();
 }
@@ -1470,7 +1675,7 @@ window.savePartnerAffiliateLinks = async function () {
 };
 
 // =========================================================================
-// 8. DAFTAR 24+ SAHAM PERUSAHAAN & ASET TRADING + FILTER KATEGORI
+// 8. DAFTAR 30 SAHAM PERUSAHAAN & ASET TRADING + FILTER KATEGORI
 // =========================================================================
 function formatAssetPrice(val, cur) {
   if (!Number.isFinite(val) || val <= 0) return "-";
@@ -1481,12 +1686,9 @@ function formatAssetPrice(val, cur) {
 }
 
 const QUOTE_WATCHLIST = [
-  // Trading Emas & Komoditas
   { symbol: "GC=F", code: "XAUUSD", label: "Emas Dunia", typeTag: "Trading Emas", cat: "commodity", cur: "USD" },
   { symbol: "SI=F", code: "XAGUSD", label: "Perak Dunia", typeTag: "Trading Komoditas", cat: "commodity", cur: "USD" },
   { symbol: "CL=F", code: "USOIL", label: "Minyak Mentah WTI", typeTag: "Trading Komoditas", cat: "commodity", cur: "USD" },
-
-  // Saham Perusahaan Indonesia (BEI / IDX)
   { symbol: "BBCA.JK", code: "BBCA", label: "Bank Central Asia", typeTag: "Saham Perusahaan", cat: "stock", cur: "IDR" },
   { symbol: "BBRI.JK", code: "BBRI", label: "Bank Rakyat Indonesia", typeTag: "Saham Perusahaan", cat: "stock", cur: "IDR" },
   { symbol: "BMRI.JK", code: "BMRI", label: "Bank Mandiri", typeTag: "Saham Perusahaan", cat: "stock", cur: "IDR" },
@@ -1496,13 +1698,9 @@ const QUOTE_WATCHLIST = [
   { symbol: "ADRO.JK", code: "ADRO", label: "Alamtri Resources", typeTag: "Saham Perusahaan", cat: "stock", cur: "IDR" },
   { symbol: "ANTM.JK", code: "ANTM", label: "Aneka Tambang", typeTag: "Saham Perusahaan", cat: "stock", cur: "IDR" },
   { symbol: "GOTO.JK", code: "GOTO", label: "GoTo Gojek Tokopedia", typeTag: "Saham Perusahaan", cat: "stock", cur: "IDR" },
-
-  // Saham Perusahaan Global (AS)
   { symbol: "NVDA", code: "NVDA", label: "NVIDIA Corporation", typeTag: "Saham Perusahaan", cat: "stock", cur: "USD" },
   { symbol: "AAPL", code: "AAPL", label: "Apple Inc.", typeTag: "Saham Perusahaan", cat: "stock", cur: "USD" },
   { symbol: "TSLA", code: "TSLA", label: "Tesla Inc.", typeTag: "Saham Perusahaan", cat: "stock", cur: "USD" },
-
-  // Trading Kripto (24 Jam)
   { symbol: "BTCUSDT", code: "BTCUSDT", label: "Bitcoin", typeTag: "Trading Kripto", cat: "crypto", cur: "USD" },
   { symbol: "ETHUSDT", code: "ETHUSDT", label: "Ethereum", typeTag: "Trading Kripto", cat: "crypto", cur: "USD" },
   { symbol: "SOLUSDT", code: "SOLUSDT", label: "Solana", typeTag: "Trading Kripto", cat: "crypto", cur: "USD" },
@@ -1510,16 +1708,12 @@ const QUOTE_WATCHLIST = [
   { symbol: "DOGEUSDT", code: "DOGEUSDT", label: "Dogecoin", typeTag: "Trading Kripto", cat: "crypto", cur: "USD" },
   { symbol: "BNBUSDT", code: "BNBUSDT", label: "BNB Coin", typeTag: "Trading Kripto", cat: "crypto", cur: "USD" },
   { symbol: "SUIUSDT", code: "SUIUSDT", label: "Sui Network", typeTag: "Trading Kripto", cat: "crypto", cur: "USD" },
-
-  // Trading Forex (Mata Uang)
   { symbol: "EURUSD=X", code: "EURUSD", label: "Euro / Dolar AS", typeTag: "Trading Forex", cat: "forex", cur: "USD" },
   { symbol: "GBPUSD=X", code: "GBPUSD", label: "Pound / Dolar AS", typeTag: "Trading Forex", cat: "forex", cur: "USD" },
   { symbol: "USDJPY=X", code: "USDJPY", label: "Dolar AS / Yen", typeTag: "Trading Forex", cat: "forex", cur: "JPY" },
   { symbol: "USDIDR=X", code: "USDIDR", label: "Dolar AS / Rupiah", typeTag: "Trading Forex", cat: "forex", cur: "IDR" },
   { symbol: "AUDUSD=X", code: "AUDUSD", label: "Aussie / Dolar AS", typeTag: "Trading Forex", cat: "forex", cur: "USD" },
   { symbol: "GBPJPY=X", code: "GBPJPY", label: "Pound / Yen Jepang", typeTag: "Trading Forex", cat: "forex", cur: "JPY" },
-
-  // Indeks Pasar
   { symbol: "^JKSE", code: "IHSG", label: "Indeks Saham IDX", typeTag: "Indeks Pasar", cat: "index", cur: "IDR" },
   { symbol: "^IXIC", code: "NASDAQ", label: "Indeks Tech AS", typeTag: "Indeks Pasar", cat: "index", cur: "USD" },
 ];
@@ -1676,14 +1870,18 @@ window.handleSidebarNav = function (target, btnEl) {
   document.querySelectorAll(".nav-btn").forEach((b) => b.classList.remove("active"));
   if (btnEl) btnEl.classList.add("active");
 
-  if (target === "chart" && chart) {
+  if (target === "chart") {
     setTimeout(() => {
       const el = document.getElementById("tv-chart");
-      if (el && el.clientWidth > 0) {
-        chart.applyOptions({ width: el.clientWidth, height: window.innerWidth < 768 ? 305 : 400 });
-        showRecentBars();
+      if (el && el.clientWidth > 0 && chart) {
+        chart.applyOptions({ width: el.clientWidth, height: window.innerWidth < 768 ? 285 : 370 });
       }
-    }, 40);
+      const rsiEl = document.getElementById("tv-rsi-chart");
+      if (rsiEl && rsiEl.clientWidth > 0 && rsiChart) {
+        rsiChart.applyOptions({ width: rsiEl.clientWidth, height: 115 });
+      }
+      showRecentBars();
+    }, 45);
   }
 
   if (window.innerWidth < 768) {
@@ -1715,6 +1913,7 @@ window.addEventListener("DOMContentLoaded", () => {
     } catch {}
   }
 
+  startPerSecondClock();
   checkAndShowLoginGate();
   initChart();
   if (typeof initFirebaseService === "function") initFirebaseService();

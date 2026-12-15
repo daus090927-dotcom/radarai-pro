@@ -1,7 +1,7 @@
-// api/stock.js — Twelve Data + Multi-Source Feed (1000 Candles + Accurate Daily % Change)
+// api/stock.js — Twelve Data + Multi-Source Feed (1000 Candles + 1-Second Live Cache)
 
 const memoryCache = new Map();
-const CACHE_TTL_MS = 5 * 1000;
+const CACHE_TTL_MS = 1000; // Pembaruan per 1 detik
 
 const SYMBOL_ALIASES = {
   EMAS: "GC=F", GOLD: "GC=F", XAUUSD: "GC=F", "XAU/USD": "GC=F",
@@ -314,7 +314,6 @@ async function fetchYahoo(symbol, yahooInterval, yahooRange, groupBy4) {
       if (candles.length >= 3) {
         const last = candles[candles.length - 1];
         const prev = candles[candles.length - 2] || last;
-        // Gunakan penutupan lilin sebelumnya (prev.close), BUKAN chartPreviousClose 2-5 tahun lalu
         return {
           source: "Yahoo Market",
           currency: meta.currency || (symbol.endsWith(".JK") || symbol === "^JKSE" ? "IDR" : "USD"),

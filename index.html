@@ -6,9 +6,9 @@
   <meta name="theme-color" content="#07080c" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>RadarAI — Saham Perusahaan, Trading Emas/Forex/Kripto & Intelijen Pasar</title>
+  <title>RadarAI — Saham Perusahaan, Trading Emas/Forex/Kripto & RSI Live</title>
 
-  <meta name="description" content="RadarAI — Satu aplikasi untuk analisis saham perusahaan IDX & US, trading Emas/Forex/Kripto, Data Ekonomi, Berita, Kalender Suku Bunga, Sentimen Pasar, dan koneksi Exness." />
+  <meta name="description" content="RadarAI — Satu aplikasi untuk analisis saham perusahaan IDX & US, trading Emas/Forex/Kripto, RSI(3)/RSI(14), Pusat Informasi Pasar 5-in-1, dan koneksi Exness." />
   <link rel="icon" type="image/jpeg" sizes="512x512" href="/favicon.jpg" />
   <link rel="apple-touch-icon" href="/favicon.jpg" />
   <link rel="manifest" href="manifest.json" />
@@ -71,7 +71,7 @@
     </div>
   </div>
 
-  <!-- TOP HEADER -->
+  <!-- TOP HEADER DENGAN INDIKATOR LIVE PER DETIK -->
   <header class="super-topbar">
     <div style="display:flex;align-items:center;gap:9px;min-width:0;cursor:pointer;" onclick="promptChangeUserName()">
       <div class="brand-logo"><img src="/favicon.jpg" alt="RadarAI" /></div>
@@ -82,7 +82,7 @@
     </div>
 
     <div style="display:flex;align-items:center;gap:6px;">
-      <span class="live-pulse-pill"><span class="live-dot"></span> LIVE</span>
+      <span class="live-pulse-pill"><span class="live-dot"></span> <span id="liveSecondClock" class="mono-num">LIVE</span></span>
       <button type="button" class="copy-sig-btn" onclick="speakFullVoiceBriefing(null, true)">🔊 Suara</button>
     </div>
   </header>
@@ -162,14 +162,14 @@
         </div>
       </section>
 
-      <!-- PUSAT INFORMASI PASAR 5-IN-1 -->
-      <section class="home-tab-section pasar-tab-section glass-panel" data-section="pasar">
+      <!-- PUSAT INFORMASI PASAR 5-IN-1 (DATA EKONOMI, BERITA, KALENDER SUKU BUNGA, PERGERAKAN HARGA, SENTIMEN PASAR) -->
+      <section id="fivePillarsIntelSection" class="home-tab-section pasar-tab-section glass-panel" data-section="pasar">
         <div class="section-head" style="margin-bottom:6px;">
-          <h3>🧭 Pusat Informasi Pasar (5-in-1)</h3>
+          <h3>🧭 Pusat Informasi Pasar (5 Pilar)</h3>
           <span class="status-badge gold">Semua di Satu App</span>
         </div>
         <p style="font-size:11px;color:#94a3b8;margin:0 0 8px;">
-          Semua informasi penting dikumpulkan jadi satu agar tidak perlu pindah-pindah aplikasi:
+          Data ekonomi, berita, kalender suku bunga, pergerakan harga, dan sentimen pasar disatukan di sini:
         </p>
 
         <div id="marketIntelTabsRow" class="chart-overlay-pills" style="padding-top:0;padding-bottom:8px;">
@@ -201,10 +201,10 @@
             <strong>Kabar suara</strong>
             <small>bacakan pasar</small>
           </button>
-          <button type="button" class="qmenu-item" onclick="handleSidebarNav('pasar', document.querySelector('.nav-btn[data-target=\'pasar\']'))">
-            <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
-            <strong>Saham & Pasar</strong>
-            <small>30 aset live</small>
+          <button type="button" class="qmenu-item" onclick="jumpToFivePillars()">
+            <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>
+            <strong>Info 5 Pilar</strong>
+            <small>berita & sentimen</small>
           </button>
           <button type="button" class="qmenu-item" onclick="openAcademyModal(1)">
             <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
@@ -231,7 +231,7 @@
       <section class="pasar-tab-section glass-panel" data-section="pasar">
         <div class="section-head">
           <h3>Saham Perusahaan & Pasar Trading</h3>
-          <span class="status-badge live">● Live Ticker</span>
+          <span class="status-badge live">● Live Ticker 1s</span>
         </div>
 
         <div id="pasarFilterTabsRow" class="chart-overlay-pills" style="padding-top:0;padding-bottom:8px;">
@@ -281,7 +281,7 @@
             <div>
               <div style="display:flex;align-items:center;gap:6px;">
                 <strong id="activeAssetName" style="font-size:15px;color:#fff;">XAU/USD (Emas Dunia)</strong>
-                <span id="apiStatusBadge" class="status-badge live">● Live</span>
+                <span id="apiStatusBadge" class="status-badge live">● Live 1s</span>
               </div>
               <div style="display:flex;align-items:baseline;gap:8px;margin-top:2px;">
                 <strong id="livePrice" class="mono-price" style="font-size:24px!important;">Memuat...</strong>
@@ -307,7 +307,7 @@
         </div>
       </header>
 
-      <!-- KANVAS GRAFIK MULTI-MODE -->
+      <!-- KANVAS GRAFIK UTAMA (LILIN, HEIKIN ASHI, BATANG, GARIS, AREA) -->
       <section id="chartWrapper" class="chart-tab-section glass-panel" style="padding:10px!important;" data-section="chart">
         <div id="chartTypeBar" class="chart-overlay-pills" style="padding-top:0;padding-bottom:8px;">
           <button type="button" class="ov-pill active" onclick="setChartType('candle', this)">🕯️ Lilin</button>
@@ -326,6 +326,21 @@
           <button type="button" class="ov-pill active" onclick="toggleChartOverlay('showLevels', this)">level</button>
           <button type="button" class="ov-pill active" onclick="toggleChartOverlay('showPatterns', this)">pola lilin</button>
         </div>
+      </section>
+
+      <!-- PANEL GRAFIK RSI(3) & RSI(14) TEPAT DI BAWAH GRAFIK LILIN (SESUAI DESAIN APP) -->
+      <section id="rsiSubChartWrapper" class="chart-tab-section glass-panel" style="padding:10px 12px 6px!important;" data-section="chart">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <strong id="rsiPanelTitleLabel" class="mono-num" style="font-size:12.5px;color:#38bdf8;">RSI(3) 50.00</strong>
+            <span id="rsiZoneStatusBadge" class="status-badge gold">Area Normal</span>
+          </div>
+          <div style="display:flex;gap:4px;">
+            <button type="button" id="btnRsi3" class="ov-pill active" style="padding:3px 9px;font-size:10.5px;" onclick="setRsiPeriod(3, this)">RSI(3)</button>
+            <button type="button" id="btnRsi14" class="ov-pill" style="padding:3px 9px;font-size:10.5px;" onclick="setRsiPeriod(14, this)">RSI(14)</button>
+          </div>
+        </div>
+        <div id="tv-rsi-chart" style="width:100%;height:115px;"></div>
       </section>
 
       <!-- RINGKASAN RENCANA & JALAN PINTAS EXNESS -->
