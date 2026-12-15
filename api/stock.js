@@ -1,7 +1,7 @@
-// api/stock.js — Twelve Data + Multi-Source Feed (1000 Candles + 1-Second Live Cache)
+// api/stock.js — Multi-Source Intraday & Daily Feed (1m/5m/15m/30m/1h/4h/1d + 1s Cache)
 
 const memoryCache = new Map();
-const CACHE_TTL_MS = 1000; // Pembaruan per 1 detik
+const CACHE_TTL_MS = 1000;
 
 const SYMBOL_ALIASES = {
   EMAS: "GC=F", GOLD: "GC=F", XAUUSD: "GC=F", "XAU/USD": "GC=F",
@@ -15,7 +15,7 @@ const SYMBOL_ALIASES = {
   USDCAD: "USDCAD=X", "USD/CAD": "USDCAD=X",
   USDCHF: "USDCHF=X", "USD/CHF": "USDCHF=X",
   EURJPY: "EURJPY=X", "EUR/JPY": "EURJPY=X",
-  GBPJPY: "GBPJPY=X", "GBP/JPY": "GBPJPY=X",
+  GBPJPY: "GBPJPY=X", "GBP/JPY": "GBP/JPY=X",
   IHSG: "^JKSE", JKSE: "^JKSE",
   NASDAQ: "^IXIC", IXIC: "^IXIC",
   SP500: "SPY", "S&P500": "SPY", GSPC: "^GSPC",
@@ -72,12 +72,12 @@ function normalizeSymbol(raw) {
 }
 
 function mapIntervals(tfRaw) {
-  const tf = String(tfRaw || "1h").toLowerCase();
+  const tf = String(tfRaw || "1m").toLowerCase();
   if (tf === "1m") {
-    return { tdInterval: "1min", yahooInterval: "5m", yahooRange: "5d", groupBy4: false, binanceTf: "1m" };
+    return { tdInterval: "1min", yahooInterval: "1m", yahooRange: "1d", groupBy4: false, binanceTf: "1m" };
   }
   if (tf === "5m") {
-    return { tdInterval: "5min", yahooInterval: "5m", yahooRange: "1mo", groupBy4: false, binanceTf: "5m" };
+    return { tdInterval: "5min", yahooInterval: "5m", yahooRange: "5d", groupBy4: false, binanceTf: "5m" };
   }
   if (tf === "15m" || tf === "30m") {
     return { tdInterval: "15min", yahooInterval: "15m", yahooRange: "1mo", groupBy4: false, binanceTf: "15m" };
@@ -125,7 +125,7 @@ async function fetchTwelveData(symbol, tdInterval) {
       tdSym
     )}&interval=${encodeURIComponent(tdInterval)}&outputsize=800&apikey=${encodeURIComponent(apiKey)}`;
 
-    const res = await fetch(url, { signal: AbortSignal.timeout(6500) });
+    const res = await fetch(url, { signal: AbortSignal.timeout(6000) });
     if (!res.ok) return null;
     const json = await res.json();
 
@@ -377,7 +377,7 @@ module.exports = async function handler(req, res) {
 
   try {
     const rawSymbol = req.query.symbol || req.query.ticker || "GC=F";
-    const rawTf = req.query.interval || req.query.tf || "1h";
+    const rawTf = req.query.interval || req.query.tf || "1m";
     const symbol = normalizeSymbol(rawSymbol);
     const cacheKey = `${symbol}_${rawTf}`;
 

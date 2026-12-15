@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>RadarAI — Saham Perusahaan, Trading Emas/Forex/Kripto & RSI Live</title>
 
-  <meta name="description" content="RadarAI — Satu aplikasi untuk analisis saham perusahaan IDX & US, trading Emas/Forex/Kripto, RSI(3)/RSI(14), Pusat Informasi Pasar 5-in-1, dan koneksi Exness." />
+  <meta name="description" content="RadarAI — Satu aplikasi untuk analisis saham perusahaan IDX & US, trading Emas/Forex/Kripto, RSI(3)/RSI(14), Pusat Informasi Pasar 5 Pilar, dan koneksi Exness." />
   <link rel="icon" type="image/jpeg" sizes="512x512" href="/favicon.jpg" />
   <link rel="apple-touch-icon" href="/favicon.jpg" />
   <link rel="manifest" href="manifest.json" />
@@ -139,7 +139,7 @@
       <!-- ==================== TAB HOME ==================== -->
       <section class="home-tab-section glass-panel hero-summary-card" data-section="home">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
-          <strong id="heroCardAssetName" style="font-size:13.5px;color:#ffffff;">XAU/USD (Emas Dunia)</strong>
+          <strong id="heroCardAssetName" style="font-size:13.5px;color:#ffffff;">BTC/USD (Bitcoin)</strong>
           <span id="heroCardSyaratBadge" class="status-badge gold">Pantau • 7 dari 9 Syarat</span>
         </div>
 
@@ -254,8 +254,8 @@
       <header class="chart-tab-section glass-panel" data-section="chart">
         <div style="display:flex;flex-direction:column;gap:8px;">
           <div id="assetSelectorList">
-            <button class="asset-pill active" data-cat="commodity" data-symbol="GC=F" data-name="XAU/USD (Emas Dunia)" data-type="stock" data-currency="USD" onclick="selectAsset(this)">XAUUSD</button>
-            <button class="asset-pill" data-cat="crypto" data-symbol="BTCUSDT" data-name="BTC/USD (Bitcoin)" data-type="crypto" data-currency="USD" onclick="selectAsset(this)">BTCUSDT</button>
+            <button class="asset-pill active" data-cat="crypto" data-symbol="BTCUSDT" data-name="BTC/USD (Bitcoin)" data-type="crypto" data-currency="USD" onclick="selectAsset(this)">BTCUSDT</button>
+            <button class="asset-pill" data-cat="commodity" data-symbol="GC=F" data-name="XAU/USD (Emas Dunia)" data-type="stock" data-currency="USD" onclick="selectAsset(this)">XAUUSD</button>
             <button class="asset-pill" data-cat="stock" data-symbol="BBCA.JK" data-name="Saham Bank BCA (BBCA)" data-type="stock" data-currency="IDR" onclick="selectAsset(this)">BBCA</button>
             <button class="asset-pill" data-cat="stock" data-symbol="BBRI.JK" data-name="Saham Bank BRI (BBRI)" data-type="stock" data-currency="IDR" onclick="selectAsset(this)">BBRI</button>
             <button class="asset-pill" data-cat="stock" data-symbol="BMRI.JK" data-name="Saham Bank Mandiri (BMRI)" data-type="stock" data-currency="IDR" onclick="selectAsset(this)">BMRI</button>
@@ -273,15 +273,16 @@
           </div>
 
           <div style="padding:8px 10px;border-radius:11px;background:#0a0b10;border:1px solid rgba(56,189,248,0.28);">
-            <strong id="assetCategoryExplainBadge" style="display:block;font-size:11px;color:#38bdf8;">🥇 Trading Emas & Komoditas</strong>
-            <span id="assetCategoryExplainDesc" style="display:block;font-size:10.5px;color:#94a3b8;margin-top:2px;">Harga emas fisik global (bukan saham perusahaan) — aktif Senin–Jumat 24 jam.</span>
+            <strong id="assetCategoryExplainBadge" style="display:block;font-size:11px;color:#38bdf8;">🪙 Trading Kripto (24 Jam)</strong>
+            <span id="assetCategoryExplainDesc" style="display:block;font-size:10.5px;color:#94a3b8;margin-top:2px;">Aset digital blockchain (bukan saham perusahaan) — aktif membentuk lilin baru 24 jam nonstop.</span>
           </div>
 
           <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;">
             <div>
-              <div style="display:flex;align-items:center;gap:6px;">
-                <strong id="activeAssetName" style="font-size:15px;color:#fff;">XAU/USD (Emas Dunia)</strong>
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                <strong id="activeAssetName" style="font-size:15px;color:#fff;">BTC/USD (Bitcoin)</strong>
                 <span id="apiStatusBadge" class="status-badge live">● Live 1s</span>
+                <span id="candleCountdownBadge" class="status-badge gold mono-num">⏱️ 00:59</span>
               </div>
               <div style="display:flex;align-items:baseline;gap:8px;margin-top:2px;">
                 <strong id="livePrice" class="mono-price" style="font-size:24px!important;">Memuat...</strong>
@@ -291,13 +292,13 @@
             <button type="button" class="copy-sig-btn" onclick="showRecentBars()">Fokus Terbaru</button>
           </div>
 
-          <!-- 7 TIMEFRAME -->
+          <!-- 7 TIMEFRAME (Default m1 agar lilin baru langsung terlihat terbentuk setiap menit) -->
           <div class="timeframe-group">
-            <button class="tf-btn" data-tf="1m" onclick="selectTimeframe(this)">m1</button>
+            <button class="tf-btn active" data-tf="1m" onclick="selectTimeframe(this)">m1</button>
             <button class="tf-btn" data-tf="5m" onclick="selectTimeframe(this)">m5</button>
             <button class="tf-btn" data-tf="15m" onclick="selectTimeframe(this)">m15</button>
             <button class="tf-btn" data-tf="30m" onclick="selectTimeframe(this)">m30</button>
-            <button class="tf-btn active" data-tf="1h" onclick="selectTimeframe(this)">h1</button>
+            <button class="tf-btn" data-tf="1h" onclick="selectTimeframe(this)">h1</button>
             <button class="tf-btn" data-tf="4h" onclick="selectTimeframe(this)">h4</button>
             <button class="tf-btn" data-tf="1d" onclick="selectTimeframe(this)">d1</button>
           </div>
@@ -328,7 +329,7 @@
         </div>
       </section>
 
-      <!-- PANEL GRAFIK RSI(3) & RSI(14) TEPAT DI BAWAH GRAFIK LILIN (SESUAI DESAIN APP) -->
+      <!-- PANEL GRAFIK RSI(3) & RSI(14) TEPAT DI BAWAH GRAFIK LILIN -->
       <section id="rsiSubChartWrapper" class="chart-tab-section glass-panel" style="padding:10px 12px 6px!important;" data-section="chart">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
           <div style="display:flex;align-items:center;gap:8px;">
@@ -347,7 +348,7 @@
       <section class="chart-tab-section glass-panel" data-section="chart">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:8px;">
           <div>
-            <span id="planEngineTfLabel" style="font-size:10.5px;color:#94a3b8;font-weight:800;display:block;">FIBONACCI • H1</span>
+            <span id="planEngineTfLabel" style="font-size:10.5px;color:#94a3b8;font-weight:800;display:block;">FIBONACCI • M1</span>
             <strong id="planSyaratLabel" style="font-size:13.5px;color:#ffffff;">Pantau • 7 dari 9</strong>
           </div>
           <div style="display:flex;gap:5px;flex-wrap:wrap;">
