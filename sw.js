@@ -1,4 +1,4 @@
-const CACHE_NAME = "radarai-v35-live-candle-spawner";
+const CACHE_NAME = "radarai-v36-silent-background-sync";
 const ASSETS = [
   "./",
   "./index.html",
@@ -10,6 +10,7 @@ const ASSETS = [
   "./academy.js",
   "./app.js",
   "./notifications.js",
+  "./ai-workers.js",
   "./manifest.json",
 ];
 
