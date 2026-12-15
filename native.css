@@ -1,5 +1,5 @@
 /* ==========================================================================
-   RadarAI — native.css (AnalisMarket UI/UX Edition — Dark Obsidian & Gold)
+   RadarAI — native.css (Public Release Edition: Fullscreen 1s Chart + Dark Gold)
    ========================================================================== */
 
 :root {
@@ -11,7 +11,6 @@
   --bg-obsidian: #07080c;
   --bg-card: #11131a;
   --bg-card-deep: #0b0c11;
-  --bg-elevated: #171a24;
   --gold-main: #eab308;
   --gold-bright: #facc15;
   --gold-soft: rgba(234, 179, 8, 0.15);
@@ -94,12 +93,12 @@ button:active {
   display: block !important;
 }
 
-/* ---------- Gerbang Login Awal (Sapaan Suara Personal) ---------- */
+/* ---------- Gerbang Login & Persetujuan Keamanan Awal ---------- */
 .login-gate-backdrop {
   position: fixed;
   inset: 0;
   z-index: 10050;
-  background: rgba(5, 6, 10, 0.94);
+  background: rgba(5, 6, 10, 0.95);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   display: flex;
@@ -110,8 +109,8 @@ button:active {
 
 .login-gate-card {
   width: 100%;
-  max-width: 400px;
-  padding: 24px 20px;
+  max-width: 410px;
+  padding: 22px 20px;
   border-radius: 22px;
   background: linear-gradient(170deg, #151822 0%, #0b0c11 100%);
   border: 1px solid var(--border-gold);
@@ -212,7 +211,7 @@ button:active {
   height: 7px;
   border-radius: 999px;
   background: #10b981;
-  animation: pulseLive 1.4s infinite;
+  animation: pulseLive 1.2s infinite;
 }
 
 @keyframes pulseLive {
@@ -223,8 +222,7 @@ button:active {
 /* ---------- Kartu Gelap Seragam ---------- */
 .glass-panel,
 #chartWrapper,
-#rsiChartWrapper,
-#macdChartWrapper,
+#rsiSubChartWrapper,
 .main-stage > section,
 .main-stage > header,
 .right-panel > div {
@@ -286,7 +284,52 @@ button:active {
   color: var(--gold-bright) !important;
 }
 
-/* ---------- 6 Menu Cepat Ala AnalisMarket ---------- */
+/* ---------- MODE GRAFIK SATU LAYAR PENUH (FULLSCREEN CHART) ---------- */
+body.chart-is-fullscreen {
+  overflow: hidden !important;
+}
+
+body.chart-is-fullscreen .super-topbar,
+body.chart-is-fullscreen .nav-shell {
+  display: none !important;
+}
+
+body.chart-is-fullscreen #chartWrapper {
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100vw !important;
+  max-width: 100vw !important;
+  height: 100dvh !important;
+  max-height: 100dvh !important;
+  z-index: 9950 !important;
+  border-radius: 0 !important;
+  border: none !important;
+  padding: calc(8px + var(--safe-t)) 10px calc(8px + var(--safe-b)) 10px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  background: #07080c !important;
+}
+
+body.chart-is-fullscreen #tv-chart {
+  flex: 1 1 auto !important;
+  width: 100% !important;
+  height: auto !important;
+  min-height: 0 !important;
+}
+
+.fullscreen-floating-bar {
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 6px;
+}
+
+body.chart-is-fullscreen .fullscreen-floating-bar {
+  display: flex !important;
+}
+
+/* ---------- 6 Menu Cepat ---------- */
 .quick-menu-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -324,10 +367,10 @@ button:active {
   color: #94a3b8;
 }
 
-/* ---------- 7 Timeframe & 5 Mesin Analisis ---------- */
+/* ---------- 8 Timeframe (1s, m1, m5, m15, m30, h1, h4, d1) & 5 Mesin ---------- */
 .timeframe-group {
   display: grid !important;
-  grid-template-columns: repeat(7, 1fr) !important;
+  grid-template-columns: repeat(8, 1fr) !important;
   gap: 4px !important;
   width: 100% !important;
 }
@@ -392,7 +435,7 @@ button:active {
   font-weight: 800;
 }
 
-/* ---------- Overlay Pills di Bawah Chart (volume, zona, struktur, level, pola lilin) ---------- */
+/* ---------- Overlay Pills ---------- */
 .chart-overlay-pills {
   display: flex;
   gap: 6px;
@@ -422,7 +465,7 @@ button:active {
   color: var(--gold-bright);
 }
 
-/* ---------- Kartu Plan Rencana (ENTRY, SL, TP, RR + Biaya) ---------- */
+/* ---------- Kartu Plan Rencana ---------- */
 .quick-analysis-grid {
   display: grid !important;
   grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
@@ -488,9 +531,7 @@ button:active {
 }
 
 /* ---------- Daftar Pasar & Search ---------- */
-.asset-cat-tabs,
-#assetSelectorList,
-#watchlistContainer {
+#assetSelectorList {
   display: flex !important;
   flex-wrap: nowrap !important;
   overflow-x: auto !important;
@@ -499,40 +540,20 @@ button:active {
   scrollbar-width: none;
 }
 
-.asset-cat-tabs::-webkit-scrollbar,
-#assetSelectorList::-webkit-scrollbar,
-#watchlistContainer::-webkit-scrollbar {
+#assetSelectorList::-webkit-scrollbar {
   display: none;
 }
 
-.cat-tab,
 .asset-pill {
   flex: 0 0 auto !important;
   white-space: nowrap !important;
   border-radius: 999px !important;
-  font-weight: 700 !important;
-}
-
-.cat-tab {
-  padding: 6px 12px !important;
-  border: 1px solid rgba(234, 179, 8, 0.24) !important;
-  background: #0d0f17 !important;
-  color: #cbd5e1 !important;
-  font-size: 11.5px !important;
-}
-
-.cat-tab.active {
-  background: var(--gold-bright) !important;
-  color: #090a0f !important;
-  border-color: var(--gold-bright) !important;
-}
-
-.asset-pill {
   padding: 6px 11px !important;
   font-size: 11.5px !important;
   background: #0f111a !important;
   border: 1px solid rgba(148, 163, 184, 0.24) !important;
   color: #cbd5e1 !important;
+  font-weight: 700 !important;
 }
 
 .asset-pill.active {
@@ -582,6 +603,23 @@ button:active {
   font-weight: 700 !important;
 }
 
+.change-pill {
+  padding: 3px 9px !important;
+  border-radius: 999px !important;
+  font-size: 11.5px !important;
+  font-weight: 800 !important;
+}
+
+.change-pill.positive {
+  background: rgba(16, 185, 129, 0.2) !important;
+  color: #34d399 !important;
+}
+
+.change-pill.negative {
+  background: rgba(244, 63, 94, 0.2) !important;
+  color: #fb7185 !important;
+}
+
 /* ---------- Quotes List ---------- */
 .quotes-board-list,
 .econ-list {
@@ -627,7 +665,7 @@ button:active {
   border: 1px solid rgba(234, 179, 8, 0.16);
 }
 
-/* ---------- Navigasi Bawah / Samping ---------- */
+/* ---------- Navigasi ---------- */
 .brand-box {
   display: flex !important;
   align-items: center !important;
@@ -638,7 +676,6 @@ button:active {
 
 .brand-title { margin: 0 !important; font-size: 16px !important; font-weight: 800 !important; color: #ffffff !important; }
 .brand-sub { display: block !important; font-size: 11px !important; color: var(--gold-bright) !important; font-weight: 600 !important; }
-
 .nav-links { display: flex; flex-direction: column; gap: 6px; }
 
 .nav-btn {
@@ -777,7 +814,7 @@ button:active {
 }
 
 /* ==========================================================================
-   1. RESPONSIF HP / MOBILE (<= 767px) — 1 KOLOM + DOCK 5 MENU BAWAH
+   1. RESPONSIF HP / MOBILE (<= 767px)
    ========================================================================== */
 @media (max-width: 767px) {
   .app-layout {
@@ -806,8 +843,8 @@ button:active {
 
   #tv-chart {
     width: 100% !important;
-    height: 300px !important;
-    min-height: 300px !important;
+    height: 315px !important;
+    min-height: 315px !important;
   }
 
   .nav-shell .brand-box,
@@ -857,7 +894,6 @@ button:active {
     padding: 16px 14px calc(16px + var(--safe-b));
   }
 
-  /* Filter 5 Tab HP: Home, Pasar, Chart, Akademi, Kabar */
   body.mobile-tab-home .chart-tab-section,
   body.mobile-tab-home .pasar-tab-section,
   body.mobile-tab-home .right-panel { display: none !important; }

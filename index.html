@@ -6,9 +6,9 @@
   <meta name="theme-color" content="#07080c" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>RadarAI — Saham Perusahaan, Trading Emas/Forex/Kripto & RSI Live</title>
+  <title>RadarAI — Saham Perusahaan, Trading 1s Live & Analisa Jujur</title>
 
-  <meta name="description" content="RadarAI — Satu aplikasi untuk analisis saham perusahaan IDX & US, trading Emas/Forex/Kripto, RSI(3)/RSI(14), Pusat Informasi Pasar 5 Pilar, dan koneksi Exness." />
+  <meta name="description" content="RadarAI — Aplikasi analisa pasar real-time untuk saham perusahaan IDX & US, trading Emas/Forex/Kripto lilin 1 detik, layar penuh, RSI(3)/RSI(14), Pusat Informasi 5 Pilar, dan koneksi Exness." />
   <link rel="icon" type="image/jpeg" sizes="512x512" href="/favicon.jpg" />
   <link rel="apple-touch-icon" href="/favicon.jpg" />
   <link rel="manifest" href="manifest.json" />
@@ -49,16 +49,20 @@
   <link rel="stylesheet" href="native.css" />
 </head>
 <body class="mobile-tab-home">
-  <!-- GERBANG LOGIN AWAL SUPAYA SAPAAN SUARA "HALO [NAMA]" BERJALAN OTOMATIS -->
+  <!-- GERBANG LOGIN & TRANSPARANSI RISIKO AWAL -->
   <div id="userLoginGate" class="login-gate-backdrop" style="display:none;">
     <div class="login-gate-card">
-      <div class="brand-logo" style="margin:0 auto 12px;width:46px!important;height:46px!important;max-width:46px!important;max-height:46px!important;">
+      <div class="brand-logo" style="margin:0 auto 10px;width:46px!important;height:46px!important;max-width:46px!important;max-height:46px!important;">
         <img src="/favicon.jpg" alt="RadarAI" style="max-width:46px!important;max-height:46px!important;" />
       </div>
-      <h2 style="margin:0 0 6px;font-size:18px;color:#ffffff;">Masuk ke RadarAI</h2>
-      <p style="margin:0 0 14px;font-size:12.5px;color:#cbd5e1;line-height:1.5;">
-        Masukkan nama panggilanmu atau masuk dengan Google agar asisten suara bisa menyapa <strong>"Halo [Nama]"</strong> dan membacakan kabar saham, emas, dan kripto hari ini.
+      <h2 style="margin:0 0 6px;font-size:18px;color:#ffffff;">Selamat Datang di RadarAI</h2>
+      <p style="margin:0 0 10px;font-size:12px;color:#cbd5e1;line-height:1.5;">
+        Masukkan nama panggilanmu atau masuk dengan Google agar asisten suara bisa menyapa <strong>"Halo [Nama]"</strong> dan membacakan kabar saham & trading secara otomatis.
       </p>
+
+      <div style="text-align:left;padding:9px 11px;border-radius:11px;background:#0a0b10;border:1px solid rgba(234,179,8,0.22);font-size:11px;color:#94a3b8;line-height:1.45;margin-bottom:12px;">
+        ⚖️ <strong>Keamanan & Kejujuran:</strong> RadarAI adalah alat bantu baca grafik real-time dan manajemen risiko, bukan jaminan profit. Selalu gunakan batas rugi (Stop Loss) dan modal dingin.
+      </div>
 
       <form onsubmit="submitQuickNameLogin(event)">
         <input type="text" id="gateNameInput" class="login-gate-input" placeholder="Ketik nama panggilanmu..." required />
@@ -71,7 +75,7 @@
     </div>
   </div>
 
-  <!-- TOP HEADER DENGAN JAM SERVER EXNESS (UTC+0) TERSINKRON -->
+  <!-- TOP HEADER DENGAN JAM SERVER EXNESS (UTC+0) -->
   <header class="super-topbar">
     <div style="display:flex;align-items:center;gap:9px;min-width:0;cursor:pointer;" onclick="promptChangeUserName()">
       <div class="brand-logo"><img src="/favicon.jpg" alt="RadarAI" /></div>
@@ -140,7 +144,7 @@
       <section class="home-tab-section glass-panel hero-summary-card" data-section="home">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
           <strong id="heroCardAssetName" style="font-size:13.5px;color:#ffffff;">BTC/USD (Bitcoin)</strong>
-          <span id="heroCardSyaratBadge" class="status-badge gold">Pantau • 7 dari 9 Syarat</span>
+          <span id="heroCardSyaratBadge" class="status-badge gold">Pantau • 7 dari 10 Syarat</span>
         </div>
 
         <div style="display:flex;align-items:baseline;gap:8px;margin-bottom:8px;">
@@ -162,7 +166,7 @@
         </div>
       </section>
 
-      <!-- PUSAT INFORMASI PASAR 5-IN-1 -->
+      <!-- PUSAT INFORMASI PASAR 5 PILAR -->
       <section id="fivePillarsIntelSection" class="home-tab-section pasar-tab-section glass-panel" data-section="pasar">
         <div class="section-head" style="margin-bottom:6px;">
           <h3>🧭 Pusat Informasi Pasar (5 Pilar)</h3>
@@ -287,19 +291,23 @@
               <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
                 <strong id="activeAssetName" style="font-size:15px;color:#fff;">BTC/USD (Bitcoin)</strong>
                 <span id="apiStatusBadge" class="status-badge live">● Live 1s</span>
-                <span id="candleCountdownBadge" class="status-badge gold mono-num">⏱️ 00:59</span>
+                <span id="candleCountdownBadge" class="status-badge gold mono-num">⚡ Lilin 1 Detik Aktif</span>
               </div>
               <div style="display:flex;align-items:baseline;gap:8px;margin-top:2px;">
                 <strong id="livePrice" class="mono-price" style="font-size:24px!important;">Memuat...</strong>
                 <span id="priceChange" class="change-pill positive">0.00%</span>
               </div>
             </div>
-            <button type="button" class="copy-sig-btn" onclick="showRecentBars()">Fokus Terbaru</button>
+            <div style="display:flex;gap:5px;">
+              <button type="button" class="copy-sig-btn" onclick="showRecentBars()">Fokus</button>
+              <button type="button" class="copy-sig-btn" style="color:#facc15;border-color:rgba(250,204,21,0.55)!important;" onclick="toggleChartFullscreen()">⛶ Layar Penuh</button>
+            </div>
           </div>
 
-          <!-- 7 TIMEFRAME -->
+          <!-- 8 TIMEFRAME TERMASUK 1 DETIK (1s) -->
           <div class="timeframe-group">
-            <button class="tf-btn active" data-tf="1m" onclick="selectTimeframe(this)">m1</button>
+            <button class="tf-btn active" data-tf="1s" onclick="selectTimeframe(this)">1s</button>
+            <button class="tf-btn" data-tf="1m" onclick="selectTimeframe(this)">m1</button>
             <button class="tf-btn" data-tf="5m" onclick="selectTimeframe(this)">m5</button>
             <button class="tf-btn" data-tf="15m" onclick="selectTimeframe(this)">m15</button>
             <button class="tf-btn" data-tf="30m" onclick="selectTimeframe(this)">m30</button>
@@ -313,14 +321,26 @@
         </div>
       </header>
 
-      <!-- KANVAS GRAFIK UTAMA -->
+      <!-- KANVAS GRAFIK UTAMA (BISA DIPERBESAR SATU LAYAR PENUH) -->
       <section id="chartWrapper" class="chart-tab-section glass-panel" style="padding:10px!important;" data-section="chart">
-        <div id="chartTypeBar" class="chart-overlay-pills" style="padding-top:0;padding-bottom:8px;">
-          <button type="button" class="ov-pill active" onclick="setChartType('candle', this)">🕯️ Lilin</button>
-          <button type="button" class="ov-pill" onclick="setChartType('heikin', this)">🕯️ Heikin Ashi</button>
-          <button type="button" class="ov-pill" onclick="setChartType('bar', this)">📊 Batang</button>
-          <button type="button" class="ov-pill" onclick="setChartType('line', this)">📈 Garis</button>
-          <button type="button" class="ov-pill" onclick="setChartType('area', this)">🏔️ Area</button>
+        <!-- BARIS ATAS KHUSUS SAAT LAYAR PENUH -->
+        <div class="fullscreen-floating-bar">
+          <strong id="fsLivePriceLabel" class="mono-num" style="font-size:12.5px;color:#facc15;">Chart Layar Penuh</strong>
+          <div style="display:flex;gap:6px;">
+            <button type="button" class="copy-sig-btn" onclick="showRecentBars()">🎯 Fokus</button>
+            <button type="button" class="copy-sig-btn" style="background:#facc15!important;color:#090a0f!important;" onclick="toggleChartFullscreen()">✕ Tutup Layar Penuh</button>
+          </div>
+        </div>
+
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;padding-bottom:8px;">
+          <div id="chartTypeBar" class="chart-overlay-pills" style="padding:0;">
+            <button type="button" class="ov-pill active" onclick="setChartType('candle', this)">🕯️ Lilin</button>
+            <button type="button" class="ov-pill" onclick="setChartType('heikin', this)">🕯️ Heikin Ashi</button>
+            <button type="button" class="ov-pill" onclick="setChartType('bar', this)">📊 Batang</button>
+            <button type="button" class="ov-pill" onclick="setChartType('line', this)">📈 Garis</button>
+            <button type="button" class="ov-pill" onclick="setChartType('area', this)">🏔️ Area</button>
+          </div>
+          <button type="button" class="copy-sig-btn" style="flex-shrink:0;color:#facc15;" onclick="toggleChartFullscreen()">⛶ 1 Layar</button>
         </div>
 
         <div id="tv-chart"></div>
@@ -349,12 +369,12 @@
         <div id="tv-rsi-chart" style="width:100%;height:115px;"></div>
       </section>
 
-      <!-- RINGKASAN RENCANA & JALAN PINTAS EXNESS -->
+      <!-- RINGKASAN RENCANA, KALKULATOR LOT AMAN & JALAN PINTAS EXNESS -->
       <section class="chart-tab-section glass-panel" data-section="chart">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:8px;">
           <div>
-            <span id="planEngineTfLabel" style="font-size:10.5px;color:#94a3b8;font-weight:800;display:block;">FIBONACCI • M1</span>
-            <strong id="planSyaratLabel" style="font-size:13.5px;color:#ffffff;">Pantau • 7 dari 9</strong>
+            <span id="planEngineTfLabel" style="font-size:10.5px;color:#94a3b8;font-weight:800;display:block;">FIBONACCI • 1S</span>
+            <strong id="planSyaratLabel" style="font-size:13.5px;color:#ffffff;">Pantau • 7 dari 10</strong>
           </div>
           <div style="display:flex;gap:5px;flex-wrap:wrap;">
             <span id="planAtrBadge" class="status-badge gold">ATR -</span>
@@ -371,6 +391,25 @@
           <div class="qa-box"><span>BATAS RUGI</span><strong id="qaSupportText" class="mono-num" style="color:#fb7185;">-</strong></div>
           <div class="qa-box"><span>TARGET UNTUNG</span><strong id="qaTargetText" class="mono-num" style="color:#34d399;">-</strong></div>
           <div class="qa-box"><span>RASIO RR</span><strong id="qaTrendText" class="mono-num" style="color:#facc15;">-</strong></div>
+        </div>
+
+        <!-- KALKULATOR UKURAN LOT & RISIKO AMAN UNTUK PEMULA -->
+        <div style="padding:10px;border-radius:13px;background:#0a0b10;border:1px solid rgba(56,189,248,0.25);margin-bottom:10px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+            <strong style="font-size:11.5px;color:#38bdf8;">🛡️ Kalkulator Lot & Risiko Aman</strong>
+            <span style="font-size:10px;color:#94a3b8;">Anti Over-Lot</span>
+          </div>
+          <div style="display:grid;grid-template-columns:1.2fr 0.8fr;gap:6px;margin-bottom:6px;">
+            <input type="text" id="safeLotCapitalInput" inputmode="numeric" value="1.500.000" oninput="calculateSafeLotPlan()" placeholder="Modal kamu (Rp)..."
+              style="width:100%;min-height:36px;border-radius:10px;background:#121520;border:1px solid rgba(234,179,8,0.28);color:#fff;padding:0 10px;font-size:12px;font-weight:700;" />
+            <select id="safeLotRiskSelect" onchange="calculateSafeLotPlan()"
+              style="width:100%;min-height:36px;border-radius:10px;background:#121520;border:1px solid rgba(234,179,8,0.28);color:#fff;padding:0 8px;font-size:11.5px;font-weight:700;">
+              <option value="1" selected>Risiko 1% (Aman)</option>
+              <option value="2">Risiko 2% (Sedang)</option>
+              <option value="5">Risiko 5% (Tinggi)</option>
+            </select>
+          </div>
+          <div id="safeLotResultText" style="font-size:11px;color:#cbd5e1;">Menghitung lot aman...</div>
         </div>
 
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">

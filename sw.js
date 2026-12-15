@@ -1,4 +1,4 @@
-const CACHE_NAME = "radarai-v37-server-clock-gain-threshold";
+const CACHE_NAME = "radarai-v38-public-release-1s-fullscreen";
 const ASSETS = [
   "./",
   "./index.html",

@@ -1,6 +1,6 @@
 // =========================================================================
-// ANALYZER.JS — 5 Mesin Analisis Jujur (Ala AnalisMarket)
-// SNR, SMC, EMA 200, Ichimoku, Fibonacci + Potongan Biaya Spread/Slippage
+// ANALYZER.JS — 5 Mesin Analisis Jujur & Terkalibrasi (Public Release v6.0)
+// SNR, SMC, EMA 200, Ichimoku, Fibonacci + Anti-Lawan Tren Besar + Anti-Spike
 // =========================================================================
 
 function calculateEMA(closes, period) {
@@ -57,7 +57,8 @@ function evaluateFiveEngines(candles, assetInfo) {
   const closes = candles.map((c) => c.close);
   const volumes = candles.map((c) => c.volume || 0);
   const price = closes[closes.length - 1];
-  const atr = calculateATR(candles, 14) || price * 0.008;
+  const lastCandle = candles[candles.length - 1];
+  const atr = calculateATR(candles, 14) || price * 0.004;
   const rsi = calculateRSI(closes, 14);
 
   const ema9 = calculateEMA(closes, 9);
@@ -70,11 +71,9 @@ function evaluateFiveEngines(candles, assetInfo) {
   const swingLow = Math.min(...recent40.map((c) => c.low));
   const swingRange = Math.max(swingHigh - swingLow, atr);
 
-  // Level Fibonacci
   const fib618 = swingHigh - swingRange * 0.618;
   const fib382 = swingHigh - swingRange * 0.382;
 
-  // Ichimoku Tenkan (9) & Kijun (26)
   const slice9 = candles.slice(-9);
   const slice26 = candles.slice(-26);
   const tenkan = (Math.max(...slice9.map((c) => c.high)) + Math.min(...slice9.map((c) => c.low))) / 2;
@@ -82,18 +81,20 @@ function evaluateFiveEngines(candles, assetInfo) {
 
   const avgVol = volumes.slice(-11, -1).reduce((a, b) => a + b, 0) / 10 || 1;
   const lastVol = volumes[volumes.length - 1] || 1;
+  const lastBarRange = Math.max(lastCandle.high - lastCandle.low, 0);
 
-  // Estimasi Biaya Spread + Slippage Realistis
+  // Deteksi lonjakan ekstrem (News Spike) agar trader tidak terjebak candle liar
+  const isExtremeSpike = lastBarRange > atr * 2.6;
+  const macroBullish = price >= ema200;
+
   const spreadSlippageRate = assetInfo.currency === "IDR" ? 0.0025 : assetInfo.isStock ? 0.0006 : 0.0012;
   const costAmount = price * spreadSlippageRate;
-
   const fmt = (n) => fmtPrice(n, assetInfo.isStock, assetInfo.currency);
 
   function buildEngineResult(id, name, desc, biasBull, rawEntry, slP, tpP, distanceAtrLabel, customChecks) {
-    // Potong biaya spread & slippage agar angka R:R yang tampil adalah angka bersih sesudah biaya
     const netEntry = biasBull ? rawEntry + costAmount * 0.5 : rawEntry - costAmount * 0.5;
     const netReward = Math.max(0, Math.abs(tpP - netEntry) - costAmount);
-    const netRisk = Math.max(Math.abs(netEntry - slP) + costAmount, price * 0.002);
+    const netRisk = Math.max(Math.abs(netEntry - slP) + costAmount, price * 0.0015);
     const rrNet = +(netReward / netRisk).toFixed(2);
     const feePctOfRisk = Math.min(85, Math.max(4, Math.round((costAmount / netRisk) * 100)));
 
@@ -107,17 +108,24 @@ function evaluateFiveEngines(candles, assetInfo) {
       {
         ok: rsi < 72 && rsi > 26,
         label: "Momentum RSI sehat (tidak ekstrem)",
-        failReason: rsi >= 72 ? `RSI ${rsi.toFixed(1)} jenuh beli (terlalu mahal)` : `RSI ${rsi.toFixed(1)} jenuh jual ekstrem`,
+        failReason: rsi >= 72 ? `RSI ${rsi.toFixed(1)} jenuh beli (rawan turun koreksi)` : `RSI ${rsi.toFixed(1)} jenuh jual ekstrem`,
       },
       {
-        ok: swingRange > atr * 1.4,
-        label: "Ada ayunan impuls yang terbaca",
-        failReason: "Rentang harga terlalu sempit (pasar sepi)",
+        ok: !isExtremeSpike,
+        label: "Volatilitas lilin terkendali (bukan lonjakan liar)",
+        failReason: "Terjadi lonjakan lilin ekstrem — tunggu harga tenang dulu",
       },
       {
-        ok: lastVol >= avgVol * 0.65,
-        label: "Ketebalan pasar memadai",
-        failReason: "Volume transaksi sangat tipis, rawan fakeout",
+        ok: biasBull === macroBullish,
+        label: "Searah dengan tren besar jangka panjang (EMA 200)",
+        failReason: biasBull
+          ? "Sinyal beli melawan tren besar yang masih turun"
+          : "Sinyal jual melawan tren besar yang masih naik",
+      },
+      {
+        ok: lastVol >= avgVol * 0.6 || swingRange > atr * 1.4,
+        label: "Ketebalan likuiditas pasar memadai",
+        failReason: "Volume transaksi sangat tipis, rawan sinyal palsu",
       },
     ];
 
@@ -125,7 +133,7 @@ function evaluateFiveEngines(candles, assetInfo) {
     const failed = allChecks.filter((c) => !c.ok);
     const passedCount = passed.length;
     const totalCount = allChecks.length;
-    const readyToEnter = passedCount >= 8 && failed.length <= 1;
+    const readyToEnter = passedCount >= 9 && failed.length <= 1;
 
     return {
       id,
@@ -142,8 +150,8 @@ function evaluateFiveEngines(candles, assetInfo) {
         ? `🟢 SIAP ${biasBull ? "BUY" : "SELL"} (${passedCount}/${totalCount})`
         : `🟡 Tunggu konfirmasi ${biasBull ? "BUY" : "SELL"}`,
       arahanText: readyToEnter
-        ? `Semua syarat utama lolos. Eksekusi ${biasBull ? "BUY" : "SELL"} terukur dengan Stop Loss disiplin.`
-        : `Jangan entry; ${failed[0]?.failReason || "tunggu konfirmasi syarat wajib."}`,
+        ? `Syarat konfluensi lolos. Eksekusi ${biasBull ? "BUY" : "SELL"} terukur dengan Batas Rugi disiplin.`
+        : `Jangan entry dulu; ${failed[0]?.failReason || "tunggu syarat wajib terpenuhi."}`,
       entry: netEntry,
       sl: slP,
       tp: tpP,
@@ -156,45 +164,37 @@ function evaluateFiveEngines(candles, assetInfo) {
     };
   }
 
-  // 1. SNR (Support & Resistance)
+  // 1. SNR
   const distSnr = +(Math.min(Math.abs(price - swingLow), Math.abs(swingHigh - price)) / atr).toFixed(1);
   const snrBull = ema9 >= ema21;
   const snr = buildEngineResult(
-    "snr",
-    "snr",
-    "Support & Resistance",
-    snrBull,
-    price,
+    "snr", "snr", "Support & Resistance", snrBull, price,
     snrBull ? Math.min(swingLow - atr * 0.3, price - atr * 1.2) : Math.max(swingHigh + atr * 0.3, price + atr * 1.2),
     snrBull ? Math.max(swingHigh, price + atr * 2.1) : Math.min(swingLow, price - atr * 2.1),
     `${distSnr} ATR`,
     [
       { ok: distSnr <= 1.2, label: "Harga bereaksi dekat zona SNR kunci", failReason: `Harga jauh dari zona SNR (${distSnr} ATR, maks 1.2 ATR)` },
-      { ok: Math.abs(ema9 - ema21) > atr * 0.08, label: "Arah ayunan SNR terbaca", failReason: "Garis tren masih mendatar" },
+      { ok: Math.abs(ema9 - ema21) > atr * 0.06, label: "Arah ayunan SNR terbaca", failReason: "Garis tren masih mendatar" },
       { ok: true, label: "Target punya acuan level pasar", failReason: "" },
-      { ok: price > swingLow && price < swingHigh, label: "Harga masih berada di dalam rentang", failReason: "Harga sudah keluar rentang tanpa retest" },
-      { ok: lastVol >= avgVol * 0.8, label: "Volume pantulan terkonfirmasi", failReason: "Volume pantulan masih lemah" },
+      { ok: price > swingLow && price < swingHigh, label: "Harga masih berada di dalam rentang", failReason: "Harga keluar rentang tanpa retest" },
+      { ok: lastVol >= avgVol * 0.75, label: "Volume pantulan terkonfirmasi", failReason: "Volume pantulan masih lemah" },
     ]
   );
 
-  // 2. SMC (Smart Money Concept)
+  // 2. SMC
   const distSmc = +(Math.abs(price - ema21) / atr).toFixed(1);
   const smcBull = price > ema21 && ema9 > ema50;
   const smc = buildEngineResult(
-    "smc",
-    "smc",
-    "Smart Money Concept",
-    smcBull,
-    price,
+    "smc", "smc", "Smart Money Concept", smcBull, price,
     smcBull ? price - atr * 1.25 : price + atr * 1.25,
     smcBull ? price + atr * 2.3 : price - atr * 2.3,
     `${distSmc} ATR`,
     [
       { ok: smcBull ? price > ema21 : price < ema21, label: "Break of Structure (BOS) searah", failReason: "Struktur pasar belum membentuk BOS valid" },
-      { ok: lastVol > avgVol * 1.05, label: "Jejak arus dana institusi terdeteksi", failReason: "Belum terlihat dorongan volume besar" },
+      { ok: lastVol > avgVol * 1.0, label: "Jejak arus dana institusi terdeteksi", failReason: "Belum terlihat dorongan volume besar" },
       { ok: distSmc <= 1.5, label: "Harga dekat zona Order Block / FVG", failReason: `Harga jauh dari Order Block (${distSmc} ATR)` },
       { ok: true, label: "Likuiditas sisi berlawanan tersapu", failReason: "" },
-      { ok: (ema21 > ema50) === smcBull, label: "Bias struktur multi-sesi selaras", failReason: "Bias jangka pendek berlawanan tren besar" },
+      { ok: (ema21 > ema50) === smcBull, label: "Bias struktur multi-sesi selaras", failReason: "Bias jangka pendek berlawanan tren menengah" },
     ]
   );
 
@@ -202,16 +202,12 @@ function evaluateFiveEngines(candles, assetInfo) {
   const distEma = +(Math.abs(price - ema200) / atr).toFixed(1);
   const emaBull = price > ema200 && ema9 > ema21;
   const emaEngine = buildEngineResult(
-    "ema200",
-    "ema200",
-    "Tren Utama EMA 200",
-    emaBull,
-    price,
+    "ema200", "ema200", "Tren Utama EMA 200", emaBull, price,
     emaBull ? Math.min(ema50, price - atr * 1.3) : Math.max(ema50, price + atr * 1.3),
     emaBull ? price + atr * 2.4 : price - atr * 2.4,
     `${distEma} ATR`,
     [
-      { ok: emaBull ? price > ema200 : price < ema200, label: "Posisi harga selaras EMA 200", failReason: "Harga masih tertahan di sisi berlawanan EMA 200" },
+      { ok: emaBull ? price > ema200 : price < ema200, label: "Posisi harga selaras EMA 200", failReason: "Harga tertahan di sisi berlawanan EMA 200" },
       { ok: (ema9 > ema21) === emaBull, label: "Persilangan EMA 9 & 21 searah", failReason: "EMA 9 & EMA 21 belum searah" },
       { ok: Math.abs(price - ema21) <= atr * 1.5, label: "Jarak pullback ke EMA 21 ideal", failReason: "Harga terlalu jauh dari EMA 21" },
       { ok: (ema21 > ema50) === emaBull, label: "Susunan EMA 21 & 50 rapi", failReason: "Susunan rata-rata bergerak masih kusut" },
@@ -223,11 +219,7 @@ function evaluateFiveEngines(candles, assetInfo) {
   const distIchi = +(Math.abs(price - kijun) / atr).toFixed(1);
   const ichiBull = tenkan >= kijun && price >= kijun;
   const ichimoku = buildEngineResult(
-    "ichimoku",
-    "ichimoku",
-    "Ichimoku Cloud",
-    ichiBull,
-    price,
+    "ichimoku", "ichimoku", "Ichimoku Cloud", ichiBull, price,
     ichiBull ? kijun - atr * 0.5 : kijun + atr * 0.5,
     ichiBull ? price + atr * 2.2 : price - atr * 2.2,
     `${distIchi} ATR`,
@@ -244,11 +236,7 @@ function evaluateFiveEngines(candles, assetInfo) {
   const fibDistAtr = +(Math.abs(price - fib618) / atr).toFixed(2);
   const fibBull = ema9 >= ema21;
   const fibonacci = buildEngineResult(
-    "fibonacci",
-    "fibonacci",
-    "Retracement 0.382 – 0.618",
-    fibBull,
-    price,
+    "fibonacci", "fibonacci", "Retracement 0.382 – 0.618", fibBull, price,
     fibBull ? swingLow - atr * 0.25 : swingHigh + atr * 0.25,
     fibBull ? swingHigh : swingLow,
     `${fibDistAtr} ATR`,
@@ -258,25 +246,14 @@ function evaluateFiveEngines(candles, assetInfo) {
         label: "Harga masuk zona emas Fibonacci (38.2%–61.8%)",
         failReason: `Jarak ke level 61,8%: ${fibDistAtr} ATR (maksimum 0,75 ATR)`,
       },
-      {
-        ok: (ema21 > ema50) === fibBull,
-        label: "Bias timeframe besar selaras",
-        failReason: "Bias H4/1D berlawanan dengan rencana",
-      },
+      { ok: (ema21 > ema50) === fibBull, label: "Bias timeframe besar selaras", failReason: "Bias menengah berlawanan dengan rencana" },
       { ok: price > swingLow && price < swingHigh, label: "Harga masih berada di dalam rentang", failReason: "Ayunan Fibonacci sudah tertembus penuh" },
       { ok: true, label: "Target punya acuan level pasar", failReason: "" },
-      { ok: lastVol >= avgVol * 0.75, label: "Volume reaksi di area retracement", failReason: "Volume reaksi di level Fib masih rendah" },
+      { ok: lastVol >= avgVol * 0.7, label: "Volume reaksi di area retracement", failReason: "Volume reaksi di level Fib masih rendah" },
     ]
   );
 
-  return {
-    snr,
-    smc,
-    ema200: emaEngine,
-    ichimoku,
-    fibonacci,
-    list: [snr, smc, emaEngine, ichimoku, fibonacci],
-  };
+  return { snr, smc, ema200: emaEngine, ichimoku, fibonacci, list: [snr, smc, emaEngine, ichimoku, fibonacci] };
 }
 
 function runMarketAnalysis(candles, assetInfo, userName = "Trader") {
@@ -304,7 +281,7 @@ function runMarketAnalysis(candles, assetInfo, userName = "Trader") {
   const ema21 = calculateEMA(closes, 21);
   const ema50 = calculateEMA(closes, Math.min(50, closes.length));
   const rsi = calculateRSI(closes, 14);
-  const atr = calculateATR(candles, 14) || price * 0.008;
+  const atr = calculateATR(candles, 14) || price * 0.004;
 
   const recent30 = candles.slice(-30);
   const support = Math.min(...recent30.map((c) => c.low));
