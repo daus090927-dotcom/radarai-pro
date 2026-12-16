@@ -235,27 +235,40 @@
         </div>
       </section>
 
-      <!-- ==================== TAB PASAR (35 SAHAM PERUSAHAAN & TRADING) ==================== -->
+      <!-- ==================== TAB PASAR (GAYA WATCHLIST BROKER: SPARKLINE + JUAL/BELI) ==================== -->
       <section class="pasar-tab-section glass-panel" data-section="pasar">
-        <div class="section-head">
-          <h3>Saham Perusahaan & Pasar Trading</h3>
+        <div class="section-head" style="margin-bottom:8px;">
+          <h3>Pasar & Daftar Pantau Live</h3>
           <span class="status-badge live">● Live Ticker 1s</span>
         </div>
 
-        <div id="pasarFilterTabsRow" class="chart-overlay-pills" style="padding-top:0;padding-bottom:8px;">
-          <button type="button" class="ov-pill active" onclick="filterPasarBoardCategory('all', this)">Semua (35)</button>
-          <button type="button" class="ov-pill" onclick="filterPasarBoardCategory('stock', this)">🏢 Saham Perusahaan</button>
-          <button type="button" class="ov-pill" onclick="filterPasarBoardCategory('commodity', this)">🥇 Emas & Komoditas</button>
-          <button type="button" class="ov-pill" onclick="filterPasarBoardCategory('crypto', this)">🪙 Trading Kripto</button>
-          <button type="button" class="ov-pill" onclick="filterPasarBoardCategory('forex', this)">💱 Trading Forex</button>
+        <div id="pasarFilterTabsRow" class="chart-overlay-pills" style="padding-top:0;padding-bottom:8px;border-bottom:1px solid rgba(255,255,255,0.08);">
+          <button type="button" class="ov-pill" onclick="filterPasarBoardCategory('fav', this)">⭐ Fav</button>
+          <button type="button" class="ov-pill active" onclick="filterPasarBoardCategory('popular', this)">🔥 Populer</button>
+          <button type="button" class="ov-pill" onclick="filterPasarBoardCategory('forex', this)">Forex</button>
+          <button type="button" class="ov-pill" onclick="filterPasarBoardCategory('commodity', this)">Komoditas</button>
+          <button type="button" class="ov-pill" onclick="filterPasarBoardCategory('stock', this)">Saham</button>
+          <button type="button" class="ov-pill" onclick="filterPasarBoardCategory('crypto', this)">Kripto</button>
+          <button type="button" class="ov-pill" onclick="filterPasarBoardCategory('index', this)">Indeks</button>
+        </div>
+
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin:8px 0;">
+          <select id="pasarSortSelect" onchange="changePasarBoardSort(this.value)"
+            style="min-height:34px;border-radius:10px;background:#0a0b10;border:1px solid rgba(148,163,184,0.25);color:#e2e8f0;padding:0 10px;font-size:11.5px;font-weight:700;">
+            <option value="default">⇅ Urutkan berdasarkan: Default</option>
+            <option value="gainers">📈 Kenaikan Tertinggi (%)</option>
+            <option value="losers">📉 Penurunan Terdalam (%)</option>
+            <option value="alpha">🔤 Nama A – Z</option>
+          </select>
+          <span id="pasarCountBadge" style="font-size:11px;color:#94a3b8;font-weight:700;">38 instrumen</span>
         </div>
 
         <form class="search-asset-form" style="margin-bottom:10px;" onsubmit="searchUniversalAsset(event)">
-          <input type="text" id="customSymbolInput" placeholder="Cari saham (ICBP, BMRI, NVDA) atau trading (XAUUSD, XRP)..." />
+          <input type="text" id="customSymbolInput" placeholder="Cari saham (BBCA, NVDA), indeks (US30, NAS100) atau XAUUSD..." />
           <button type="submit">Cari</button>
         </form>
 
-        <div id="brokerQuotesBoard" class="quotes-board-list"></div>
+        <div id="brokerQuotesBoard" style="display:flex;flex-direction:column;gap:8px;"></div>
       </section>
 
       <!-- ==================== TAB CHART ==================== -->

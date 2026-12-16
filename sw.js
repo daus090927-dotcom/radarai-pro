@@ -1,4 +1,4 @@
-const CACHE_NAME = "radarai-v45-drawing-tools-fx-indicators";
+const CACHE_NAME = "radarai-v47-exness-watchlist-fixed-tools";
 const ASSETS = [
   "/",
   "/index.html",
