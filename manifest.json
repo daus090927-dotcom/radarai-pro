@@ -1,10 +1,11 @@
+
 {
   "name": "RadarAI — Saham, Trading 1s & Analisa ML",
   "short_name": "RadarAI",
   "description": "Aplikasi analisa pasar real-time saham perusahaan IDX & US, trading Emas/Forex/Kripto lilin 1 detik, Prediksi Machine Learning, dan Pusat Informasi 5 Pilar.",
   "id": "/",
-  "start_url": "./",
-  "scope": "./",
+  "start_url": "/",
+  "scope": "/",
   "display": "standalone",
   "orientation": "portrait-primary",
   "background_color": "#07080c",
@@ -13,19 +14,19 @@
   "categories": ["finance", "business", "productivity"],
   "icons": [
     {
-      "src": "./icon-192.png",
+      "src": "/icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "./icon-512.png",
+      "src": "/icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "./icon-512.png",
+      "src": "/icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
@@ -36,15 +37,15 @@
       "name": "Buka Chart Live 1s",
       "short_name": "Chart 1s",
       "description": "Buka grafik lilin 1 detik dan proyeksi Machine Learning",
-      "url": "./?tab=chart",
-      "icons": [{ "src": "./icon-192.png", "sizes": "192x192", "type": "image/png" }]
+      "url": "/?tab=chart",
+      "icons": [{ "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     },
     {
       "name": "Pasar Saham & Kripto",
       "short_name": "Pasar",
       "description": "Lihat harga 35 saham perusahaan dan aset trading",
-      "url": "./?tab=pasar",
-      "icons": [{ "src": "./icon-192.png", "sizes": "192x192", "type": "image/png" }]
+      "url": "/?tab=pasar",
+      "icons": [{ "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     }
   ]
 }
