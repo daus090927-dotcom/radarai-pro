@@ -4,14 +4,17 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover" />
   <meta name="theme-color" content="#07080c" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="RadarAI" />
   <title>RadarAI — Saham Perusahaan, Trading 1s Live & Analisa ML Jujur</title>
 
   <meta name="description" content="RadarAI — Aplikasi analisa pasar real-time untuk saham perusahaan IDX & US, trading Emas/Forex/Kripto lilin 1 detik, layar penuh, Prediksi Machine Learning, Pusat Informasi 5 Pilar, dan koneksi Exness." />
+  <link rel="icon" type="image/jpeg" sizes="192x192" href="/favicon.jpg" />
   <link rel="icon" type="image/jpeg" sizes="512x512" href="/favicon.jpg" />
   <link rel="apple-touch-icon" href="/favicon.jpg" />
-  <link rel="manifest" href="manifest.json" />
+  <link rel="manifest" href="/manifest.json" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -24,6 +27,23 @@
 
   <script>
     window.__allowUserGoogleLogin = false;
+    window.__deferredPwaPrompt = null;
+
+    window.addEventListener("beforeinstallprompt", function (e) {
+      e.preventDefault();
+      window.__deferredPwaPrompt = e;
+      if (typeof window.updatePwaInstallButtonsVisibility === "function") {
+        window.updatePwaInstallButtonsVisibility();
+      }
+    });
+
+    window.addEventListener("appinstalled", function () {
+      window.__deferredPwaPrompt = null;
+      if (typeof window.updatePwaInstallButtonsVisibility === "function") {
+        window.updatePwaInstallButtonsVisibility();
+      }
+    });
+
     (function () {
       const origOpen = window.open ? window.open.bind(window) : null;
       window.open = function (url, target, features) {
@@ -75,7 +95,7 @@
     </div>
   </div>
 
-  <!-- TOP HEADER DENGAN JAM SERVER EXNESS (UTC+0) -->
+  <!-- TOP HEADER DENGAN JAM WIB & TOMBOL INSTALL APP -->
   <header class="super-topbar">
     <div style="display:flex;align-items:center;gap:9px;min-width:0;cursor:pointer;" onclick="promptChangeUserName()">
       <div class="brand-logo"><img src="/favicon.jpg" alt="RadarAI" /></div>
@@ -86,7 +106,10 @@
     </div>
 
     <div style="display:flex;align-items:center;gap:6px;">
-      <span class="live-pulse-pill"><span class="live-dot"></span> <span id="liveSecondClock" class="mono-num">SRV SYNC</span></span>
+      <button type="button" id="pwaInstallTopBtn" class="copy-sig-btn" style="background:#eab308!important;color:#090a0f!important;border:none!important;" onclick="triggerRadarPwaInstall()">
+        📲 Install
+      </button>
+      <span class="live-pulse-pill"><span class="live-dot"></span> <span id="liveSecondClock" class="mono-num">WIB SYNC</span></span>
       <button type="button" class="copy-sig-btn" onclick="speakFullVoiceBriefing(null, true)">🔊 Suara</button>
     </div>
   </header>
@@ -133,6 +156,9 @@
             <span id="sidebarUserStatus">Ubah Nama / Login</span>
           </div>
         </div>
+        <button type="button" id="pwaInstallSidebarBtn" class="dark-outline-btn" style="min-height:36px;font-size:11.5px;color:#facc15;margin-bottom:6px;" onclick="triggerRadarPwaInstall()">
+          📲 Download Aplikasi (PWA)
+        </button>
         <button id="googleLoginBtn" class="gold-cta-btn" style="min-height:36px;font-size:11.5px;" onclick="loginWithGoogle()">Login Google</button>
         <button id="googleLogoutBtn" class="logout-btn" style="display:none;" onclick="logoutUser()">Keluar Akun</button>
       </div>
@@ -162,6 +188,17 @@
           </button>
           <button type="button" class="dark-outline-btn" onclick="openBrokerShortcutModal()">
             Exness ↗
+          </button>
+        </div>
+
+        <!-- BANNER INSTALL APLIKASI PWA SEPERTI YOUTUBE -->
+        <div id="pwaInstallHomeBanner" style="margin-top:10px;padding:10px 12px;border-radius:13px;background:rgba(234,179,8,0.1);border:1px solid rgba(250,204,21,0.35);display:flex;align-items:center;justify-content:space-between;gap:10px;">
+          <div style="min-width:0;">
+            <strong style="display:block;font-size:12px;color:#facc15;">📲 Download RadarAI ke Layar Utama</strong>
+            <span style="display:block;font-size:11px;color:#cbd5e1;">Buka langsung seperti aplikasi resmi tanpa bar browser.</span>
+          </div>
+          <button type="button" onclick="triggerRadarPwaInstall()" style="padding:7px 12px;border-radius:999px;border:none;background:#eab308;color:#090a0f;font-size:11px;font-weight:800;white-space:nowrap;cursor:pointer;">
+            Download
           </button>
         </div>
       </section>
@@ -281,7 +318,7 @@
           <div style="padding:8px 10px;border-radius:11px;background:#0a0b10;border:1px solid rgba(56,189,248,0.28);">
             <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:4px;">
               <strong id="assetCategoryExplainBadge" style="font-size:11px;color:#38bdf8;">🪙 Trading Kripto (24 Jam)</strong>
-              <span id="syncedDualServerClockText" class="mono-num" style="font-size:10px;color:#facc15;">Server Exness (UTC+0) Tersinkron</span>
+              <span id="syncedDualServerClockText" class="mono-num" style="font-size:10px;color:#facc15;">WIB & Server Exness Tersinkron</span>
             </div>
             <span id="assetCategoryExplainDesc" style="display:block;font-size:10.5px;color:#94a3b8;margin-top:2px;">Aset digital blockchain (bukan saham perusahaan) — aktif membentuk lilin baru 24 jam nonstop.</span>
           </div>

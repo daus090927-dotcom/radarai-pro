@@ -2392,3 +2392,73 @@ window.addEventListener("DOMContentLoaded", async () => {
   loadBrokerQuotesBoard();
   loadAllMarketIntelData();
 });
+
+// =========================================================================
+// 10. KONTROL INSTALASI PWA (TOMBOL INSTALL APP SEPERTI YOUTUBE)
+// =========================================================================
+window.isRadarRunningStandalone = function () {
+  return (
+    window.matchMedia("(display-mode: standalone)").matches ||
+    window.navigator.standalone === true
+  );
+};
+
+window.updatePwaInstallButtonsVisibility = function () {
+  const isInstalled = window.isRadarRunningStandalone();
+  const topBtn = document.getElementById("pwaInstallTopBtn");
+  const sideBtn = document.getElementById("pwaInstallSidebarBtn");
+  const homeBanner = document.getElementById("pwaInstallHomeBanner");
+
+  if (isInstalled) {
+    if (topBtn) topBtn.style.display = "none";
+    if (sideBtn) sideBtn.style.display = "none";
+    if (homeBanner) homeBanner.style.display = "none";
+  } else {
+    if (topBtn) topBtn.style.display = "inline-flex";
+    if (sideBtn) sideBtn.style.display = "block";
+    if (homeBanner) homeBanner.style.display = "flex";
+  }
+};
+
+window.triggerRadarPwaInstall = async function () {
+  if (window.isRadarRunningStandalone()) {
+    if (typeof showRadarToast === "function") {
+      showRadarToast("✅ Sudah Terpasang", "RadarAI sudah berjalan sebagai aplikasi penuh di perangkatmu.");
+    }
+    return;
+  }
+
+  const promptEv = window.__deferredPwaPrompt;
+  if (promptEv) {
+    promptEv.prompt();
+    const choice = await promptEv.userChoice.catch(() => ({ outcome: "dismissed" }));
+    if (choice.outcome === "accepted") {
+      window.__deferredPwaPrompt = null;
+      window.updatePwaInstallButtonsVisibility();
+      if (typeof showRadarToast === "function") {
+        showRadarToast("🎉 Berhasil Di-install!", "Aplikasi <strong>RadarAI</strong> sekarang tersedia di layar utama / menu aplikasi.");
+      }
+    }
+    return;
+  }
+
+  const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  const guideHtml = isIos
+    ? "Ketuk tombol <strong>Bagikan (Share ⬆️)</strong> di Safari bawah → pilih <strong>Tambah ke Layar Utama (Add to Home Screen)</strong>."
+    : "Ketuk ikon <strong>Install / Download</strong> di sebelah kanan bilah alamat browser (sebelah bintang ☆) atau buka menu titik tiga <strong>⋮ → Install Aplikasi / Tambahkan ke layar utama</strong>.";
+
+  if (typeof showRadarToast === "function") {
+    showRadarToast("📲 Cara Pasang Aplikasi RadarAI", guideHtml, 8500);
+  } else {
+    alert(guideHtml.replace(/<[^>]*>/g, ""));
+  }
+};
+
+window.addEventListener("DOMContentLoaded", () => {
+  window.updatePwaInstallButtonsVisibility();
+  const params = new URLSearchParams(window.location.search);
+  const startTab = params.get("tab");
+  if (startTab && ["home", "pasar", "chart", "academy", "kabar"].includes(startTab)) {
+    handleSidebarNav(startTab, document.querySelector(`.nav-btn[data-target="${startTab}"]`));
+  }
+});
