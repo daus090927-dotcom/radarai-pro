@@ -1,19 +1,20 @@
-const CACHE_NAME = "radarai-v42-installable-pwa";
+const CACHE_NAME = "radarai-v43-native-youtube-style-pwa";
 const ASSETS = [
-  "/",
-  "/index.html",
-  "/native.css",
-  "/api-auth.js",
-  "/analyzer.js",
-  "/ml-predictor.js",
-  "/firebase-agents.js",
-  "/fast-ticks.js",
-  "/academy.js",
-  "/app.js",
-  "/notifications.js",
-  "/ai-workers.js",
-  "/manifest.json",
-  "/favicon.jpg",
+  "./",
+  "./index.html",
+  "./native.css",
+  "./api-auth.js",
+  "./analyzer.js",
+  "./ml-predictor.js",
+  "./firebase-agents.js",
+  "./fast-ticks.js",
+  "./academy.js",
+  "./app.js",
+  "./notifications.js",
+  "./ai-workers.js",
+  "./manifest.json",
+  "./icon-192.png",
+  "./icon-512.png",
 ];
 
 self.addEventListener("install", (event) => {
@@ -40,10 +41,10 @@ self.addEventListener("fetch", (event) => {
       fetch(event.request)
         .then((res) => {
           const clone = res.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put("/index.html", clone)).catch(() => {});
+          caches.open(CACHE_NAME).then((cache) => cache.put("./index.html", clone)).catch(() => {});
           return res;
         })
-        .catch(() => caches.match("/index.html"))
+        .catch(() => caches.match("./index.html"))
     );
     return;
   }
