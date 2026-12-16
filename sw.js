@@ -1,4 +1,4 @@
-const CACHE_NAME = "radarai-v47-exness-watchlist-fixed-tools";
+const CACHE_NAME = "radarai-v48-full-appjs-syntax-fixed";
 const ASSETS = [
   "/",
   "/index.html",

@@ -1,10 +1,11 @@
 // =========================================================================
-// APP.JS — RadarAI (WIB Timezone + RSI + ML + Drawing Tools + 5 Pillars)
+// APP.JS — RadarAI (WIB Timezone + RSI + ML + Drawing Tools + Watchlist)
 // =========================================================================
 
 const USER_NAME_KEY = "radarai_user_display_name_v2";
 const PARTNER_LINKS_KEY = "radarai_partner_links_v1";
 const PARTNER_CLICKS_KEY = "radarai_partner_clicks_v1";
+const FAV_SYMBOLS_KEY = "radarai_fav_symbols_v1";
 const ADMIN_PIN_SHA256 = "62f756a813c8a53d29524c48b703d3c0056c260d51c1765f170d44df5b4cf009";
 
 const TF_SECONDS_MAP = {
@@ -206,7 +207,7 @@ const state = {
   rsiPeriod: 3,
   activeEngine: "fibonacci",
   activeIntelTab: "data",
-  activePasarFilter: "all",
+  activePasarFilter: "popular",
   lastCandles: [],
   analysis: null,
   showVolume: true,
@@ -241,7 +242,11 @@ const SYMBOL_ALIASES = {
   GBPJPY: { symbol: "GBPJPY=X", name: "GBP/JPY (Pound / Yen)", cat: "forex", isStock: true, currency: "JPY" },
   IHSG: { symbol: "^JKSE", name: "IHSG (Indeks Saham Gabungan)", cat: "index", isStock: true, currency: "IDR" },
   NASDAQ: { symbol: "^IXIC", name: "NASDAQ 100 / Tech Index", cat: "index", isStock: true, currency: "USD" },
+  NAS100: { symbol: "^IXIC", name: "NAS100 (US Tech 100)", cat: "index", isStock: true, currency: "USD" },
   SP500: { symbol: "SPY", name: "S&P 500 Index (SPY)", cat: "index", isStock: true, currency: "USD" },
+  SPX500: { symbol: "SPY", name: "SPX500 (US 500 Index)", cat: "index", isStock: true, currency: "USD" },
+  US30: { symbol: "^DJI", name: "US30 (Wall Street 30)", cat: "index", isStock: true, currency: "USD" },
+  JPN225: { symbol: "^N225", name: "JPN225 (Nikkei 225)", cat: "index", isStock: true, currency: "JPY" },
 };
 
 let chart = null;
@@ -1378,6 +1383,26 @@ function startLiveFeedForActiveSymbol() {
   }, 5000);
 }
 
+function updateBoardRowLiveDom(symbol, price, chg, cur, cat) {
+  const up = chg >= 0;
+  const { sell, buy } = getBidAskFromPrice(price, cat);
+  const deltaAbs = price > 0 ? Math.abs(price * (chg / 100)) : 0;
+  const deltaFmt = deltaAbs > 0 ? `${up ? "+" : "-"}${formatAssetPrice(deltaAbs, cur)}` : "";
+
+  const priceEl = document.querySelector(`[data-board-price="${symbol}"]`);
+  const pctEl = document.querySelector(`[data-board-pct="${symbol}"]`);
+  const sellEl = document.querySelector(`[data-board-sell="${symbol}"]`);
+  const buyEl = document.querySelector(`[data-board-buy="${symbol}"]`);
+
+  if (priceEl) priceEl.textContent = formatAssetPrice(price, cur);
+  if (pctEl) {
+    pctEl.textContent = `${deltaFmt} (${up ? "+" : ""}${chg.toFixed(2)}%)`;
+    pctEl.style.color = up ? "#34d399" : "#fb7185";
+  }
+  if (sellEl && sell > 0) sellEl.textContent = formatAssetPrice(sell, cur);
+  if (buyEl && buy > 0) buyEl.textContent = formatAssetPrice(buy, cur);
+}
+
 function startBoardLiveMultiTicker() {
   if (!boardTickerWs || boardTickerWs.readyState > 1) {
     try {
@@ -1390,33 +1415,17 @@ function startBoardLiveMultiTicker() {
           for (const t of list) {
             const bSym = t.s;
             const mappedSym = bSym === "PAXGUSDT" ? "GC=F" : bSym;
-            const priceEl = document.querySelector(`[data-board-price="${mappedSym}"]`);
-            const pctEl = document.querySelector(`[data-board-pct="${mappedSym}"]`);
-            if (!priceEl) continue;
+            const rowObj = allLoadedBoardRows.find((r) => r.symbol === mappedSym);
+            if (!rowObj) continue;
 
             const lastP = parseFloat(t.c);
             const openP = parseFloat(t.o);
             if (!Number.isFinite(lastP) || lastP <= 0) continue;
 
-            const newText = formatAssetPrice(lastP, "USD");
-            if (priceEl.textContent !== newText) {
-              priceEl.textContent = newText;
-              priceEl.style.color = lastP >= openP ? "#34d399" : "#fb7185";
-              clearTimeout(priceEl._tFlash);
-              priceEl._tFlash = setTimeout(() => { priceEl.style.color = "#ffffff"; }, 300);
-            }
-
-            if (pctEl && openP > 0) {
-              const pct = ((lastP - openP) / openP) * 100;
-              pctEl.textContent = `${pct >= 0 ? "+" : ""}${pct.toFixed(2)}%`;
-              pctEl.style.color = pct >= 0 ? "#34d399" : "#fb7185";
-
-              const rowObj = allLoadedBoardRows.find((r) => r.symbol === mappedSym);
-              if (rowObj) {
-                rowObj.price = lastP;
-                rowObj.chg = pct;
-              }
-            }
+            const pct = openP > 0 ? ((lastP - openP) / openP) * 100 : rowObj.chg;
+            rowObj.price = lastP;
+            rowObj.chg = pct;
+            updateBoardRowLiveDom(mappedSym, lastP, pct, rowObj.cur, rowObj.cat);
           }
         } catch {}
       };
@@ -1430,19 +1439,13 @@ function startBoardLiveMultiTicker() {
   setInterval(async () => {
     if (document.hidden || !allLoadedBoardRows.length) return;
     const nonCrypto = allLoadedBoardRows.filter((r) => r.cat !== "crypto" && r.symbol !== "GC=F");
-    for (const item of nonCrypto.slice(0, 10)) {
+    for (const item of nonCrypto.slice(0, 12)) {
       try {
         const d = await fetchUniversalCandles(item.symbol, "1d");
         if (d && d.price > 0) {
           item.price = d.price;
           item.chg = d.changePct;
-          const pEl = document.querySelector(`[data-board-price="${item.symbol}"]`);
-          const cEl = document.querySelector(`[data-board-pct="${item.symbol}"]`);
-          if (pEl) pEl.textContent = formatAssetPrice(d.price, item.cur);
-          if (cEl) {
-            cEl.textContent = `${d.changePct >= 0 ? "+" : ""}${d.changePct.toFixed(2)}%`;
-            cEl.style.color = d.changePct >= 0 ? "#34d399" : "#fb7185";
-          }
+          updateBoardRowLiveDom(item.symbol, d.price, d.changePct, item.cur, item.cat);
         }
       } catch {}
     }
@@ -2148,8 +2151,6 @@ window.savePartnerAffiliateLinks = async function () {
 // =========================================================================
 // 9. DAFTAR INSTRUMEN GAYA WATCHLIST BROKER (SPARKLINE + KOTAK JUAL/BELI)
 // =========================================================================
-const FAV_SYMBOLS_KEY = "radarai_fav_symbols_v1";
-
 function getFavoriteSymbolsSet() {
   try {
     const arr = JSON.parse(localStorage.getItem(FAV_SYMBOLS_KEY) || "null");
@@ -2374,7 +2375,7 @@ async function loadBrokerQuotesBoard() {
             <span style="display:block;font-size:9.5px;color:#facc15;font-weight:700;">${r.typeTag}</span>
             <strong style="display:block;font-size:12.5px;color:#fff;margin-top:2px;">${escapeHtml(r.label)}</strong>
             <strong data-board-price="${r.symbol}" class="mono-num" style="display:block;font-size:13.5px;color:#fff;margin-top:3px;">${r.price > 0 ? formatAssetPrice(r.price, r.cur) : "-"}</strong>
-            <span data-board-pct="${r.symbol}" style="font-size:11px;font-weight:800;color:${up ? "#34d399" : "#fb7185"};">${up ? "+" : ""}${r.chg.toFixed(2)}%</span>
+            <span style="font-size:11px;font-weight:800;color:${up ? "#34d399" : "#fb7185"};">${up ? "+" : ""}${r.chg.toFixed(2)}%</span>
           </div>`;
       })
       .join("");
@@ -2382,3 +2383,141 @@ async function loadBrokerQuotesBoard() {
 
   startBoardLiveMultiTicker();
 }
+
+window.selectQuoteInstrument = function (symbol, label = "", cat = "stock", cur = "USD") {
+  const pill = document.querySelector(`.asset-pill[data-symbol="${symbol}"]`);
+  if (pill) {
+    selectAsset(pill);
+  } else {
+    const isCrypto = cat === "crypto";
+    switchToAsset(symbol, label || symbol, !isCrypto, cur);
+  }
+  handleSidebarNav("chart", document.querySelector('.nav-btn[data-target="chart"]'));
+};
+
+window.selectAsset = function (btn) {
+  document.querySelectorAll(".asset-pill").forEach((b) => b.classList.remove("active"));
+  btn.classList.add("active");
+  state.symbol = btn.dataset.symbol;
+  state.assetName = btn.dataset.name;
+  state.cat = btn.dataset.cat || "stock";
+  state.isStock = btn.dataset.type !== "crypto";
+  state.currency = btn.dataset.currency || "USD";
+  const titleEl = document.getElementById("activeAssetName");
+  if (titleEl) titleEl.textContent = state.assetName;
+  if (typeof initChartDrawingAndIndicators === "function") initChartDrawingAndIndicators();
+  loadMarketData();
+};
+
+window.switchToAsset = function (symbol, name, isStock, currency) {
+  const existing = document.querySelector(`.asset-pill[data-symbol="${symbol}"]`);
+  if (existing) return selectAsset(existing);
+  document.querySelectorAll(".asset-pill").forEach((b) => b.classList.remove("active"));
+  state.symbol = symbol;
+  state.assetName = name;
+  state.isStock = isStock;
+  state.currency = currency;
+  state.cat = !isStock ? "crypto" : symbol.endsWith("=X") ? "forex" : symbol.endsWith("=F") ? "commodity" : symbol.startsWith("^") ? "index" : "stock";
+  const titleEl = document.getElementById("activeAssetName");
+  if (titleEl) titleEl.textContent = name;
+  if (typeof initChartDrawingAndIndicators === "function") initChartDrawingAndIndicators();
+  loadMarketData();
+};
+
+window.searchUniversalAsset = function (e) {
+  e.preventDefault();
+  const inp = document.getElementById("customSymbolInput");
+  const raw = String(inp?.value || "").trim().toUpperCase();
+  if (!raw) return;
+
+  if (SYMBOL_ALIASES[raw]) {
+    const a = SYMBOL_ALIASES[raw];
+    switchToAsset(a.symbol, a.name, a.isStock, a.currency);
+  } else if (/^[A-Z]{6}$/.test(raw)) {
+    const base = raw.slice(0, 3), quote = raw.slice(3, 6);
+    switchToAsset(`${raw}=X`, `${base}/${quote} (Forex)`, true, quote === "JPY" ? "JPY" : quote === "IDR" ? "IDR" : "USD");
+  } else if (raw.endsWith(".JK") || IDX_TICKERS.includes(raw)) {
+    const sym = raw.endsWith(".JK") ? raw : `${raw}.JK`;
+    switchToAsset(sym, `Saham ${sym.replace(".JK", "")} (Perusahaan IDX)`, true, "IDR");
+  } else if (US_TICKERS.includes(raw)) {
+    switchToAsset(raw, `Saham ${raw} (Perusahaan US)`, true, "USD");
+  } else {
+    const sym = raw.endsWith("USDT") ? raw : `${raw}USDT`;
+    switchToAsset(sym, `${sym.replace("USDT", "")}/USD (Kripto)`, false, "USD");
+  }
+  inp.value = "";
+  handleSidebarNav("chart", document.querySelector('.nav-btn[data-target="chart"]'));
+};
+
+window.selectTimeframe = function (btn) {
+  document.querySelectorAll(".tf-btn[data-tf]").forEach((b) => b.classList.remove("active"));
+  btn.classList.add("active");
+  state.timeframe = btn.dataset.tf;
+  loadMarketData();
+};
+
+window.handleSidebarNav = function (target, btnEl) {
+  document.body.classList.remove("mobile-tab-home", "mobile-tab-pasar", "mobile-tab-chart", "mobile-tab-academy", "mobile-tab-kabar");
+  document.body.classList.add(`mobile-tab-${target}`);
+  document.querySelectorAll(".nav-btn").forEach((b) => b.classList.remove("active"));
+  if (btnEl) btnEl.classList.add("active");
+
+  if (target === "chart") {
+    setTimeout(() => {
+      resizeChartsToContainer();
+      if (state.lastCandles.length) {
+        syncAllChartSeriesData(state.lastCandles);
+        updateRsiPanelDisplay(state.lastCandles, false);
+        if (typeof runMlPredictionAndRender === "function") runMlPredictionAndRender();
+      }
+      showRecentBars();
+    }, 60);
+  }
+
+  if (window.innerWidth < 768) {
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  } else {
+    document.querySelector(`[data-section="${target}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+};
+const switchMobileTab = window.handleSidebarNav;
+
+window.addEventListener("DOMContentLoaded", async () => {
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("./sw.js").then((reg) => reg.update()).catch(() => {});
+  }
+
+  if (window.firebase?.auth) {
+    try {
+      firebase.auth().onAuthStateChanged((user) => {
+        if (user) {
+          const first = (user.displayName || "Trader").split(" ")[0];
+          applyUserIdentityToUI(first);
+          const gate = document.getElementById("userLoginGate");
+          if (gate && gate.style.display !== "none") {
+            gate.style.display = "none";
+            loadDailyGreetingPulse(true);
+          }
+        }
+      });
+    } catch {}
+  }
+
+  await syncOfficialServerClock();
+  setInterval(syncOfficialServerClock, 60000);
+
+  startMasterPerSecondEngine();
+  checkAndShowLoginGate();
+  initChart();
+  if (typeof initFirebaseService === "function") initFirebaseService();
+  initPartnerFirebaseSync();
+  loadMarketData();
+  loadDailyGreetingPulse(false);
+  loadBrokerQuotesBoard();
+  loadAllMarketIntelData();
+
+  const startTab = new URLSearchParams(window.location.search).get("tab");
+  if (startTab && ["home", "pasar", "chart", "academy", "kabar"].includes(startTab)) {
+    handleSidebarNav(startTab, document.querySelector(`.nav-btn[data-target="${startTab}"]`));
+  }
+});
