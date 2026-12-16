@@ -1,5 +1,5 @@
 // =========================================================================
-// APP.JS — RadarAI (Public Release: 1s Live Candles + Fullscreen Chart + ML + 5 Pillars)
+// APP.JS — RadarAI (WIB Chart Timezone + Fixed RSI Sub-Chart + ML + 5 Pillars)
 // =========================================================================
 
 const USER_NAME_KEY = "radarai_user_display_name_v2";
@@ -17,6 +17,13 @@ const TF_SECONDS_MAP = {
   "4h": 14400,
   "1d": 86400,
 };
+
+const HARI_ID = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
+const BULAN_PENDEK_ID = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+const BULAN_PANJANG_ID = [
+  "Januari", "Februari", "Maret", "April", "Mei", "Juni",
+  "Juli", "Agustus", "September", "Oktober", "November", "Desember",
+];
 
 function escapeHtml(str) {
   return String(str || "")
@@ -42,7 +49,7 @@ async function verifyAdminPinHash(rawPin) {
 }
 
 // =========================================================================
-// 0. SINKRONISASI JAM SERVER RESMI (EXNESS MT5 UTC+0 & BURSA GLOBAL)
+// 0. SINKRONISASI JAM SERVER RESMI & FORMAT HARI/TANGGAL/JAM WIB (UTC+7)
 // =========================================================================
 window.serverTimeOffsetMs = 0;
 window.serverClockSynced = false;
@@ -50,6 +57,63 @@ window.serverClockSynced = false;
 window.getSyncedServerNowMs = function () {
   return Date.now() + (window.serverTimeOffsetMs || 0);
 };
+
+window.getAccurateWibDateParts = function (customMs = null) {
+  const baseMs = Number.isFinite(customMs) ? customMs : window.getSyncedServerNowMs();
+  const wib = new Date(baseMs + 7 * 3600 * 1000);
+  const pad = (n) => String(n).padStart(2, "0");
+
+  const dayName = HARI_ID[wib.getUTCDay()];
+  const dayNum = wib.getUTCDate();
+  const monthIdx = wib.getUTCMonth();
+  const yearNum = wib.getUTCFullYear();
+  const hh = pad(wib.getUTCHours());
+  const mm = pad(wib.getUTCMinutes());
+  const ss = pad(wib.getUTCSeconds());
+
+  return {
+    dayName,
+    dayNum,
+    monthShort: BULAN_PENDEK_ID[monthIdx],
+    monthLong: BULAN_PANJANG_ID[monthIdx],
+    yearNum,
+    hh,
+    mm,
+    ss,
+    shortDate: `${dayNum} ${BULAN_PENDEK_ID[monthIdx]} ${yearNum}`,
+    longDate: `${dayName}, ${dayNum} ${BULAN_PANJANG_ID[monthIdx]} ${yearNum}`,
+    timeHm: `${hh}:${mm} WIB`,
+    timeHms: `${hh}:${mm}:${ss} WIB`,
+    fullBadge: `${dayName}, ${dayNum} ${BULAN_PANJANG_ID[monthIdx]} ${yearNum} • ${hh}:${mm} WIB`,
+  };
+};
+
+function formatWibChartAxisTick(time, tickMarkType) {
+  const sec = typeof time === "number" ? time : Math.floor(new Date(time).getTime() / 1000);
+  if (!Number.isFinite(sec)) return "";
+  const wib = new Date((sec + 7 * 3600) * 1000);
+  const pad = (n) => String(n).padStart(2, "0");
+
+  const yr = wib.getUTCFullYear();
+  const mo = BULAN_PENDEK_ID[wib.getUTCMonth()];
+  const dy = wib.getUTCDate();
+  const hh = pad(wib.getUTCHours());
+  const mm = pad(wib.getUTCMinutes());
+  const ss = pad(wib.getUTCSeconds());
+
+  if (tickMarkType === 0) return `${yr}`;
+  if (tickMarkType === 1) return `${mo} ${yr}`;
+  if (tickMarkType === 2) return `${dy} ${mo}`;
+  if (tickMarkType === 4) return `${hh}:${mm}:${ss}`;
+  return `${hh}:${mm}`;
+}
+
+function formatWibCrosshairTooltip(time) {
+  const sec = typeof time === "number" ? time : Math.floor(new Date(time).getTime() / 1000);
+  if (!Number.isFinite(sec)) return "";
+  const p = window.getAccurateWibDateParts(sec * 1000);
+  return `${p.dayName}, ${p.dayNum} ${p.monthShort} ${p.yearNum} • ${p.hh}:${p.mm}:${p.ss} WIB`;
+}
 
 async function syncOfficialServerClock() {
   for (const url of ["https://data-api.binance.vision/api/v3/time", "https://api1.binance.com/api/v3/time"]) {
@@ -234,21 +298,30 @@ function formatUtcClock(ms) {
 }
 
 // =========================================================================
-// 1. MESIN UTAMA PER DETIK: JAM SERVER EXNESS (UTC+0) & PEMBENTUK LILIN 1s
+// 1. MESIN UTAMA PER DETIK: JAM WIB (UTC+7), JAM EXNESS (UTC+0) & LILIN 1s
 // =========================================================================
 function startMasterPerSecondEngine() {
   setInterval(() => {
     const srvMs = window.getSyncedServerNowMs();
     const srvSec = Math.floor(srvMs / 1000);
-
+    const wibParts = window.getAccurateWibDateParts(srvMs);
     const srvUtcStr = formatUtcClock(srvMs);
-    const wibStr = formatUtcClock(srvMs + 7 * 3600 * 1000);
 
     const clockEl = document.getElementById("liveSecondClock");
-    if (clockEl) clockEl.textContent = `SRV ${srvUtcStr}`;
+    if (clockEl) clockEl.textContent = `${wibParts.hh}:${wibParts.mm}:${wibParts.ss} WIB`;
+
+    const timeEl = document.getElementById("topGreetingTimeLabel");
+    if (timeEl) {
+      const hourWib = Number(wibParts.hh);
+      const greet =
+        hourWib < 11 ? "Selamat pagi" : hourWib < 15 ? "Selamat siang" : hourWib < 19 ? "Selamat sore" : "Selamat malam";
+      timeEl.textContent = `${greet} • ${wibParts.dayName}, ${wibParts.shortDate}`;
+    }
 
     const dualClockEl = document.getElementById("syncedDualServerClockText");
-    if (dualClockEl) dualClockEl.textContent = `Server Exness (UTC+0): ${srvUtcStr} • WIB: ${wibStr}`;
+    if (dualClockEl) {
+      dualClockEl.textContent = `WIB: ${wibParts.hh}:${wibParts.mm}:${wibParts.ss} • Server Exness (UTC+0): ${srvUtcStr}`;
+    }
 
     const tfSec = TF_SECONDS_MAP[state.timeframe] || 1;
     const remSec = tfSec === 1 ? 1 : tfSec - (srvSec % tfSec);
@@ -257,7 +330,7 @@ function startMasterPerSecondEngine() {
       if (!isMarketCurrentlyTrading(state.symbol)) {
         cdEl.textContent = "Bursa Tutup • Buka 09:00 WIB";
       } else if (tfSec === 1) {
-        cdEl.textContent = `⚡ Lilin 1 Detik Aktif`;
+        cdEl.textContent = `⚡ Lilin 1 Detik Aktif (WIB)`;
       } else {
         const hrs = Math.floor(remSec / 3600);
         const mins = Math.floor((remSec % 3600) / 60);
@@ -285,7 +358,7 @@ function startMasterPerSecondEngine() {
 }
 
 // =========================================================================
-// 2. GERBANG LOGIN & SAPAAN SUARA NATURAL
+// 2. GERBANG LOGIN & SAPAAN SUARA NATURAL DENGAN HARI & TANGGAL AKURAT
 // =========================================================================
 function checkAndShowLoginGate() {
   const gate = document.getElementById("userLoginGate");
@@ -339,17 +412,14 @@ window.promptChangeUserName = function () {
 
 async function loadDailyGreetingPulse(speakNow = false) {
   const greetBox = document.getElementById("dailyPersonalGreetingText");
-  const timeEl = document.getElementById("topGreetingTimeLabel");
-
-  const wibDate = new Date(window.getSyncedServerNowMs() + 7 * 3600 * 1000);
-  const hourWib = wibDate.getUTCHours();
+  const wib = window.getAccurateWibDateParts();
+  const hourWib = Number(wib.hh);
   const timeGreet =
     hourWib < 11 ? "Selamat pagi" : hourWib < 15 ? "Selamat siang" : hourWib < 19 ? "Selamat sore" : "Selamat malam";
-  if (timeEl) timeEl.textContent = timeGreet;
 
   const user = escapeHtml(state.userName || "Trader");
   if (greetBox) {
-    greetBox.innerHTML = `${timeGreet}, <strong>Halo ${user}</strong>! Memeriksa saham perusahaan, emas, dan kripto hari ini...`;
+    greetBox.innerHTML = `${timeGreet}, <strong>Halo ${user}</strong>! (${wib.fullBadge}) — Memeriksa data pasar akurat hari ini...`;
   }
 
   const targets = [
@@ -378,18 +448,25 @@ async function loadDailyGreetingPulse(speakNow = false) {
     const spokenParts = valid.map((r) => {
       const arah =
         r.chg >= 0
-          ? `sedang naik ${r.chg.toFixed(1)} persen`
-          : `sedang turun ${Math.abs(r.chg).toFixed(1)} persen`;
+          ? `naik ${r.chg.toFixed(2)} persen`
+          : `turun ${Math.abs(r.chg).toFixed(2)} persen`;
       return `${r.spoken} ${arah}`;
     });
 
+    const idxStatusNote = isIdxMarketOpenWib()
+      ? "Bursa saham BEI sedang buka."
+      : "Bursa saham BEI sedang tutup (angka saham menggunakan penutupan sesi terakhir).";
+
     if (greetBox) {
-      greetBox.innerHTML = `${timeGreet}, <strong>Halo ${user}</strong>! Kabar pasar hari ini: ${htmlParts.join(", ")}.`;
+      greetBox.innerHTML = `
+        <span style="display:block;font-size:10.5px;color:#facc15;font-weight:700;margin-bottom:3px;">📅 ${wib.fullBadge}</span>
+        ${timeGreet}, <strong>Halo ${user}</strong>! Kabar pasar akurat: ${htmlParts.join(", ")}. <span style="color:#94a3b8;font-size:11px;">(${idxStatusNote})</span>
+      `;
     }
 
     if (speakNow && typeof window.speakFullVoiceBriefing === "function") {
       window.speakFullVoiceBriefing(
-        `Halo ${state.userName || "Trader"}. ${timeGreet}. Kabar pasar hari ini: ${spokenParts.join(", ")}.`,
+        `Halo ${state.userName || "Trader"}. ${timeGreet}, hari ${wib.longDate} pukul ${wib.hh} lewat ${wib.mm} waktu Indonesia Barat. Kabar pasar akurat: ${spokenParts.join(", ")}. ${idxStatusNote}`,
         true
       );
     }
@@ -470,8 +547,9 @@ window.speakSingleNewsItem = function (idx) {
   const item = cachedIntelNews[idx];
   if (!item || typeof window.speakFullVoiceBriefing !== "function") return;
   const user = state.userName || "Trader";
+  const wib = window.getAccurateWibDateParts();
   const impact = analyzeNewsImpactForBeginner(item.headline);
-  const spoken = `Halo ${user}, berita terbaru dari ${item.source || "pasar"}: ${item.headline}. ${impact.plainMeaning}`;
+  const spoken = `Halo ${user}, kabar pasar hari ${wib.longDate} dari ${item.source || "pasar"}: ${item.headline}. ${impact.plainMeaning}`;
   window.speakFullVoiceBriefing(spoken, true);
 };
 
@@ -524,11 +602,12 @@ function renderMarketIntelContent() {
   if (!box) return;
 
   const tab = state.activeIntelTab;
+  const wib = window.getAccurateWibDateParts();
 
   if (tab === "data") {
     const guideHtml = `
       <div style="padding:9px 11px;border-radius:11px;background:rgba(56,189,248,0.1);border:1px solid rgba(56,189,248,0.28);font-size:11.5px;color:#e2e8f0;line-height:1.45;">
-        💡 <strong>Apa itu Data Ekonomi?</strong> Laporan kesehatan ekonomi suatu negara (seperti kenaikan harga barang/inflasi & jumlah lapangan kerja). Jika ekonomi sehat, saham perusahaan cenderung menguat.
+        💡 <strong>Apa itu Data Ekonomi?</strong> (Diperbarui ${wib.longDate}) — Laporan kesehatan ekonomi negara (inflasi & tenaga kerja). Jika ekonomi sehat, saham perusahaan cenderung menguat.
       </div>
     `;
     const econData = [
@@ -571,7 +650,7 @@ function renderMarketIntelContent() {
   if (tab === "berita") {
     const guideHtml = `
       <div style="padding:9px 11px;border-radius:11px;background:rgba(234,179,8,0.12);border:1px solid rgba(234,179,8,0.3);font-size:11.5px;color:#fef08a;line-height:1.45;">
-        📰 <strong>Cara Baca Berita untuk Pemula:</strong> Harga saham dan aset sering naik atau turun karena kabar terbaru. Pilih topik di bawah, lalu lihat label hijau/merah untuk tahu dampaknya tanpa pusing istilah rumit.
+        📰 <strong>Berita Pasar (${wib.longDate}):</strong> Pilih topik di bawah, lalu lihat label hijau/merah untuk tahu dampaknya secara sederhana.
       </div>
       <div id="newsTopicFilterRow" class="chart-overlay-pills" style="padding:2px 0 4px;">
         <button type="button" class="ov-pill ${activeNewsTopic === "general" ? "active" : ""}" style="font-size:10.5px;" onclick="switchNewsTopicCategory('general', this)">🏢 Berita Saham Perusahaan</button>
@@ -671,7 +750,7 @@ function renderMarketIntelContent() {
   if (tab === "harga") {
     const guideHtml = `
       <div style="padding:9px 11px;border-radius:11px;background:rgba(56,189,248,0.1);border:1px solid rgba(56,189,248,0.28);font-size:11.5px;color:#e2e8f0;line-height:1.45;">
-        📈 <strong>Cara Baca Pergerakan Harga:</strong> Warna <strong style="color:#34d399;">hijau (+)</strong> berarti harga sedang naik dibanding kemarin, sedangkan <strong style="color:#fb7185;">merah (-)</strong> berarti harga sedang turun. Ketuk salah satu untuk membuka grafiknya.
+        📈 <strong>Pergerakan Harga (${wib.fullBadge}):</strong> Warna <strong style="color:#34d399;">hijau (+)</strong> berarti naik dibanding penutupan sebelumnya, <strong style="color:#fb7185;">merah (-)</strong> berarti turun.
       </div>
     `;
     if (!cachedPriceMovers.length) {
@@ -706,7 +785,7 @@ function renderMarketIntelContent() {
     const barColor = score >= 65 ? "#facc15" : score <= 35 ? "#34d399" : "#38bdf8";
     box.innerHTML = `
       <div style="padding:9px 11px;border-radius:11px;background:rgba(56,189,248,0.1);border:1px solid rgba(56,189,248,0.28);font-size:11.5px;color:#e2e8f0;line-height:1.45;">
-        🧭 <strong>Apa itu Sentimen Pasar?</strong> Alat pengukur perasaan mayoritas trader di dunia hari ini (apakah sedang takut menjual atau terlalu bernafsu membeli).
+        🧭 <strong>Sentimen Pasar (${wib.longDate}):</strong> Mengukur psikologi mayoritas pelaku pasar hari ini (apakah sedang takut menjual atau terlalu bernafsu membeli).
       </div>
       <div class="econ-item">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
@@ -728,7 +807,7 @@ function renderMarketIntelContent() {
 }
 
 // =========================================================================
-// 5. GRAFIK FULLSCREEN SATU LAYAR PENUH + SUB-CHART RSI(3) / RSI(14)
+// 5. GRAFIK FULLSCREEN SATU LAYAR PENUH + SUB-CHART RSI(3) / RSI(14) (WIB)
 // =========================================================================
 function resizeChartsToContainer() {
   const container = document.getElementById("tv-chart");
@@ -739,10 +818,10 @@ function resizeChartsToContainer() {
       : window.innerWidth < 768
       ? 315
       : 410;
-    chart.applyOptions({
-      width: container.clientWidth || window.innerWidth,
-      height: h,
-    });
+    const w = container.clientWidth;
+    if (w > 0) {
+      chart.applyOptions({ width: w, height: h });
+    }
   }
   const rsiEl = document.getElementById("tv-rsi-chart");
   if (rsiEl && rsiEl.clientWidth > 0 && rsiChart) {
@@ -789,6 +868,10 @@ function initChart() {
       textColor: "#94a3b8",
       fontFamily: "'JetBrains Mono', monospace",
     },
+    localization: {
+      locale: "id-ID",
+      timeFormatter: formatWibCrosshairTooltip,
+    },
     grid: {
       vertLines: { color: "rgba(255, 255, 255, 0.04)" },
       horzLines: { color: "rgba(255, 255, 255, 0.04)" },
@@ -808,6 +891,7 @@ function initChart() {
       rightOffset: 10,
       barSpacing: window.innerWidth < 768 ? 8 : 10,
       minBarSpacing: 2.5,
+      tickMarkFormatter: formatWibChartAxisTick,
     },
   });
 
@@ -856,6 +940,10 @@ function initRsiSubChartBelowCandles() {
       fontFamily: "'JetBrains Mono', monospace",
       fontSize: 10,
     },
+    localization: {
+      locale: "id-ID",
+      timeFormatter: formatWibCrosshairTooltip,
+    },
     grid: {
       vertLines: { color: "rgba(255, 255, 255, 0.04)" },
       horzLines: { color: "rgba(255, 255, 255, 0.04)" },
@@ -863,7 +951,7 @@ function initRsiSubChartBelowCandles() {
     crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
     rightPriceScale: {
       borderColor: "rgba(234, 179, 8, 0.22)",
-      autoScale: false,
+      autoScale: true,
       scaleMargins: { top: 0.08, bottom: 0.08 },
     },
     timeScale: {
@@ -871,6 +959,7 @@ function initRsiSubChartBelowCandles() {
       timeVisible: true,
       secondsVisible: true,
       rightOffset: 10,
+      tickMarkFormatter: formatWibChartAxisTick,
     },
   });
 
@@ -884,37 +973,77 @@ function initRsiSubChartBelowCandles() {
 
   rsiLineSeries.createPriceLine({
     price: 70,
-    color: "rgba(244, 63, 94, 0.7)",
+    color: "rgba(244, 63, 94, 0.75)",
     lineWidth: 1,
     lineStyle: LightweightCharts.LineStyle.Dashed,
     axisLabelVisible: true,
+    title: "70",
+  });
+
+  rsiLineSeries.createPriceLine({
+    price: 50,
+    color: "rgba(148, 163, 184, 0.35)",
+    lineWidth: 1,
+    lineStyle: LightweightCharts.LineStyle.Dotted,
+    axisLabelVisible: false,
     title: "",
   });
 
   rsiLineSeries.createPriceLine({
     price: 30,
-    color: "rgba(16, 185, 129, 0.7)",
+    color: "rgba(16, 185, 129, 0.75)",
     lineWidth: 1,
     lineStyle: LightweightCharts.LineStyle.Dashed,
     axisLabelVisible: true,
-    title: "",
+    title: "30",
   });
+
+  if ("ResizeObserver" in window) {
+    new ResizeObserver(() => {
+      if (rsiEl.clientWidth > 0 && rsiChart) {
+        rsiChart.applyOptions({ width: rsiEl.clientWidth, height: 115 });
+        if (state.lastCandles.length) {
+          updateRsiPanelDisplay(state.lastCandles, false);
+          syncRsiVisibleRangeToMainChart();
+        }
+      }
+    }).observe(rsiEl);
+  }
 
   if (chart) {
     chart.timeScale().subscribeVisibleLogicalRangeChange((range) => {
       if (isSyncingTimeScale || !range || !rsiChart) return;
       isSyncingTimeScale = true;
-      try { rsiChart.timeScale().setVisibleLogicalRange(range); } catch {}
+      try {
+        syncRsiVisibleRangeToMainChart(range);
+      } catch {}
       isSyncingTimeScale = false;
     });
 
     rsiChart.timeScale().subscribeVisibleLogicalRangeChange((range) => {
       if (isSyncingTimeScale || !range || !chart) return;
       isSyncingTimeScale = true;
-      try { chart.timeScale().setVisibleLogicalRange(range); } catch {}
+      try {
+        const offset = state.rsiPeriod || 3;
+        chart.timeScale().setVisibleLogicalRange({
+          from: range.from + offset,
+          to: range.to + offset,
+        });
+      } catch {}
       isSyncingTimeScale = false;
     });
   }
+}
+
+function syncRsiVisibleRangeToMainChart(mainRange = null) {
+  if (!chart || !rsiChart) return;
+  const r = mainRange || chart.timeScale().getVisibleLogicalRange();
+  if (!r) return;
+  const offset = state.rsiPeriod || 3;
+  rsiChart.timeScale().setVisibleLogicalRange({
+    from: r.from - offset,
+    to: r.to - offset,
+  });
 }
 
 function computeWilderRsiSeries(candles, period = 3) {
@@ -948,6 +1077,11 @@ function computeWilderRsiSeries(candles, period = 3) {
 
 function updateRsiPanelDisplay(candles, liveOnlyLastPoint = false) {
   if (!rsiLineSeries || !candles || candles.length <= state.rsiPeriod) return;
+  const rsiEl = document.getElementById("tv-rsi-chart");
+  if (rsiEl && rsiEl.clientWidth > 0 && rsiChart) {
+    rsiChart.applyOptions({ width: rsiEl.clientWidth, height: 115 });
+  }
+
   const rsiData = computeWilderRsiSeries(candles, state.rsiPeriod);
   if (!rsiData.length) return;
 
@@ -955,6 +1089,7 @@ function updateRsiPanelDisplay(candles, liveOnlyLastPoint = false) {
     try { rsiLineSeries.update(rsiData[rsiData.length - 1]); } catch { rsiLineSeries.setData(rsiData); }
   } else {
     rsiLineSeries.setData(rsiData);
+    syncRsiVisibleRangeToMainChart();
   }
 
   const latestVal = rsiData[rsiData.length - 1].value;
@@ -1030,9 +1165,7 @@ window.showRecentBars = function (customBars) {
   const visibleCount = customBars || (isFs ? 70 : window.innerWidth < 768 ? 42 : 75);
   const range = { from: Math.max(0, n - visibleCount), to: n + 12 };
   chart.timeScale().setVisibleLogicalRange(range);
-  if (rsiChart) {
-    try { rsiChart.timeScale().setVisibleLogicalRange(range); } catch {}
-  }
+  syncRsiVisibleRangeToMainChart(range);
 };
 
 function attachInfiniteHistoryScroll() {
@@ -1083,7 +1216,7 @@ function attachInfiniteHistoryScroll() {
         if (beforeRange && addedCount > 0) {
           const newRange = { from: beforeRange.from + addedCount, to: beforeRange.to + addedCount };
           chart.timeScale().setVisibleLogicalRange(newRange);
-          if (rsiChart) rsiChart.timeScale().setVisibleLogicalRange(newRange);
+          syncRsiVisibleRangeToMainChart(newRange);
         }
       }
     } catch {} finally {
@@ -1234,7 +1367,7 @@ function startLiveFeedForActiveSymbol() {
     } catch {} finally {
       stockTickBusy = false;
     }
-  }, 1000);
+  }, 5000);
 }
 
 function startBoardLiveMultiTicker() {
@@ -1269,6 +1402,12 @@ function startBoardLiveMultiTicker() {
               const pct = ((lastP - openP) / openP) * 100;
               pctEl.textContent = `${pct >= 0 ? "+" : ""}${pct.toFixed(2)}%`;
               pctEl.style.color = pct >= 0 ? "#34d399" : "#fb7185";
+
+              const rowObj = allLoadedBoardRows.find((r) => r.symbol === mappedSym);
+              if (rowObj) {
+                rowObj.price = lastP;
+                rowObj.chg = pct;
+              }
             }
           }
         } catch {}
@@ -1299,7 +1438,7 @@ function startBoardLiveMultiTicker() {
         }
       } catch {}
     }
-  }, 12000);
+  }, 15000);
 }
 
 function normalizeCandles(list) {
@@ -1432,7 +1571,7 @@ function applyChartData(candles, sourceLabel, livePrice, changePct) {
       badge.textContent = `● Bursa Tutup (Buka 09:00 WIB) • ${candles.length} lilin`;
       badge.className = "status-badge gold";
     } else {
-      badge.textContent = `● ${sourceLabel} (1s) • ${candles.length} lilin`;
+      badge.textContent = `● ${sourceLabel} (WIB) • ${candles.length} lilin`;
       badge.className = "status-badge live";
     }
   }
@@ -1551,33 +1690,33 @@ window.selectAnalysisEngine = function (engineId) {
 function buildBeginnerClearVerdictHtml(a, userName) {
   const safeUser = escapeHtml(userName);
   const safeAsset = escapeHtml(state.assetName);
-  const todayStr = new Date(window.getSyncedServerNowMs()).toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "short", year: "numeric" });
+  const wib = window.getAccurateWibDateParts();
   const jenisLabel = state.cat === "stock" ? "saham perusahaan" : "aset trading";
 
   if (a.action === "BUY") {
     return `
-      Halo <strong>${safeUser}</strong>! Per ${todayStr}, ${jenisLabel} <strong>${safeAsset}</strong> lagi <strong>BAGUS UNTUK MULAI BELI</strong> karena pembeli mulai ramai masuk.<br/>
+      Halo <strong>${safeUser}</strong>! Per <strong>${wib.fullBadge}</strong>, ${jenisLabel} <strong>${safeAsset}</strong> menunjukkan peluang <strong>BELI TERUKUR</strong> karena dorongan beli sedang aktif.<br/>
       • <strong>Harga Beli Sekarang:</strong> ${a.entryFormatted}<br/>
       • <strong>Target Untung:</strong> ${a.tpFormatted} (+${a.tpPercent}%)<br/>
       • <strong>Batas Aman Rugi:</strong> ${a.slFormatted} (-${a.slPercent}%)<br/>
-      <span style="font-size:11px;color:#94a3b8;">Catatan jujur: Ini analisa data pasar asli, bukan jaminan pasti untung. Tetap pakai uang dingin.</span>
+      <span style="font-size:11px;color:#94a3b8;">Catatan jujur: Ini pembacaan data pasar real-time, bukan jaminan pasti untung. Tetap pakai batas rugi.</span>
     `;
   }
 
   if (a.action === "SELL") {
     return `
-      Halo <strong>${safeUser}</strong>, waspada pada ${jenisLabel} <strong>${safeAsset}</strong> per ${todayStr}: tekanan jual sedang kuat dan harga cenderung <strong>TURUN</strong>. Bagi pemula yang membeli saham/koin spot, sebaiknya <strong>TAHAN DULU</strong> sampai harga berhenti turun di sekitar <strong>${a.tpFormatted}</strong>. Bagi trader posisi turun, batas aman rugi ada di <strong>${a.slFormatted}</strong> (-${a.slPercent}%).
+      Halo <strong>${safeUser}</strong>, waspada pada ${jenisLabel} <strong>${safeAsset}</strong> per <strong>${wib.fullBadge}</strong>: tekanan jual sedang kuat dan harga cenderung <strong>TURUN</strong>. Bagi pemula yang membeli saham/koin spot, sebaiknya <strong>TAHAN DULU</strong> sampai harga berhenti turun di sekitar <strong>${a.tpFormatted}</strong>. Bagi trader posisi turun, batas aman rugi ada di <strong>${a.slFormatted}</strong> (-${a.slPercent}%).
     `;
   }
 
   const rsiVal = parseFloat(a.rsi || "50");
   const simpleReason =
     rsiVal >= 70
-      ? "harganya sudah naik terlalu tinggi sehingga rawan turun dulu kalau dipaksa beli sekarang"
+      ? "harganya sudah naik terlalu tinggi (jenuh beli) sehingga rawan koreksi turun dulu kalau dipaksa beli sekarang"
       : a.activeEngineObj?.failedList?.[0]?.reason?.toLowerCase() || "arah harga masih bergerak mendatar dan belum ada dorongan naik yang kuat";
 
   return `
-    Halo <strong>${safeUser}</strong>, untuk ${jenisLabel} <strong>${safeAsset}</strong> hari ini sebaiknya <strong>TUNGGU DULU (Jangan Beli Dulu)</strong> karena ${escapeHtml(simpleReason)}.<br/>
+    Halo <strong>${safeUser}</strong>, untuk ${jenisLabel} <strong>${safeAsset}</strong> pada <strong>${wib.fullBadge}</strong> sebaiknya <strong>TUNGGU DULU (Jangan Beli Dulu)</strong> karena ${escapeHtml(simpleReason)}.<br/>
     • <strong>Boleh Pantau Beli Jika Naik Tembus:</strong> ${a.resistanceFormatted}<br/>
     • <strong>Batas Aman Bawah:</strong> ${a.supportFormatted}<br/>
     <span style="font-size:11px;color:#94a3b8;">Sabar menunggu momen yang aman membantu menjaga modalmu agar tidak nyangkut.</span>
@@ -1671,6 +1810,7 @@ async function analyzeScreenshotWithHonestAI(imageBase64, questionText) {
   if (!outBox) return;
 
   const user = state.userName || "Trader";
+  const wib = window.getAccurateWibDateParts();
   outBox.innerHTML = `<span style="color:#facc15;">🧠 Sedang membaca ${imageBase64 ? "screenshot grafik" : "pertanyaan"} dengan bahasa yang jelas untuk pemula...</span>`;
 
   try {
@@ -1692,7 +1832,7 @@ async function analyzeScreenshotWithHonestAI(imageBase64, questionText) {
     const data = await res.json();
     const reply = data?.reply || data?.consensus;
     if (reply) {
-      outBox.innerHTML = `<strong style="color:#34d399;">👁️ Jawaban Jujur AI untuk ${escapeHtml(user)}:</strong><div style="white-space:pre-line;margin-top:4px;color:#f8fafc;">${escapeHtml(reply)}</div>`;
+      outBox.innerHTML = `<strong style="color:#34d399;">👁️ Jawaban Jujur AI untuk ${escapeHtml(user)} (${wib.fullBadge}):</strong><div style="white-space:pre-line;margin-top:4px;color:#f8fafc;">${escapeHtml(reply)}</div>`;
       if (typeof window.speakFullVoiceBriefing === "function" && window.isAutoVoiceBriefEnabled()) {
         window.speakFullVoiceBriefing(reply, true);
       }
@@ -1702,7 +1842,7 @@ async function analyzeScreenshotWithHonestAI(imageBase64, questionText) {
 
   const a = state.analysis;
   const fallback = a
-    ? `Halo ${user}, berdasarkan data ${state.assetName} saat ini, baru ${a.activeEngineObj?.passedCount} dari ${a.activeEngineObj?.totalCount} syarat aman yang terpenuhi. Secara jujur, ${a.action === "WAIT" ? "lebih aman menunggu dulu daripada terburu-buru masuk dan berisiko nyangkut." : "ada peluang masuk terukur dengan batas aman rugi di " + a.slFormatted + "."}`
+    ? `Halo ${user} (${wib.fullBadge}), berdasarkan data ${state.assetName} saat ini, baru ${a.activeEngineObj?.passedCount} dari ${a.activeEngineObj?.totalCount} syarat aman yang terpenuhi. Secara jujur, ${a.action === "WAIT" ? "lebih aman menunggu dulu daripada terburu-buru masuk dan berisiko nyangkut." : "ada peluang masuk terukur dengan batas aman rugi di " + a.slFormatted + "."}`
     : `Halo ${user}, gambar sudah diterima. Pastikan selalu memasang batas rugi sebelum masuk posisi.`;
   outBox.innerHTML = `<strong style="color:#facc15;">🤖 Penjelasan untuk ${escapeHtml(user)}:</strong><div style="margin-top:4px;color:#f8fafc;">${escapeHtml(fallback)}</div>`;
 }
@@ -1925,17 +2065,13 @@ function initPartnerFirebaseSync() {
   try {
     const dbRef = typeof fbDb !== "undefined" && fbDb ? fbDb : window.firebase?.database?.();
     if (!dbRef) return;
-    dbRef.ref("partner_links").on("value", (snap) => {
+    dbRef.ref("partner_links").once("value").then((snap) => {
       const val = snap.val();
       if (val && typeof val === "object") {
         remotePartnerLinks = val;
         localStorage.setItem(PARTNER_LINKS_KEY, JSON.stringify(val));
       }
-    });
-    dbRef.ref("partner_stats").on("value", (snap) => {
-      const val = snap.val();
-      if (val && typeof val === "object") remotePartnerClicks = val;
-    });
+    }).catch(() => {});
   } catch {}
 }
 
@@ -2050,6 +2186,7 @@ const QUOTE_WATCHLIST = [
 ];
 
 let allLoadedBoardRows = [];
+window.getLatestBoardQuotes = () => allLoadedBoardRows;
 
 window.filterPasarBoardCategory = function (catKey, btnEl) {
   state.activePasarFilter = catKey;
@@ -2210,7 +2347,7 @@ window.handleSidebarNav = function (target, btnEl) {
         if (typeof runMlPredictionAndRender === "function") runMlPredictionAndRender();
       }
       showRecentBars();
-    }, 50);
+    }, 60);
   }
 
   if (window.innerWidth < 768) {

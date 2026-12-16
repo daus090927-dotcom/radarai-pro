@@ -1,4 +1,4 @@
-const CACHE_NAME = "radarai-v40-ml-generative-predictor";
+const CACHE_NAME = "radarai-v41-wib-rsi-accurate-notif";
 const ASSETS = [
   "./",
   "./index.html",
