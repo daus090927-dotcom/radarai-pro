@@ -1,5 +1,5 @@
 // =========================================================================
-// APP.JS — RadarAI (WIB Chart Timezone + Fixed RSI Sub-Chart + ML + 5 Pillars)
+// APP.JS — RadarAI (WIB Timezone + RSI + ML + Drawing Tools + 5 Pillars)
 // =========================================================================
 
 const USER_NAME_KEY = "radarai_user_display_name_v2";
@@ -827,6 +827,9 @@ function resizeChartsToContainer() {
   if (rsiEl && rsiEl.clientWidth > 0 && rsiChart) {
     rsiChart.applyOptions({ width: rsiEl.clientWidth, height: 115 });
   }
+  if (typeof renderAllChartDrawingsSvg === "function") {
+    requestAnimationFrame(renderAllChartDrawingsSvg);
+  }
 }
 
 window.toggleChartFullscreen = function () {
@@ -921,6 +924,7 @@ function initChart() {
 
   initRsiSubChartBelowCandles();
   attachInfiniteHistoryScroll();
+  if (typeof initChartDrawingAndIndicators === "function") initChartDrawingAndIndicators();
 
   if ("ResizeObserver" in window) {
     new ResizeObserver(() => resizeChartsToContainer()).observe(container);
@@ -1166,6 +1170,9 @@ window.showRecentBars = function (customBars) {
   const range = { from: Math.max(0, n - visibleCount), to: n + 12 };
   chart.timeScale().setVisibleLogicalRange(range);
   syncRsiVisibleRangeToMainChart(range);
+  if (typeof renderAllChartDrawingsSvg === "function") {
+    requestAnimationFrame(renderAllChartDrawingsSvg);
+  }
 };
 
 function attachInfiniteHistoryScroll() {
@@ -1211,6 +1218,7 @@ function attachInfiniteHistoryScroll() {
         state.lastCandles = merged;
         syncAllChartSeriesData(merged);
         renderChartOverlays(merged);
+        if (typeof updateBollingerBandsOnChart === "function") updateBollingerBandsOnChart(merged);
         updateRsiPanelDisplay(merged, false);
         if (typeof runMlPredictionAndRender === "function") runMlPredictionAndRender();
         if (beforeRange && addedCount > 0) {
@@ -1601,6 +1609,7 @@ function applyChartData(candles, sourceLabel, livePrice, changePct) {
 
   syncAllChartSeriesData(candles);
   renderChartOverlays(candles);
+  if (typeof updateBollingerBandsOnChart === "function") updateBollingerBandsOnChart(candles);
   updateRsiPanelDisplay(candles, false);
   renderAnalysisUI();
   if (typeof runMlPredictionAndRender === "function") runMlPredictionAndRender();
@@ -2283,6 +2292,7 @@ window.selectAsset = function (btn) {
   state.currency = btn.dataset.currency || "USD";
   const titleEl = document.getElementById("activeAssetName");
   if (titleEl) titleEl.textContent = state.assetName;
+  if (typeof initChartDrawingAndIndicators === "function") initChartDrawingAndIndicators();
   loadMarketData();
 };
 
@@ -2297,6 +2307,7 @@ window.switchToAsset = function (symbol, name, isStock, currency) {
   state.cat = !isStock ? "crypto" : symbol.endsWith("=X") ? "forex" : symbol.endsWith("=F") ? "commodity" : symbol.startsWith("^") ? "index" : "stock";
   const titleEl = document.getElementById("activeAssetName");
   if (titleEl) titleEl.textContent = name;
+  if (typeof initChartDrawingAndIndicators === "function") initChartDrawingAndIndicators();
   loadMarketData();
 };
 
@@ -2391,11 +2402,8 @@ window.addEventListener("DOMContentLoaded", async () => {
   loadDailyGreetingPulse(false);
   loadBrokerQuotesBoard();
   loadAllMarketIntelData();
-});
 
-window.addEventListener("DOMContentLoaded", () => {
-  const params = new URLSearchParams(window.location.search);
-  const startTab = params.get("tab");
+  const startTab = new URLSearchParams(window.location.search).get("tab");
   if (startTab && ["home", "pasar", "chart", "academy", "kabar"].includes(startTab)) {
     handleSidebarNav(startTab, document.querySelector(`.nav-btn[data-target="${startTab}"]`));
   }

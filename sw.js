@@ -1,4 +1,4 @@
-const CACHE_NAME = "radarai-v44-fixed-icons-installable";
+const CACHE_NAME = "radarai-v45-drawing-tools-fx-indicators";
 const ASSETS = [
   "/",
   "/index.html",
@@ -9,6 +9,7 @@ const ASSETS = [
   "/firebase-agents.js",
   "/fast-ticks.js",
   "/academy.js",
+  "/chart-tools.js",
   "/app.js",
   "/notifications.js",
   "/ai-workers.js",

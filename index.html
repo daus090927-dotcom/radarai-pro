@@ -325,7 +325,7 @@
         </div>
       </header>
 
-      <!-- KANVAS GRAFIK UTAMA (BISA DIPERBESAR SATU LAYAR PENUH) -->
+      <!-- KANVAS GRAFIK UTAMA DENGAN BILAH ALAT GAMBAR KIRI & fx INDIKATOR -->
       <section id="chartWrapper" class="chart-tab-section glass-panel" style="padding:10px!important;" data-section="chart">
         <div class="fullscreen-floating-bar">
           <strong id="fsLivePriceLabel" class="mono-num" style="font-size:12.5px;color:#facc15;">Chart Layar Penuh</strong>
@@ -335,18 +335,82 @@
           </div>
         </div>
 
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;padding-bottom:8px;">
-          <div id="chartTypeBar" class="chart-overlay-pills" style="padding:0;">
+        <!-- BAR ATAS: JENIS LILIN + fx INDIKATOR + UNDO/REDO + 1 LAYAR -->
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;padding-bottom:8px;overflow-x:auto;scrollbar-width:none;">
+          <div id="chartTypeBar" class="chart-overlay-pills" style="padding:0;flex-shrink:0;">
             <button type="button" class="ov-pill active" onclick="setChartType('candle', this)">🕯️ Lilin</button>
             <button type="button" class="ov-pill" onclick="setChartType('heikin', this)">🕯️ Heikin Ashi</button>
             <button type="button" class="ov-pill" onclick="setChartType('bar', this)">📊 Batang</button>
             <button type="button" class="ov-pill" onclick="setChartType('line', this)">📈 Garis</button>
             <button type="button" class="ov-pill" onclick="setChartType('area', this)">🏔️ Area</button>
+            <button type="button" class="ov-pill" style="color:#38bdf8;border-color:rgba(56,189,248,0.45);" onclick="openFxIndicatorsModal()">ƒx Indikator</button>
           </div>
-          <button type="button" class="copy-sig-btn" style="flex-shrink:0;color:#facc15;" onclick="toggleChartFullscreen()">⛶ 1 Layar</button>
+          <div style="display:flex;align-items:center;gap:4px;flex-shrink:0;">
+            <button type="button" class="copy-sig-btn" title="Undo Coretan" onclick="undoChartDrawing()">↩</button>
+            <button type="button" class="copy-sig-btn" title="Redo Coretan" onclick="redoChartDrawing()">↪</button>
+            <button type="button" class="copy-sig-btn" style="color:#facc15;" onclick="toggleChartFullscreen()">⛶ 1 Layar</button>
+          </div>
         </div>
 
-        <div id="tv-chart"></div>
+        <!-- AREA KERJA GRAFIK: TOOLBAR VERTIKAL KIRI + KANVAS GRAFIK -->
+        <div class="chart-workspace-grid">
+          <div id="leftDrawingToolbar" class="left-draw-toolbar">
+            <button type="button" class="draw-tool-btn active" data-draw-tool="cursor" title="Kursor / Geser Grafik" onclick="setActiveDrawTool('cursor')">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="3" x2="12" y2="21"/><line x1="3" y1="12" x2="21" y2="12"/></svg>
+            </button>
+            <button type="button" class="draw-tool-btn" data-draw-tool="trendline" title="Garis Tren (Trendline)" onclick="setActiveDrawTool('trendline')">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="5" cy="19" r="2.2"/><circle cx="19" cy="5" r="2.2"/><line x1="6.6" y1="17.4" x2="17.4" y2="6.6"/></svg>
+            </button>
+            <button type="button" class="draw-tool-btn" data-draw-tool="hline" title="Garis Horizontal (Support/Resistance)" onclick="setActiveDrawTool('hline')">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="12" x2="21" y2="12"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/></svg>
+            </button>
+            <button type="button" class="draw-tool-btn" data-draw-tool="fib" title="Fibonacci Retracement" onclick="setActiveDrawTool('fib')">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12" stroke-dasharray="3 2"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+            </button>
+            <button type="button" class="draw-tool-btn" data-draw-tool="brush" title="Kuas / Coret Bebas" onclick="setActiveDrawTool('brush')">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 17c3-5 6-5 9 0s6 5 9 0"/></svg>
+            </button>
+            <button type="button" class="draw-tool-btn" data-draw-tool="text" title="Teks Catatan" onclick="setActiveDrawTool('text')">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/></svg>
+            </button>
+            <button type="button" class="draw-tool-btn" data-draw-tool="longshort" title="Zona Posisi Beli (Long / Risk-Reward)" onclick="setActiveDrawTool('longshort')">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="7" rx="1"/><rect x="4" y="13" width="16" height="7" rx="1"/></svg>
+            </button>
+
+            <div class="draw-tool-divider"></div>
+
+            <button type="button" class="draw-tool-btn" data-draw-tool="measure" title="Penggaris (Ukur % & Lilin)" onclick="setActiveDrawTool('measure')">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 3l5 5L8 21l-5-5L16 3z"/><line x1="13" y1="6" x2="15" y2="8"/><line x1="10" y1="9" x2="12" y2="11"/><line x1="7" y1="12" x2="9" y2="14"/></svg>
+            </button>
+            <button type="button" class="draw-tool-btn" title="Perbesar (Zoom In)" onclick="zoomInChartCanvas()">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/></svg>
+            </button>
+
+            <div class="draw-tool-divider"></div>
+
+            <button type="button" class="draw-tool-btn" title="Magnet (Tempel ke Sumbu Lilin)" onclick="toggleMagnetSnap(this)">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 15V9a6 6 0 0 1 12 0v6"/><line x1="6" y1="15" x2="6" y2="19"/><line x1="18" y1="15" x2="18" y2="19"/></svg>
+            </button>
+            <button type="button" class="draw-tool-btn" title="Kunci Semua Gambar" onclick="toggleLockDrawings(this)">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+            </button>
+            <button type="button" class="draw-tool-btn" title="Sembunyikan / Tampilkan Gambar" onclick="toggleHideDrawings(this)">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+            </button>
+            <button type="button" class="draw-tool-btn" style="color:#fb7185;" title="Hapus Semua Gambar" onclick="clearAllChartDrawings()">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
+            </button>
+          </div>
+
+          <div id="tvChartCanvasStage" class="chart-canvas-stage">
+            <div id="tv-chart"></div>
+            <svg id="chartDrawingSvgOverlay"></svg>
+            <div id="drawAnchorHintBanner" class="draw-anchor-banner">
+              <span id="drawAnchorHintText">Pindahkan titiknya lalu ketuk untuk meletakkan</span>
+              <button type="button" onclick="setActiveDrawTool('cursor')" style="background:rgba(0,0,0,0.28);border:none;color:#fff;border-radius:6px;padding:3px 8px;font-weight:800;cursor:pointer;">✕</button>
+            </div>
+          </div>
+        </div>
 
         <div class="chart-overlay-pills">
           <button type="button" class="ov-pill active" onclick="toggleChartOverlay('showVolume', this)">volume</button>
@@ -565,6 +629,17 @@
     </aside>
   </div>
 
+  <!-- MODAL fx INDIKATOR -->
+  <div id="fxIndicatorModal" class="modal-backdrop" style="display:none;" onclick="if(event.target===this) this.style.display='none'">
+    <div class="modal-window glass-panel" style="max-width:460px;">
+      <div class="modal-top-bar">
+        <strong style="font-size:14px;color:#38bdf8;">ƒx Daftar Indikator Grafik</strong>
+        <button type="button" class="close-modal-btn" onclick="document.getElementById('fxIndicatorModal').style.display='none'">tutup</button>
+      </div>
+      <div id="fxIndicatorModalBody" class="modal-body-scroll" style="display:flex;flex-direction:column;gap:8px;"></div>
+    </div>
+  </div>
+
   <!-- DRAWER BACAAN JUJUR & BANDING 5 MESIN -->
   <div id="bacaanModal" class="modal-backdrop" style="display:none;" onclick="if(event.target===this) this.style.display='none'">
     <div class="modal-window glass-panel">
@@ -607,6 +682,7 @@
   <script src="firebase-agents.js"></script>
   <script src="fast-ticks.js"></script>
   <script src="academy.js"></script>
+  <script src="chart-tools.js"></script>
   <script src="app.js"></script>
   <script src="notifications.js"></script>
   <script src="ai-workers.js"></script>
