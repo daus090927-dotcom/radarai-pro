@@ -51,6 +51,47 @@
   </script>
 
   <link rel="stylesheet" href="native.css" />
+  <style>
+    /* Luruskan logo atas & avatar profil bawah tepat di sumbu tengah sidebar */
+    @media (min-width: 768px) and (max-width: 1220px) {
+      .nav-shell {
+        align-items: center !important;
+      }
+      .nav-shell .brand-box {
+        width: 100% !important;
+        justify-content: center !important;
+        padding-left: 0 !important;
+        padding-right: 0 !important;
+      }
+      .nav-shell .brand-box > div:not(.brand-logo) {
+        display: none !important;
+      }
+      .nav-shell .brand-logo,
+      .nav-shell .avatar-circle {
+        margin: 0 auto !important;
+      }
+      .nav-shell .nav-links,
+      .nav-shell .user-profile-box {
+        width: 100% !important;
+        align-items: center !important;
+      }
+      .nav-shell .user-card-mini {
+        width: 100% !important;
+        justify-content: center !important;
+        padding-left: 0 !important;
+        padding-right: 0 !important;
+      }
+      .nav-shell .user-card-mini .user-meta {
+        display: none !important;
+      }
+      .nav-shell .logout-btn,
+      .nav-shell #googleLoginBtn {
+        margin-left: auto !important;
+        margin-right: auto !important;
+        text-align: center !important;
+      }
+    }
+  </style>
 </head>
 <body class="mobile-tab-home">
   <!-- GERBANG LOGIN & TRANSPARANSI RISIKO AWAL -->
