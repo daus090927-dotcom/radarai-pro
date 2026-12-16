@@ -1,5 +1,5 @@
 // =========================================================================
-// CHART-TOOLS.JS — Bilah Alat Gambar Kiri (Drag & Tap) + fx Indikator
+// CHART-TOOLS.JS — Kanvas Gambar 60fps (Drag & Tap) + fx Indikator
 // =========================================================================
 
 (function injectChartToolsStyles() {
@@ -15,7 +15,7 @@
       position: relative;
     }
     .left-draw-toolbar {
-      width: 40px;
+      width: 42px;
       flex-shrink: 0;
       display: flex;
       flex-direction: column;
@@ -24,21 +24,21 @@
       padding: 6px 3px;
       border-radius: 12px;
       background: #0a0b10;
-      border: 1px solid rgba(234, 179, 8, 0.22);
+      border: 1px solid rgba(234, 179, 8, 0.25);
       max-height: 410px;
       overflow-y: auto;
       scrollbar-width: none;
-      z-index: 20;
+      z-index: 30;
     }
     .left-draw-toolbar::-webkit-scrollbar { display: none; }
     body.chart-is-fullscreen .left-draw-toolbar {
       max-height: calc(100vh - 125px);
     }
     .draw-tool-btn {
-      width: 32px;
-      height: 32px;
+      width: 34px;
+      height: 34px;
       flex-shrink: 0;
-      border-radius: 8px;
+      border-radius: 9px;
       border: 1px solid transparent;
       background: transparent;
       color: #cbd5e1;
@@ -46,32 +46,34 @@
       align-items: center;
       justify-content: center;
       cursor: pointer;
-      transition: all 0.15s ease;
+      transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
       padding: 0;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
     }
     .draw-tool-btn:hover {
-      background: rgba(255, 255, 255, 0.08);
+      background: rgba(255, 255, 255, 0.09);
       color: #ffffff;
     }
     .draw-tool-btn.active {
-      background: rgba(56, 189, 248, 0.18);
-      border-color: rgba(56, 189, 248, 0.65);
+      background: rgba(56, 189, 248, 0.22);
+      border-color: #38bdf8;
       color: #38bdf8;
     }
     .draw-tool-btn.magnet-on {
-      background: rgba(250, 204, 21, 0.18);
-      border-color: rgba(250, 204, 21, 0.65);
+      background: rgba(250, 204, 21, 0.22);
+      border-color: #facc15;
       color: #facc15;
     }
     .draw-tool-btn.lock-on {
-      background: rgba(244, 63, 94, 0.18);
-      border-color: rgba(244, 63, 94, 0.65);
+      background: rgba(244, 63, 94, 0.22);
+      border-color: #fb7185;
       color: #fb7185;
     }
     .draw-tool-divider {
-      width: 22px;
+      width: 24px;
       height: 1px;
-      background: rgba(148, 163, 184, 0.2);
+      background: rgba(148, 163, 184, 0.22);
       margin: 2px 0;
       flex-shrink: 0;
     }
@@ -82,34 +84,33 @@
       border-radius: 10px;
       overflow: hidden;
     }
-    #chartDrawingSvgOverlay {
+    .chart-canvas-stage.is-drawing-mode,
+    .chart-canvas-stage.is-drawing-mode * {
+      touch-action: none !important;
+      user-select: none !important;
+    }
+    #chartDrawingCanvasOverlay {
       position: absolute;
-      inset: 0;
+      top: 0;
+      left: 0;
       width: 100%;
       height: 100%;
-      z-index: 15;
+      z-index: 25;
       pointer-events: none;
+      display: block;
     }
-    #chartDrawingSvgOverlay.drawing-active {
+    #chartDrawingCanvasOverlay.drawing-active {
       pointer-events: auto;
       cursor: crosshair;
       touch-action: none;
     }
-    .draw-anchor-handle {
-      pointer-events: all;
-      cursor: grab;
-      touch-action: none;
-    }
-    .draw-anchor-handle:active {
-      cursor: grabbing;
-    }
     .draw-anchor-banner {
       position: absolute;
       left: 10px;
-      right: 54px;
+      right: 56px;
       bottom: 30px;
-      z-index: 25;
-      background: #2563eb;
+      z-index: 35;
+      background: rgba(37, 99, 235, 0.95);
       color: #ffffff;
       border-radius: 10px;
       padding: 8px 12px;
@@ -119,7 +120,22 @@
       align-items: center;
       justify-content: space-between;
       gap: 8px;
-      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.55);
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.6);
+    }
+    .inline-text-note-bar {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      right: 56px;
+      z-index: 40;
+      background: rgba(10, 11, 16, 0.96);
+      border: 1px solid #facc15;
+      border-radius: 11px;
+      padding: 8px;
+      display: none;
+      align-items: center;
+      gap: 6px;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.75);
     }
     .fx-ind-row {
       display: flex;
@@ -140,7 +156,7 @@
   document.head.appendChild(style);
 })();
 
-const DRAWINGS_STORAGE_KEY = "radarai_chart_drawings_v1";
+const DRAWINGS_STORAGE_KEY = "radarai_chart_drawings_v2";
 
 window.chartToolsState = {
   activeTool: "cursor",
@@ -155,6 +171,7 @@ window.chartToolsState = {
   downClientY: 0,
   draggingHandle: null,
   activeBrushPoints: null,
+  pendingTextPoint: null,
   drawings: [],
   undoStack: [],
   redoStack: [],
@@ -179,7 +196,7 @@ function loadDrawingsForCurrentSymbol() {
   }
   window.chartToolsState.undoStack = [];
   window.chartToolsState.redoStack = [];
-  renderAllChartDrawingsSvg();
+  scheduleDrawingsRender();
 }
 
 function saveDrawingsForCurrentSymbol() {
@@ -200,7 +217,7 @@ window.undoChartDrawing = function () {
   const prevJson = window.chartToolsState.undoStack.pop();
   window.chartToolsState.drawings = JSON.parse(prevJson || "[]");
   saveDrawingsForCurrentSymbol();
-  renderAllChartDrawingsSvg();
+  scheduleDrawingsRender();
 };
 
 window.redoChartDrawing = function () {
@@ -209,7 +226,7 @@ window.redoChartDrawing = function () {
   const nextJson = window.chartToolsState.redoStack.pop();
   window.chartToolsState.drawings = JSON.parse(nextJson || "[]");
   saveDrawingsForCurrentSymbol();
-  renderAllChartDrawingsSvg();
+  scheduleDrawingsRender();
 };
 
 // =========================================================================
@@ -246,12 +263,14 @@ window.setActiveDrawTool = function (toolId) {
     btn.classList.toggle("active", btn.dataset.drawTool === toolId);
   });
 
-  const svgOverlay = document.getElementById("chartDrawingSvgOverlay");
+  const canvasOverlay = document.getElementById("chartDrawingCanvasOverlay");
+  const stage = document.getElementById("tvChartCanvasStage");
   const hintBanner = document.getElementById("drawAnchorHintBanner");
   const hintText = document.getElementById("drawAnchorHintText");
 
   const isDrawing = toolId !== "cursor";
-  if (svgOverlay) svgOverlay.classList.toggle("drawing-active", isDrawing);
+  if (canvasOverlay) canvasOverlay.classList.toggle("drawing-active", isDrawing);
+  if (stage) stage.classList.toggle("is-drawing-mode", isDrawing);
   setChartPanScrollEnabled(!isDrawing);
 
   const hints = {
@@ -272,7 +291,7 @@ window.setActiveDrawTool = function (toolId) {
       hintBanner.style.display = "none";
     }
   }
-  renderAllChartDrawingsSvg();
+  scheduleDrawingsRender();
 };
 
 window.zoomInChartCanvas = function () {
@@ -285,11 +304,13 @@ window.zoomInChartCanvas = function () {
   const nextRange = { from: range.from + shrink, to: range.to - shrink * 0.4 };
   chart.timeScale().setVisibleLogicalRange(nextRange);
   if (typeof syncRsiVisibleRangeToMainChart === "function") syncRsiVisibleRangeToMainChart(nextRange);
+  scheduleDrawingsRender();
 };
 
 window.toggleMagnetSnap = function (btnEl) {
   window.chartToolsState.magnet = !window.chartToolsState.magnet;
-  if (btnEl) btnEl.classList.toggle("magnet-on", window.chartToolsState.magnet);
+  const targetBtn = btnEl || document.querySelector('[data-draw-action="magnet"]');
+  if (targetBtn) targetBtn.classList.toggle("magnet-on", window.chartToolsState.magnet);
   if (typeof showRadarToast === "function") {
     showRadarToast(
       window.chartToolsState.magnet ? "🧲 Magnet Aktif" : "🧲 Magnet Nonaktif",
@@ -302,15 +323,17 @@ window.toggleMagnetSnap = function (btnEl) {
 
 window.toggleLockDrawings = function (btnEl) {
   window.chartToolsState.locked = !window.chartToolsState.locked;
-  if (btnEl) btnEl.classList.toggle("lock-on", window.chartToolsState.locked);
+  const targetBtn = btnEl || document.querySelector('[data-draw-action="lock"]');
+  if (targetBtn) targetBtn.classList.toggle("lock-on", window.chartToolsState.locked);
   if (window.chartToolsState.locked) window.setActiveDrawTool("cursor");
-  renderAllChartDrawingsSvg();
+  scheduleDrawingsRender();
 };
 
 window.toggleHideDrawings = function (btnEl) {
   window.chartToolsState.hidden = !window.chartToolsState.hidden;
-  if (btnEl) btnEl.classList.toggle("active", window.chartToolsState.hidden);
-  renderAllChartDrawingsSvg();
+  const targetBtn = btnEl || document.querySelector('[data-draw-action="hide"]');
+  if (targetBtn) targetBtn.classList.toggle("active", window.chartToolsState.hidden);
+  scheduleDrawingsRender();
 };
 
 window.clearAllChartDrawings = function () {
@@ -320,22 +343,63 @@ window.clearAllChartDrawings = function () {
   window.chartToolsState.pendingPoints = [];
   window.chartToolsState.hoverPoint = null;
   saveDrawingsForCurrentSymbol();
-  renderAllChartDrawingsSvg();
+  scheduleDrawingsRender();
+};
+
+window.confirmInlineChartTextNote = function (e) {
+  if (e) e.preventDefault();
+  const bar = document.getElementById("inlineChartTextModal");
+  const inp = document.getElementById("inlineChartTextInput");
+  const textVal = String(inp?.value || "").trim();
+  const pt = window.chartToolsState.pendingTextPoint;
+
+  if (textVal && pt) {
+    pushUndoSnapshot();
+    window.chartToolsState.drawings.push({
+      type: "text",
+      p1: pt,
+      text: textVal.slice(0, 42),
+      color: "#facc15",
+    });
+    saveDrawingsForCurrentSymbol();
+  }
+  if (inp) inp.value = "";
+  if (bar) bar.style.display = "none";
+  window.chartToolsState.pendingTextPoint = null;
+  window.setActiveDrawTool("cursor");
+};
+
+window.cancelInlineChartTextNote = function () {
+  const bar = document.getElementById("inlineChartTextModal");
+  if (bar) bar.style.display = "none";
+  window.chartToolsState.pendingTextPoint = null;
+  window.setActiveDrawTool("cursor");
 };
 
 // =========================================================================
 // 2. KONVERSI KOORDINAT LAYAR <-> HARGA & INDEKS LILIN
 // =========================================================================
-function pixelToChartPoint(clientX, clientY) {
-  const svg = document.getElementById("chartDrawingSvgOverlay");
-  if (!svg || typeof chart === "undefined" || !chart || typeof candleSeries === "undefined" || !candleSeries) return null;
+function getActivePriceSeries() {
+  if (typeof candleSeries !== "undefined" && candleSeries) return candleSeries;
+  if (typeof barSeries !== "undefined" && barSeries) return barSeries;
+  if (typeof lineSeries !== "undefined" && lineSeries) return lineSeries;
+  if (typeof areaSeries !== "undefined" && areaSeries) return areaSeries;
+  return null;
+}
 
-  const rect = svg.getBoundingClientRect();
+function pixelToChartPoint(clientX, clientY) {
+  const stage = document.getElementById("tvChartCanvasStage");
+  const series = getActivePriceSeries();
+  if (!stage || typeof chart === "undefined" || !chart || !series) return null;
+
+  const rect = stage.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) return null;
+
   const x = Math.max(0, Math.min(rect.width, clientX - rect.left));
   const y = Math.max(0, Math.min(rect.height, clientY - rect.top));
 
   const logical = chart.timeScale().coordinateToLogical(x);
-  let price = candleSeries.coordinateToPrice(y);
+  let price = series.coordinateToPrice(y);
   if (logical === null || price === null || !Number.isFinite(price)) return null;
 
   const candles = state?.lastCandles || [];
@@ -361,7 +425,7 @@ function pixelToChartPoint(clientX, clientY) {
     let best = price;
     let minDist = Infinity;
     for (const p of candidates) {
-      const py = candleSeries.priceToCoordinate(p);
+      const py = series.priceToCoordinate(p);
       if (py !== null) {
         const d = Math.abs(py - y);
         if (d < minDist) {
@@ -377,7 +441,9 @@ function pixelToChartPoint(clientX, clientY) {
 }
 
 function chartPointToPixel(pt) {
-  if (!pt || typeof chart === "undefined" || !chart || typeof candleSeries === "undefined" || !candleSeries) return null;
+  const series = getActivePriceSeries();
+  if (!pt || typeof chart === "undefined" || !chart || !series) return null;
+
   let x = null;
   const candles = state?.lastCandles || [];
   if (pt.time && candles.length) {
@@ -389,53 +455,86 @@ function chartPointToPixel(pt) {
   if (x === null && Number.isFinite(pt.logical)) {
     x = chart.timeScale().logicalToCoordinate(pt.logical);
   }
-  const y = candleSeries.priceToCoordinate(pt.price);
+  const y = series.priceToCoordinate(pt.price);
   if (x === null || y === null) return null;
   return { x, y };
 }
 
-// =========================================================================
-// 3. EVENT POINTER: TARIK LANGSUNG (DRAG), KETUK 2X & GESER JANGKAR
-// =========================================================================
-function attachSvgDrawingPointerEvents() {
-  const svg = document.getElementById("chartDrawingSvgOverlay");
-  if (!svg || svg.dataset.bound === "1") return;
-  svg.dataset.bound = "1";
+function findAnchorHandleNearPixel(clientX, clientY) {
+  const stage = document.getElementById("tvChartCanvasStage");
+  if (!stage || window.chartToolsState.locked || window.chartToolsState.hidden) return null;
+  const rect = stage.getBoundingClientRect();
+  const px = clientX - rect.left;
+  const py = clientY - rect.top;
+  const hitRadius = 22;
 
-  svg.addEventListener("pointerdown", (e) => {
-    const handleEl = e.target.closest ? e.target.closest(".draw-anchor-handle") : null;
-    if (handleEl && !window.chartToolsState.locked) {
-      const dIdx = Number(handleEl.dataset.drawIdx);
-      const pKey = handleEl.dataset.pointKey;
-      if (Number.isFinite(dIdx) && window.chartToolsState.drawings[dIdx] && pKey) {
-        e.preventDefault();
-        e.stopPropagation();
-        try { svg.setPointerCapture(e.pointerId); } catch {}
-        pushUndoSnapshot();
-        window.chartToolsState.draggingHandle = { drawIdx: dIdx, pointKey: pKey };
-        setChartPanScrollEnabled(false);
-        return;
+  const list = window.chartToolsState.drawings || [];
+  for (let i = list.length - 1; i >= 0; i--) {
+    const item = list[i];
+    if (!item) continue;
+    for (const key of ["p1", "p2"]) {
+      if (!item[key]) continue;
+      const scr = chartPointToPixel(item[key]);
+      if (scr && Math.hypot(scr.x - px, scr.y - py) <= hitRadius) {
+        return { drawIdx: i, pointKey: key };
       }
     }
+  }
+  return null;
+}
 
+// =========================================================================
+// 3. EVENT POINTER & TOUCH: TARIK LANGSUNG, KETUK 2 TITIK & GESER JANGKAR
+// =========================================================================
+function attachCanvasDrawingEvents() {
+  const stage = document.getElementById("tvChartCanvasStage");
+  const canvas = document.getElementById("chartDrawingCanvasOverlay");
+  if (!stage || !canvas || stage.dataset.drawBound === "1") return;
+  stage.dataset.drawBound = "1";
+
+  const onPointerDown = (e) => {
+    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+    if (!Number.isFinite(clientX) || !Number.isFinite(clientY)) return;
+
+    // 1. Mode kursor: cek apakah menyentuh titik jangkar gambar yang sudah ada
+    if (window.chartToolsState.activeTool === "cursor") {
+      const hit = findAnchorHandleNearPixel(clientX, clientY);
+      if (hit) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.pointerId != null && canvas.setPointerCapture) {
+          try { canvas.setPointerCapture(e.pointerId); } catch {}
+        }
+        pushUndoSnapshot();
+        window.chartToolsState.draggingHandle = hit;
+        setChartPanScrollEnabled(false);
+        scheduleDrawingsRender();
+      }
+      return;
+    }
+
+    // 2. Mode menggambar aktif
     const tool = window.chartToolsState.activeTool;
-    if (tool === "cursor" || window.chartToolsState.locked) return;
+    if (window.chartToolsState.locked) return;
 
     e.preventDefault();
     e.stopPropagation();
-    try { svg.setPointerCapture(e.pointerId); } catch {}
+    if (e.pointerId != null && canvas.setPointerCapture) {
+      try { canvas.setPointerCapture(e.pointerId); } catch {}
+    }
 
-    const pt = pixelToChartPoint(e.clientX, e.clientY);
+    const pt = pixelToChartPoint(clientX, clientY);
     if (!pt) return;
 
     window.chartToolsState.isPointerDown = true;
-    window.chartToolsState.downClientX = e.clientX;
-    window.chartToolsState.downClientY = e.clientY;
+    window.chartToolsState.downClientX = clientX;
+    window.chartToolsState.downClientY = clientY;
     window.chartToolsState.hoverPoint = pt;
 
     if (tool === "brush") {
       window.chartToolsState.activeBrushPoints = [pt];
-      renderAllChartDrawingsSvg();
+      scheduleDrawingsRender();
       return;
     }
 
@@ -448,13 +547,16 @@ function attachSvgDrawingPointerEvents() {
     }
 
     if (tool === "text") {
-      const label = prompt("Ketik teks catatan untuk ditempel di grafik:", "Area Pantau");
-      if (label && label.trim()) {
-        pushUndoSnapshot();
-        window.chartToolsState.drawings.push({ type: "text", p1: pt, text: label.trim().slice(0, 40), color: "#facc15" });
-        saveDrawingsForCurrentSymbol();
+      window.chartToolsState.pendingTextPoint = pt;
+      const bar = document.getElementById("inlineChartTextModal");
+      const inp = document.getElementById("inlineChartTextInput");
+      if (bar) {
+        bar.style.display = "flex";
+        if (inp) {
+          inp.value = "";
+          setTimeout(() => inp.focus(), 40);
+        }
       }
-      window.setActiveDrawTool("cursor");
       return;
     }
 
@@ -465,7 +567,12 @@ function attachSvgDrawingPointerEvents() {
       window.chartToolsState.drawings.push({
         type: "longshort",
         p1: pt,
-        p2: { logical: pt.logical + 14, time: pt.time, rightOffsetBars: (pt.rightOffsetBars || 0) + 14, price: entry + riskStep * 2 },
+        p2: {
+          logical: pt.logical + 14,
+          time: pt.time,
+          rightOffsetBars: (pt.rightOffsetBars || 0) + 14,
+          price: entry + riskStep * 2,
+        },
         slPrice: entry - riskStep,
       });
       saveDrawingsForCurrentSymbol();
@@ -473,6 +580,7 @@ function attachSvgDrawingPointerEvents() {
       return;
     }
 
+    // Alat 2 titik: trendline, fib, measure
     const pending = window.chartToolsState.pendingPoints;
     if (pending.length === 0) {
       pending.push(pt);
@@ -480,7 +588,7 @@ function attachSvgDrawingPointerEvents() {
       if (hintText) {
         hintText.textContent = "Tarik ke titik tujuan lalu lepas (atau ketuk titik kedua)";
       }
-      renderAllChartDrawingsSvg();
+      scheduleDrawingsRender();
     } else if (pending.length === 1) {
       pushUndoSnapshot();
       window.chartToolsState.drawings.push({
@@ -492,18 +600,22 @@ function attachSvgDrawingPointerEvents() {
       saveDrawingsForCurrentSymbol();
       window.setActiveDrawTool("cursor");
     }
-  });
+  };
 
-  svg.addEventListener("pointermove", (e) => {
+  const onPointerMove = (e) => {
+    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+    if (!Number.isFinite(clientX) || !Number.isFinite(clientY)) return;
+
     const drag = window.chartToolsState.draggingHandle;
     if (drag) {
       e.preventDefault();
       e.stopPropagation();
-      const pt = pixelToChartPoint(e.clientX, e.clientY);
+      const pt = pixelToChartPoint(clientX, clientY);
       const item = window.chartToolsState.drawings[drag.drawIdx];
       if (pt && item) {
         item[drag.pointKey] = pt;
-        renderAllChartDrawingsSvg();
+        scheduleDrawingsRender();
       }
       return;
     }
@@ -511,7 +623,12 @@ function attachSvgDrawingPointerEvents() {
     const tool = window.chartToolsState.activeTool;
     if (tool === "cursor" || window.chartToolsState.locked) return;
 
-    const pt = pixelToChartPoint(e.clientX, e.clientY);
+    if (window.chartToolsState.isPointerDown || window.chartToolsState.pendingPoints.length === 1) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+
+    const pt = pixelToChartPoint(clientX, clientY);
     if (!pt) return;
     window.chartToolsState.hoverPoint = pt;
 
@@ -520,12 +637,14 @@ function attachSvgDrawingPointerEvents() {
     }
 
     if (window.chartToolsState.pendingPoints.length === 1 || window.chartToolsState.isPointerDown) {
-      renderAllChartDrawingsSvg();
+      scheduleDrawingsRender();
     }
-  });
+  };
 
-  const handlePointerRelease = (e) => {
-    try { svg.releasePointerCapture(e.pointerId); } catch {}
+  const onPointerUp = (e) => {
+    if (e.pointerId != null && canvas.releasePointerCapture) {
+      try { canvas.releasePointerCapture(e.pointerId); } catch {}
+    }
 
     if (window.chartToolsState.draggingHandle) {
       window.chartToolsState.draggingHandle = null;
@@ -533,7 +652,7 @@ function attachSvgDrawingPointerEvents() {
       if (window.chartToolsState.activeTool === "cursor") {
         setChartPanScrollEnabled(true);
       }
-      renderAllChartDrawingsSvg();
+      scheduleDrawingsRender();
       return;
     }
 
@@ -556,11 +675,16 @@ function attachSvgDrawingPointerEvents() {
 
     const pending = window.chartToolsState.pendingPoints;
     if ((tool === "trendline" || tool === "fib" || tool === "measure") && pending.length === 1) {
+      const upX = e.changedTouches ? e.changedTouches[0].clientX : e.clientX;
+      const upY = e.changedTouches ? e.changedTouches[0].clientY : e.clientY;
       const dist = Math.hypot(
-        (e.clientX || window.chartToolsState.downClientX) - window.chartToolsState.downClientX,
-        (e.clientY || window.chartToolsState.downClientY) - window.chartToolsState.downClientY
+        (Number.isFinite(upX) ? upX : window.chartToolsState.downClientX) - window.chartToolsState.downClientX,
+        (Number.isFinite(upY) ? upY : window.chartToolsState.downClientY) - window.chartToolsState.downClientY
       );
-      const endPt = pixelToChartPoint(e.clientX, e.clientY) || window.chartToolsState.hoverPoint;
+      const endPt =
+        (Number.isFinite(upX) && Number.isFinite(upY) ? pixelToChartPoint(upX, upY) : null) ||
+        window.chartToolsState.hoverPoint;
+
       if (dist >= 10 && endPt) {
         pushUndoSnapshot();
         window.chartToolsState.drawings.push({
@@ -575,108 +699,216 @@ function attachSvgDrawingPointerEvents() {
     }
   };
 
-  svg.addEventListener("pointerup", handlePointerRelease);
-  svg.addEventListener("pointercancel", handlePointerRelease);
+  stage.addEventListener("pointerdown", onPointerDown, { capture: true, passive: false });
+  window.addEventListener("pointermove", onPointerMove, { passive: false });
+  window.addEventListener("pointerup", onPointerUp);
+  window.addEventListener("pointercancel", onPointerUp);
 }
 
 // =========================================================================
-// 4. RENDER ULANG SEMUA CORETAN SVG (MENGGUNAKAN LOOP FOR STANDAR)
+// 4. RENDER KANVAS HTML5 60FPS UNTUK SELURUH CORETAN & PRATINJAU TARIKAN
 // =========================================================================
-function renderAllChartDrawingsSvg() {
-  const svg = document.getElementById("chartDrawingSvgOverlay");
-  if (!svg) return;
+let drawRafPending = false;
+function scheduleDrawingsRender() {
+  if (drawRafPending) return;
+  drawRafPending = true;
+  requestAnimationFrame(() => {
+    drawRafPending = false;
+    renderAllChartDrawingsCanvas();
+  });
+}
 
-  if (window.chartToolsState.hidden) {
-    svg.innerHTML = "";
-    return;
+function drawAnchorCircle(ctx, x, y, fillCol = "#3b82f6") {
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(x, y, 5.5, 0, Math.PI * 2);
+  ctx.fillStyle = fillCol;
+  ctx.fill();
+  ctx.lineWidth = 1.8;
+  ctx.strokeStyle = "#ffffff";
+  ctx.stroke();
+  ctx.restore();
+}
+
+function renderAllChartDrawingsCanvas() {
+  const canvas = document.getElementById("chartDrawingCanvasOverlay");
+  const stage = document.getElementById("tvChartCanvasStage");
+  if (!canvas || !stage) return;
+
+  const w = stage.clientWidth || 320;
+  const h = stage.clientHeight || 315;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+  if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
   }
 
-  const width = svg.clientWidth || 320;
-  const cur = typeof state !== "undefined" ? state.currency : "USD";
-  const canDragHandles = !window.chartToolsState.locked && window.chartToolsState.activeTool === "cursor";
-  const handleClass = canDragHandles ? 'class="draw-anchor-handle"' : "";
-  const drawingsList = window.chartToolsState.drawings || [];
-  let html = "";
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
 
-  for (let idx = 0; idx < drawingsList.length; idx++) {
-    const item = drawingsList[idx];
+  if (window.chartToolsState.hidden) return;
+
+  const cur = typeof state !== "undefined" ? state.currency : "USD";
+  const showHandles = !window.chartToolsState.locked;
+  const list = window.chartToolsState.drawings || [];
+
+  for (let idx = 0; idx < list.length; idx++) {
+    const item = list[idx];
     if (!item) continue;
 
     if (item.type === "trendline") {
       const a = chartPointToPixel(item.p1);
       const b = chartPointToPixel(item.p2);
       if (!a || !b) continue;
-      html += `
-        <line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${item.color || "#3b82f6"}" stroke-width="2.5" />
-        <circle ${handleClass} data-draw-idx="${idx}" data-point-key="p1" cx="${a.x}" cy="${a.y}" r="5.5" fill="#3b82f6" stroke="#ffffff" stroke-width="1.6" />
-        <circle ${handleClass} data-draw-idx="${idx}" data-point-key="p2" cx="${b.x}" cy="${b.y}" r="5.5" fill="#3b82f6" stroke="#ffffff" stroke-width="1.6" />
-      `;
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.strokeStyle = item.color || "#3b82f6";
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+      ctx.restore();
+
+      if (showHandles) {
+        drawAnchorCircle(ctx, a.x, a.y, "#3b82f6");
+        drawAnchorCircle(ctx, b.x, b.y, "#3b82f6");
+      }
     } else if (item.type === "hline") {
       const a = chartPointToPixel(item.p1);
       if (!a) continue;
       const pLabel = typeof formatAssetPrice === "function" ? formatAssetPrice(item.p1.price, cur) : item.p1.price.toFixed(2);
-      html += `
-        <line x1="0" y1="${a.y}" x2="${width}" y2="${a.y}" stroke="#38bdf8" stroke-width="1.6" stroke-dasharray="5,4" />
-        <rect x="8" y="${a.y - 18}" width="96" height="16" rx="4" fill="rgba(14,165,233,0.92)" />
-        <text x="13" y="${a.y - 7}" fill="#ffffff" font-size="10" font-family="JetBrains Mono, monospace" font-weight="700">${pLabel}</text>
-        <circle ${handleClass} data-draw-idx="${idx}" data-point-key="p1" cx="${Math.min(width - 65, Math.max(115, a.x))}" cy="${a.y}" r="5.5" fill="#38bdf8" stroke="#ffffff" stroke-width="1.6" />
-      `;
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.setLineDash([5, 4]);
+      ctx.moveTo(0, a.y);
+      ctx.lineTo(w, a.y);
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.fillStyle = "rgba(14, 165, 233, 0.92)";
+      ctx.fillRect(8, a.y - 18, 98, 16);
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "700 10px 'JetBrains Mono', monospace";
+      ctx.fillText(pLabel, 13, a.y - 6);
+      ctx.restore();
+
+      if (showHandles) {
+        drawAnchorCircle(ctx, Math.min(w - 65, Math.max(120, a.x)), a.y, "#38bdf8");
+      }
     } else if (item.type === "fib") {
       const a = chartPointToPixel(item.p1);
       const b = chartPointToPixel(item.p2);
       if (!a || !b) continue;
       const xStart = Math.min(a.x, b.x);
-      const xEnd = Math.max(a.x, b.x, xStart + 120);
+      const xEnd = Math.max(a.x, b.x, xStart + 130);
       const levels = [
         { r: 0, col: "#94a3b8" },
+        { r: 0.236, col: "#60a5fa" },
         { r: 0.382, col: "#38bdf8" },
         { r: 0.5, col: "#10b981" },
         { r: 0.618, col: "#facc15" },
+        { r: 0.786, col: "#fb923c" },
         { r: 1, col: "#f43f5e" },
       ];
+
+      ctx.save();
+      ctx.font = "700 9.5px 'JetBrains Mono', monospace";
       for (const lv of levels) {
         const yLv = a.y + (b.y - a.y) * lv.r;
         const priceLv = item.p1.price + (item.p2.price - item.p1.price) * lv.r;
         const pTxt = typeof formatAssetPrice === "function" ? formatAssetPrice(priceLv, cur) : priceLv.toFixed(2);
-        html += `
-          <line x1="${xStart}" y1="${yLv}" x2="${xEnd}" y2="${yLv}" stroke="${lv.col}" stroke-width="1.3" stroke-dasharray="4,3" />
-          <text x="${xStart + 4}" y="${yLv - 3}" fill="${lv.col}" font-size="9.5" font-family="JetBrains Mono, monospace" font-weight="700">${(lv.r * 100).toFixed(1)}% (${pTxt})</text>
-        `;
+
+        ctx.beginPath();
+        ctx.setLineDash([4, 3]);
+        ctx.moveTo(xStart, yLv);
+        ctx.lineTo(xEnd, yLv);
+        ctx.strokeStyle = lv.col;
+        ctx.lineWidth = 1.3;
+        ctx.stroke();
+
+        ctx.fillStyle = lv.col;
+        ctx.fillText(`${(lv.r * 100).toFixed(1)}% (${pTxt})`, xStart + 4, yLv - 3);
       }
-      html += `
-        <circle ${handleClass} data-draw-idx="${idx}" data-point-key="p1" cx="${a.x}" cy="${a.y}" r="5.5" fill="#facc15" stroke="#ffffff" stroke-width="1.6" />
-        <circle ${handleClass} data-draw-idx="${idx}" data-point-key="p2" cx="${b.x}" cy="${b.y}" r="5.5" fill="#facc15" stroke="#ffffff" stroke-width="1.6" />
-      `;
+      ctx.restore();
+
+      if (showHandles) {
+        drawAnchorCircle(ctx, a.x, a.y, "#facc15");
+        drawAnchorCircle(ctx, b.x, b.y, "#facc15");
+      }
     } else if (item.type === "brush" && Array.isArray(item.points)) {
       const pts = item.points.map(chartPointToPixel).filter(Boolean);
       if (pts.length > 1) {
-        const dStr = pts.map((p, i) => `${i === 0 ? "M" : "L"}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
-        html += `<path d="${dStr}" fill="none" stroke="${item.color || "#facc15"}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />`;
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(pts[0].x, pts[0].y);
+        for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+        ctx.strokeStyle = item.color || "#facc15";
+        ctx.lineWidth = 2.4;
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        ctx.stroke();
+        ctx.restore();
       }
     } else if (item.type === "text") {
       const a = chartPointToPixel(item.p1);
       if (!a) continue;
-      const boxW = Math.max(70, String(item.text || "").length * 7 + 16);
-      html += `
-        <rect x="${a.x}" y="${a.y - 12}" width="${boxW}" height="22" rx="6" fill="rgba(234,179,8,0.92)" />
-        <text x="${a.x + 8}" y="${a.y + 3}" fill="#090a0f" font-size="11" font-family="Plus Jakarta Sans, sans-serif" font-weight="800">${item.text}</text>
-      `;
+      const txt = String(item.text || "Catatan");
+      ctx.save();
+      ctx.font = "800 11px 'Plus Jakarta Sans', sans-serif";
+      const boxW = Math.max(70, ctx.measureText(txt).width + 16);
+      ctx.fillStyle = "rgba(234, 179, 8, 0.94)";
+      ctx.fillRect(a.x, a.y - 12, boxW, 22);
+      ctx.fillStyle = "#090a0f";
+      ctx.fillText(txt, a.x + 8, a.y + 3);
+      ctx.restore();
+
+      if (showHandles) drawAnchorCircle(ctx, a.x, a.y, "#facc15");
     } else if (item.type === "longshort") {
       const a = chartPointToPixel(item.p1);
       const b = chartPointToPixel(item.p2);
-      const slPx = chartPointToPixel({ logical: item.p2.logical, time: item.p2.time, rightOffsetBars: item.p2.rightOffsetBars, price: item.slPrice });
+      const slPx = chartPointToPixel({
+        logical: item.p2.logical,
+        time: item.p2.time,
+        rightOffsetBars: item.p2.rightOffsetBars,
+        price: item.slPrice,
+      });
       if (!a || !b || !slPx) continue;
-      const boxW = Math.max(85, Math.abs(b.x - a.x));
+      const boxW = Math.max(95, Math.abs(b.x - a.x));
       const tpTop = Math.min(a.y, b.y);
-      const tpH = Math.max(16, Math.abs(a.y - b.y));
+      const tpH = Math.max(18, Math.abs(a.y - b.y));
       const slTop = Math.min(a.y, slPx.y);
-      const slH = Math.max(14, Math.abs(slPx.y - a.y));
-      html += `
-        <rect x="${a.x}" y="${tpTop}" width="${boxW}" height="${tpH}" fill="rgba(16,185,129,0.22)" stroke="#10b981" stroke-width="1.2" />
-        <rect x="${a.x}" y="${slTop}" width="${boxW}" height="${slH}" fill="rgba(244,63,94,0.22)" stroke="#f43f5e" stroke-width="1.2" />
-        <text x="${a.x + 6}" y="${tpTop + 13}" fill="#34d399" font-size="10" font-weight="800">Target Untung (RR 1:2)</text>
-        <text x="${a.x + 6}" y="${slTop + 12}" fill="#fb7185" font-size="10" font-weight="800">Batas Rugi</text>
-      `;
+      const slH = Math.max(16, Math.abs(slPx.y - a.y));
+
+      ctx.save();
+      ctx.fillStyle = "rgba(16, 185, 129, 0.22)";
+      ctx.fillRect(a.x, tpTop, boxW, tpH);
+      ctx.strokeStyle = "#10b981";
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(a.x, tpTop, boxW, tpH);
+
+      ctx.fillStyle = "rgba(244, 63, 94, 0.22)";
+      ctx.fillRect(a.x, slTop, boxW, slH);
+      ctx.strokeStyle = "#f43f5e";
+      ctx.strokeRect(a.x, slTop, boxW, slH);
+
+      ctx.font = "800 10px 'Plus Jakarta Sans', sans-serif";
+      ctx.fillStyle = "#34d399";
+      ctx.fillText("Target Untung (RR 1:2)", a.x + 6, tpTop + 13);
+      ctx.fillStyle = "#fb7185";
+      ctx.fillText("Batas Rugi", a.x + 6, slTop + 12);
+      ctx.restore();
+
+      if (showHandles) {
+        drawAnchorCircle(ctx, a.x, a.y, "#10b981");
+        drawAnchorCircle(ctx, b.x, b.y, "#10b981");
+      }
     } else if (item.type === "measure") {
       const a = chartPointToPixel(item.p1);
       const b = chartPointToPixel(item.p2);
@@ -688,17 +920,30 @@ function renderAllChartDrawingsSvg() {
       const yMin = Math.min(a.y, b.y);
       const wBox = Math.max(10, Math.abs(b.x - a.x));
       const hBox = Math.max(10, Math.abs(b.y - a.y));
-      html += `
-        <rect x="${xMin}" y="${yMin}" width="${wBox}" height="${hBox}" fill="${isUp ? "rgba(16,185,129,0.16)" : "rgba(244,63,94,0.16)"}" stroke="${isUp ? "#10b981" : "#f43f5e"}" stroke-width="1.4" />
-        <rect x="${xMin}" y="${Math.max(4, yMin - 22)}" width="136" height="19" rx="5" fill="${isUp ? "#059669" : "#e11d48"}" />
-        <text x="${xMin + 6}" y="${Math.max(17, yMin - 9)}" fill="#ffffff" font-size="10" font-family="JetBrains Mono, monospace" font-weight="700">${isUp ? "+" : ""}${pct.toFixed(2)}% • ${bars} lilin</text>
-        <circle ${handleClass} data-draw-idx="${idx}" data-point-key="p1" cx="${a.x}" cy="${a.y}" r="5.5" fill="#ffffff" stroke="#090a0f" stroke-width="1.5" />
-        <circle ${handleClass} data-draw-idx="${idx}" data-point-key="p2" cx="${b.x}" cy="${b.y}" r="5.5" fill="#ffffff" stroke="#090a0f" stroke-width="1.5" />
-      `;
+
+      ctx.save();
+      ctx.fillStyle = isUp ? "rgba(16, 185, 129, 0.16)" : "rgba(244, 63, 94, 0.16)";
+      ctx.fillRect(xMin, yMin, wBox, hBox);
+      ctx.strokeStyle = isUp ? "#10b981" : "#f43f5e";
+      ctx.lineWidth = 1.4;
+      ctx.strokeRect(xMin, yMin, wBox, hBox);
+
+      const pillY = Math.max(4, yMin - 22);
+      ctx.fillStyle = isUp ? "#059669" : "#e11d48";
+      ctx.fillRect(xMin, pillY, 142, 19);
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "700 10px 'JetBrains Mono', monospace";
+      ctx.fillText(`${isUp ? "+" : ""}${pct.toFixed(2)}% • ${bars} lilin`, xMin + 6, pillY + 13);
+      ctx.restore();
+
+      if (showHandles) {
+        drawAnchorCircle(ctx, a.x, a.y, "#ffffff");
+        drawAnchorCircle(ctx, b.x, b.y, "#ffffff");
+      }
     }
   }
 
-  // Pratinjau garis langsung saat user menarik garis tren / fib / penggaris
+  // Pratinjau tarikan langsung saat menggambar garis tren / fib / penggaris
   const pending = window.chartToolsState.pendingPoints;
   const hover = window.chartToolsState.hoverPoint;
   const activeTool = window.chartToolsState.activeTool;
@@ -707,38 +952,62 @@ function renderAllChartDrawingsSvg() {
     const a = chartPointToPixel(pending[0]);
     const b = hover ? chartPointToPixel(hover) : null;
     if (a && b) {
+      ctx.save();
+      ctx.setLineDash([5, 3]);
       if (activeTool === "trendline") {
-        html += `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="#3b82f6" stroke-width="2.5" stroke-dasharray="5,3" />`;
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.strokeStyle = "#3b82f6";
+        ctx.lineWidth = 2.6;
+        ctx.stroke();
       } else if (activeTool === "fib") {
         const xStart = Math.min(a.x, b.x);
-        const xEnd = Math.max(a.x, b.x, xStart + 100);
+        const xEnd = Math.max(a.x, b.x, xStart + 110);
+        ctx.strokeStyle = "#facc15";
+        ctx.lineWidth = 1.3;
         for (const r of [0, 0.382, 0.5, 0.618, 1]) {
           const yLv = a.y + (b.y - a.y) * r;
-          html += `<line x1="${xStart}" y1="${yLv}" x2="${xEnd}" y2="${yLv}" stroke="#facc15" stroke-width="1.2" stroke-dasharray="4,3" />`;
+          ctx.beginPath();
+          ctx.moveTo(xStart, yLv);
+          ctx.lineTo(xEnd, yLv);
+          ctx.stroke();
         }
       } else if (activeTool === "measure") {
         const xMin = Math.min(a.x, b.x);
         const yMin = Math.min(a.y, b.y);
-        html += `<rect x="${xMin}" y="${yMin}" width="${Math.max(4, Math.abs(b.x - a.x))}" height="${Math.max(4, Math.abs(b.y - a.y))}" fill="rgba(56,189,248,0.16)" stroke="#38bdf8" stroke-width="1.4" stroke-dasharray="4,3" />`;
+        const wBox = Math.max(4, Math.abs(b.x - a.x));
+        const hBox = Math.max(4, Math.abs(b.y - a.y));
+        ctx.fillStyle = "rgba(56, 189, 248, 0.16)";
+        ctx.fillRect(xMin, yMin, wBox, hBox);
+        ctx.strokeStyle = "#38bdf8";
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(xMin, yMin, wBox, hBox);
       }
-      html += `<circle cx="${b.x}" cy="${b.y}" r="6" fill="#3b82f6" stroke="#ffffff" stroke-width="2" />`;
+      ctx.restore();
+      drawAnchorCircle(ctx, b.x, b.y, "#3b82f6");
     }
-    if (a) {
-      html += `<circle cx="${a.x}" cy="${a.y}" r="6" fill="#3b82f6" stroke="#ffffff" stroke-width="2" />`;
-    }
+    if (a) drawAnchorCircle(ctx, a.x, a.y, "#3b82f6");
   }
 
-  // Pratinjau kuas saat sedang digores
+  // Pratinjau kuas bebas saat sedang digores
   if (window.chartToolsState.activeBrushPoints?.length > 1) {
     const pts = window.chartToolsState.activeBrushPoints.map(chartPointToPixel).filter(Boolean);
     if (pts.length > 1) {
-      const dStr = pts.map((p, i) => `${i === 0 ? "M" : "L"}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
-      html += `<path d="${dStr}" fill="none" stroke="#facc15" stroke-width="2.2" stroke-linecap="round" />`;
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y);
+      for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+      ctx.strokeStyle = "#facc15";
+      ctx.lineWidth = 2.4;
+      ctx.lineCap = "round";
+      ctx.stroke();
+      ctx.restore();
     }
   }
-
-  svg.innerHTML = html;
 }
+
+window.renderAllChartDrawingsSvg = scheduleDrawingsRender;
 
 // =========================================================================
 // 5. MODAL fx INDIKATOR & BOLLINGER BANDS (20, 2)
@@ -865,14 +1134,42 @@ function renderFxIndicatorsList() {
     .join("");
 }
 
+// Delegasi klik global agar tombol bilah kiri selalu merespons meskipun DOM di-render ulang
+document.addEventListener("click", (e) => {
+  const toolBtn = e.target.closest ? e.target.closest(".draw-tool-btn[data-draw-tool]") : null;
+  if (toolBtn) {
+    e.preventDefault();
+    window.setActiveDrawTool(toolBtn.dataset.drawTool);
+    return;
+  }
+  const actBtn = e.target.closest ? e.target.closest(".draw-tool-btn[data-draw-action]") : null;
+  if (actBtn) {
+    e.preventDefault();
+    const act = actBtn.dataset.drawAction;
+    if (act === "zoom") window.zoomInChartCanvas();
+    else if (act === "magnet") window.toggleMagnetSnap(actBtn);
+    else if (act === "lock") window.toggleLockDrawings(actBtn);
+    else if (act === "hide") window.toggleHideDrawings(actBtn);
+    else if (act === "clear") window.clearAllChartDrawings();
+  }
+});
+
 window.initChartDrawingAndIndicators = function () {
-  attachSvgDrawingPointerEvents();
+  attachCanvasDrawingEvents();
   loadDrawingsForCurrentSymbol();
 
-  if (typeof chart !== "undefined" && chart) {
+  if (typeof chart !== "undefined" && chart && !chart._drawRangeSubscribed) {
+    chart._drawRangeSubscribed = true;
     chart.timeScale().subscribeVisibleLogicalRangeChange(() => {
-      requestAnimationFrame(renderAllChartDrawingsSvg);
+      scheduleDrawingsRender();
     });
   }
-  setInterval(renderAllChartDrawingsSvg, 350);
+  if (!window._drawRenderTimer) {
+    window._drawRenderTimer = setInterval(scheduleDrawingsRender, 300);
+  }
 };
+
+window.addEventListener("DOMContentLoaded", () => {
+  attachCanvasDrawingEvents();
+  scheduleDrawingsRender();
+});

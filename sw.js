@@ -1,4 +1,4 @@
-const CACHE_NAME = "radarai-v48-full-appjs-syntax-fixed";
+const CACHE_NAME = "radarai-v49-canvas-60fps-drawing-tools";
 const ASSETS = [
   "/",
   "/index.html",
