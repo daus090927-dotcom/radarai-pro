@@ -1,8 +1,7 @@
-
 {
-  "name": "RadarAI — Saham, Trading 1s & Analisa ML",
+  "name": "RadarAI — Analisa Grafik Saham, Forex, Emas & Kripto",
   "short_name": "RadarAI",
-  "description": "Aplikasi analisa pasar real-time saham perusahaan IDX & US, trading Emas/Forex/Kripto lilin 1 detik, Prediksi Machine Learning, dan Pusat Informasi 5 Pilar.",
+  "description": "Alat bantu baca grafik pasar saham IDX & US, Forex, Emas (proxy PAXG/USDT), dan Kripto lengkap dengan indikator teknikal, simulasi statistik historis, dan manajemen risiko.",
   "id": "/",
   "start_url": "/",
   "scope": "/",
@@ -34,16 +33,16 @@
   ],
   "shortcuts": [
     {
-      "name": "Buka Chart Live 1s",
-      "short_name": "Chart 1s",
-      "description": "Buka grafik lilin 1 detik dan proyeksi Machine Learning",
+      "name": "Buka Chart",
+      "short_name": "Chart",
+      "description": "Buka grafik harga, indikator teknikal, dan proyeksi statistik",
       "url": "/?tab=chart",
       "icons": [{ "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     },
     {
-      "name": "Pasar Saham & Kripto",
+      "name": "Pasar & Watchlist",
       "short_name": "Pasar",
-      "description": "Lihat harga 35 saham perusahaan dan aset trading",
+      "description": "Daftar pantau saham, forex, emas proxy, indeks, dan kripto",
       "url": "/?tab=pasar",
       "icons": [{ "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     }

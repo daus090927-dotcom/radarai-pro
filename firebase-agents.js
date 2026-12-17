@@ -1,6 +1,6 @@
 // =========================================================
-// FIREBASE-AGENTS.JS — Cloud Sync Hemat Kuota, Google Login
-// + Nama Panggilan Kustom per UID, Leaderboard & Gemini AI
+// FIREBASE-AGENTS.JS — Cloud Sync Hemat Kuota, Google Login,
+// Sinkron Akademi, Leaderboard Jujur & AI Fallback Transparan
 // =========================================================
 
 const firebaseConfig = {
@@ -19,12 +19,12 @@ const USER_NAME_STORAGE_KEY = "radarai_user_display_name_v2";
 const USER_OWNER_UID_KEY = "radarai_user_data_owner_uid";
 const NICKNAME_STORAGE_PREFIX = "radarai_nickname_";
 const USER_CLOUD_TS_PREFIX = "radarai_user_cloud_ts_v1_";
-const LEADERBOARD_CACHE_KEY = "radarai_leaderboard_cache_v1";
-const LEADERBOARD_SIG_KEY = "radarai_leaderboard_sig_v1";
+const LEADERBOARD_CACHE_KEY = "radarai_leaderboard_cache_v2";
+const LEADERBOARD_SIG_KEY = "radarai_leaderboard_sig_v2";
 
-const USER_CLOUD_TTL_MS = 5 * 60 * 1000;   // Cache data user 5 menit per UID
-const LEADERBOARD_TTL_MS = 15 * 60 * 1000; // Cache papan peringkat 15 menit
-const MAX_TRADE_HISTORY = 100;             // Batasi ukuran riwayat di cloud
+const USER_CLOUD_TTL_MS = 5 * 60 * 1000;
+const LEADERBOARD_TTL_MS = 15 * 60 * 1000;
+const MAX_TRADE_HISTORY = 100;
 
 let fbAuth = null;
 let fbDb = null;
@@ -209,10 +209,8 @@ function submitNicknameAfterGoogle(e) {
   safeLocalSet(getNicknameStorageKey(currentUser.uid), nick);
   safeLocalSet(USER_NAME_STORAGE_KEY, nick);
 
-  // Kirim hanya field nickname via .update() agar hemat kuota tulis Firebase
   pushToFirebaseCloud({ nickname: nick });
 
-  // Jika pengguna sudah punya riwayat latihan, perbarui nama di leaderboard
   if (Array.isArray(userCloudData.tradeHistory) && userCloudData.tradeHistory.length > 0) {
     publishStatsToLeaderboard();
   }
@@ -267,10 +265,12 @@ function initFirebaseService() {
       if (user) {
         const lastOwner = safeLocalGet(USER_OWNER_UID_KEY);
         if (lastOwner && lastOwner !== user.uid) {
-          // Reset data lokal akun sebelumnya agar tidak terbawa ke akun baru
           userCloudData = getDefaultUserCloudData();
           saveLocalBackup();
           safeLocalRemove(USER_NAME_STORAGE_KEY);
+          if (typeof window.resetAcademyLocalState === "function") {
+            window.resetAcademyLocalState();
+          }
           activeSyncedUid = null;
         }
 
@@ -283,7 +283,6 @@ function initFirebaseService() {
           const gate = document.getElementById("userLoginGate");
           if (gate) gate.style.display = "none";
         } else {
-          // Tahan sebentar di layar cek cloud agar pengguna lama di perangkat baru tidak langsung diminta isi ulang
           showGoogleLoginStep(true);
         }
 
@@ -316,7 +315,6 @@ function initFirebaseService() {
                 loadDailyGreetingPulse(true);
               }
             } else {
-              // Akun baru / nickname belum pernah disimpan -> munculkan langkah 2 sekali
               showNicknameStep(firstGoogle);
             }
           });
@@ -329,7 +327,6 @@ function initFirebaseService() {
       }
     });
 
-    // Hanya baca leaderboard jika elemen UI leaderboard memang ada di halaman ini
     listenToLeaderboard(false);
   } catch (err) {
     window.__firebaseAuthResolved = true;
@@ -406,6 +403,10 @@ async function logoutUser() {
   safeLocalRemove(USER_OWNER_UID_KEY);
   saveLocalBackup();
 
+  if (typeof window.resetAcademyLocalState === "function") {
+    window.resetAcademyLocalState();
+  }
+
   if (typeof state !== "undefined") {
     state.userName = "";
     if (typeof renderAnalysisUI === "function") renderAnalysisUI();
@@ -424,7 +425,6 @@ async function logoutUser() {
 }
 const logoutGoogle = logoutUser;
 
-// Hemat koneksi & unduhan: pakai .once("value") + cache TTL 5 menit per UID
 function syncFromFirebaseCloud(uid, force = false, onDone = null) {
   if (!fbDb || !uid) {
     if (typeof onDone === "function") onDone(false);
@@ -470,16 +470,20 @@ function syncFromFirebaseCloud(uid, force = false, onDone = null) {
           safeLocalSet(getNicknameStorageKey(uid), userCloudData.nickname);
           safeLocalSet(USER_NAME_STORAGE_KEY, userCloudData.nickname);
         } else {
-          // Kosongkan cache lokal bila akun di cloud memang belum punya nickname
           safeLocalRemove(getNicknameStorageKey(uid));
         }
+
+        if (val.academyWallet && typeof window.hydrateAcademyFromCloud === "function") {
+          window.hydrateAcademyFromCloud(val.academyWallet);
+        }
+
         saveLocalBackup();
       } else {
         if (lastOwner && lastOwner !== uid) {
           userCloudData = getDefaultUserCloudData();
         }
         saveLocalBackup();
-        pushToFirebaseCloud();
+        pushToFirebaseCloud(userCloudData);
       }
 
       safeLocalSet(USER_OWNER_UID_KEY, uid);
@@ -495,7 +499,6 @@ function syncFromFirebaseCloud(uid, force = false, onDone = null) {
     });
 }
 
-// Kirim hanya field yang berubah (patch) via .update() agar hemat kuota tulis
 function pushToFirebaseCloud(patch = null) {
   saveLocalBackup();
   if (!fbDb || !currentUser) return;
@@ -504,7 +507,7 @@ function pushToFirebaseCloud(patch = null) {
   if (patch && typeof patch === "object") {
     userRef.update(patch).catch(() => {});
   } else {
-    userRef.set(userCloudData).catch(() => {});
+    userRef.update(userCloudData).catch(() => {});
   }
   safeLocalSet(USER_OWNER_UID_KEY, currentUser.uid);
   safeLocalSet(`${USER_CLOUD_TS_PREFIX}${currentUser.uid}`, String(Date.now()));
@@ -521,7 +524,6 @@ function publishStatsToLeaderboard() {
   const displayName = (getEffectiveDisplayName(currentUser) || "Trader RadarAI").slice(0, 28);
   const signature = `${currentUser.uid}|${displayName}|${winRate}|${history.length}|${Math.round(netProfitIDR)}`;
 
-  // Hindari penulisan ulang identik ke Firebase
   if (safeLocalGet(LEADERBOARD_SIG_KEY) === signature) return;
 
   fbDb
@@ -539,7 +541,6 @@ function publishStatsToLeaderboard() {
     .catch(() => {});
 }
 
-// Ganti .on("value") menjadi .once("value") + cache 15 menit + orderByChild("winRate") sesuai .indexOn Rules
 function listenToLeaderboard(force = false) {
   if (!fbDb) return;
 
@@ -566,10 +567,14 @@ function listenToLeaderboard(force = false) {
     .once("value")
     .then((snap) => {
       const raw = snap.val();
-      if (!raw) return;
+      if (!raw) {
+        communityLeaderboard = [];
+        updatePaperPortfolioUI();
+        return;
+      }
       communityLeaderboard = Object.values(raw)
-        .filter((u) => u && u.totalTrades > 0)
-        .sort((a, b) => b.winRate - a.winRate || b.netProfitIDR - a.netProfitIDR)
+        .filter((u) => u && Number(u.totalTrades) > 0)
+        .sort((a, b) => Number(b.winRate) - Number(a.winRate) || Number(b.netProfitIDR) - Number(a.netProfitIDR))
         .slice(0, 5);
       try {
         safeLocalSet(
@@ -590,11 +595,8 @@ function toggleFavoriteAsset() {
   const sym = state.symbol;
   const idx = userCloudData.favorites.indexOf(sym);
 
-  if (idx >= 0) {
-    userCloudData.favorites.splice(idx, 1);
-  } else {
-    userCloudData.favorites.push(sym);
-  }
+  if (idx >= 0) userCloudData.favorites.splice(idx, 1);
+  else userCloudData.favorites.push(sym);
 
   pushToFirebaseCloud({ favorites: userCloudData.favorites });
   updateFavoriteButtonUI();
@@ -634,10 +636,12 @@ function renderFavoritesList() {
         return;
       }
       const isCrypto = sym.endsWith("USDT");
-      const isIdr = sym.endsWith(".JK") || sym === "^JKSE" || sym === "USDIDR=X";
-      const isJpy = sym === "USDJPY=X";
+      const isIdr = sym.endsWith(".JK") || sym === "^JKSE" || sym.includes("IDR");
+      const isFx = sym.endsWith("=X");
+      const fxQuote = isFx && cleanLabel.length === 6 ? cleanLabel.slice(3, 6) : "USD";
+      const cur = isIdr ? "IDR" : isFx ? fxQuote : "USD";
       if (typeof switchToAsset === "function") {
-        switchToAsset(sym, cleanLabel, !isCrypto, isIdr ? "IDR" : isJpy ? "JPY" : "USD");
+        switchToAsset(sym, cleanLabel, !isCrypto, cur);
       }
     };
     container.appendChild(chip);
@@ -645,7 +649,7 @@ function renderFavoritesList() {
 }
 
 // =========================================================
-// JURNAL WIN RATE & LEADERBOARD KOMUNITAS
+// LEADERBOARD LATIHAN (JUJUR — TANPA DATA CONTOH/KARANGAN)
 // =========================================================
 function updatePaperPortfolioUI() {
   const posEl = document.getElementById("paperPositionText") || document.getElementById("virtualPositionsList");
@@ -667,23 +671,28 @@ function renderLeaderboardCard(anchorEl) {
     anchorEl.parentNode.appendChild(lbBox);
   }
 
-  const fallbackRows = [
-    { name: "Daus (Founder)", winRate: 78, totalTrades: 14, netProfitIDR: 1450000 },
-    { name: "Rizky Trader", winRate: 71, totalTrades: 11, netProfitIDR: 920000 },
-    { name: "Nadia Invest", winRate: 67, totalTrades: 9, netProfitIDR: 640000 }
-  ];
+  const header = `
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+      <strong style="color:#ffd54f;font-size:12px;">🏆 Papan Peringkat Latihan</strong>
+      <span style="font-size:10px;opacity:0.75;">Data Paper Trade (Mandiri)</span>
+    </div>
+  `;
 
-  const rows = communityLeaderboard.length > 0 ? communityLeaderboard : fallbackRows;
+  if (!communityLeaderboard.length) {
+    lbBox.innerHTML =
+      header +
+      `<div style="font-size:11px;color:#94a3b8;line-height:1.45;">
+        Belum ada catatan latihan komunitas di database. Tidak ada profil contoh atau angka profit buatan yang ditampilkan.
+      </div>`;
+    return;
+  }
 
   lbBox.innerHTML =
-    `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-      <strong style="color:#ffd54f;font-size:12px;">🏆 Papan Peringkat Latihan (Top Win Rate)</strong>
-      <span style="font-size:10px;opacity:0.7;">Komunitas RadarAI</span>
-    </div>` +
-    rows
+    header +
+    communityLeaderboard
       .map((r, i) => {
         const medal = i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : `#${i + 1}`;
-        const isPos = (r.netProfitIDR || 0) >= 0;
+        const isPos = (Number(r.netProfitIDR) || 0) >= 0;
         const safeName = safeEscapeHtml(r.name || "Trader");
         const safeTrades = Number(r.totalTrades) || 0;
         const safeWr = Number(r.winRate) || 0;
@@ -692,7 +701,7 @@ function renderLeaderboardCard(anchorEl) {
             <span>${medal} <strong>${safeName}</strong> <small style="opacity:0.65;">(${safeTrades}x)</small></span>
             <span>
               <strong style="color:#00d2ff;">${safeWr}%</strong> •
-              <span style="color:${isPos ? "#00e676" : "#ff3d57"};">${isPos ? "+" : ""}Rp ${Math.round(r.netProfitIDR || 0).toLocaleString("id-ID")}</span>
+              <span style="color:${isPos ? "#00e676" : "#ff3d57"};">${isPos ? "+" : ""}Rp ${Math.round(Number(r.netProfitIDR) || 0).toLocaleString("id-ID")}</span>
             </span>
           </div>
         `;
@@ -701,7 +710,7 @@ function renderLeaderboardCard(anchorEl) {
 }
 
 // =========================================================
-// KARYAWAN AI (4 SPESIALIS) & OTAK GEMINI AI ASLI (/api/ai-analyst)
+// RINGKASAN 4 INDIKATOR LOKAL & ENDPOINT AI (/api/ai-analyst)
 // =========================================================
 function updateAIWorkforce(assetInfo, analysis, candles = []) {
   const box =
@@ -712,56 +721,64 @@ function updateAIWorkforce(assetInfo, analysis, candles = []) {
   if (!box || !analysis) return;
 
   const safeAssetName = safeEscapeHtml(assetInfo?.name || "Aset");
+  const isOneSec = typeof state !== "undefined" && state.timeframe === "1s";
+  const resistanceTxt = safeEscapeHtml(analysis.resistanceFormatted || "-");
+  const supportTxt = safeEscapeHtml(analysis.supportFormatted || "-");
+  const hasRealVolume = candles.length >= 3 && candles.slice(-20).filter((c) => Number(c.volume) > 0).length >= 3;
 
-  let volumeNote = "Volume transaksi berjalan normal.";
-  if (candles.length >= 10) {
-    const vols = candles.map((c) => c.volume || 0);
-    const avgVol = vols.slice(-10, -1).reduce((a, b) => a + b, 0) / 9;
+  let volumeNote = "Volume transaksi tidak tersedia dari feed data (umum pada Forex OTC).";
+  if (hasRealVolume && candles.length >= 10) {
+    const vols = candles.map((c) => Math.max(0, Number(c.volume) || 0));
+    const hist = vols.slice(-10, -1).filter((v) => v > 0);
+    const avgVol = hist.length ? hist.reduce((a, b) => a + b, 0) / hist.length : 0;
     const lastVol = vols[vols.length - 1];
     if (avgVol > 0 && lastVol > avgVol * 1.25) {
-      volumeNote = "Lonjakan transaksi besar terdeteksi! Pembeli/bandar besar mulai masuk.";
+      volumeNote = "Volume transaksi berada di atas rata-rata 9 lilin terakhir.";
     } else if (avgVol > 0 && lastVol < avgVol * 0.6) {
-      volumeNote = "Transaksi sedang sepi, pasar menunggu pemicu berita baru.";
+      volumeNote = "Volume transaksi relatif lebih sepi dibanding rata-rata 9 lilin terakhir.";
+    } else {
+      volumeNote = "Volume transaksi berada di kisaran normal.";
     }
   }
 
   const agents = [
     {
-      role: "🧭 Pemburu Tren (Arah Pasar)",
-      badge: analysis.ema9 > analysis.ema21 ? "NAIK" : "TERTEKAN",
-      color: analysis.ema9 > analysis.ema21 ? "#00e676" : "#ff3d57",
+      role: "🧭 Arah Tren (EMA 9 / 21)",
+      badge: analysis.ema9 > analysis.ema21 ? "NAIK" : analysis.ema9 < analysis.ema21 ? "TURUN" : "DATAR",
+      color: analysis.ema9 > analysis.ema21 ? "#00e676" : analysis.ema9 < analysis.ema21 ? "#ff3d57" : "#ffd54f",
       msg:
         analysis.ema9 > analysis.ema21
-          ? `Garis tren cepat di atas tren lambat. Dorongan naik aktif menuju ${safeEscapeHtml(analysis.riseLevel)}.`
-          : `Harga masih di bawah rata-rata tren. Tunggu pantulan aman sekitar ${safeEscapeHtml(analysis.riseLevel)}.`
+          ? `EMA 9 berada di atas EMA 21. Area resistance terdekat di ${resistanceTxt}.`
+          : `EMA 9 berada di bawah EMA 21. Area support terdekat di ${supportTxt}.`
     },
     {
-      role: "🐋 Detektif Volume (Arus Uang)",
-      badge: "AKTIF",
-      color: "#00d2ff",
+      role: "📊 Aktivitas Volume",
+      badge: hasRealVolume ? "TERSEDIA" : "OTC (N/A)",
+      color: hasRealVolume ? "#00d2ff" : "#94a3b8",
       msg: volumeNote
     },
     {
-      role: "🛡️ Penjaga Risiko (Keamanan)",
+      role: "🛡️ Risiko & Momentum",
       badge: `RSI ${safeEscapeHtml(analysis.rsi)}`,
-      color: parseFloat(analysis.rsi) > 70 ? "#ffd54f" : "#00e676",
+      color: parseFloat(analysis.rsi) >= 70 || parseFloat(analysis.rsi) <= 30 ? "#ffd54f" : "#00e676",
       msg:
-        parseFloat(analysis.rsi) > 70
-          ? `Harga sudah terlalu panas (jenuh beli). Rawan turun koreksi bila harga turun ke ${safeEscapeHtml(analysis.dropLevel)}.`
-          : parseFloat(analysis.rsi) < 35
-          ? `Harga sudah diskon dalam (jenuh jual). Area pantulan dekat lantai aman.`
-          : `Tenaga pasar seimbang. Batas rugi aman di -${safeEscapeHtml(analysis.slPercent)}%.`
+        parseFloat(analysis.rsi) >= 70
+          ? `RSI di area jenuh beli (≥70), rawan koreksi. Support acuan di ${supportTxt}.`
+          : parseFloat(analysis.rsi) <= 30
+          ? `RSI di area jenuh jual (≤30), rawan pantulan balik jangka pendek.`
+          : `RSI di area netral. Jarak SL rencana sekitar -${safeEscapeHtml(analysis.slPercent)}%.`
     },
     {
-      role: "🎯 Manajer Keputusan (Kesimpulan)",
-      badge: `SKOR ${safeEscapeHtml(analysis.score)}%`,
-      color: analysis.score >= 65 ? "#00e676" : analysis.score <= 40 ? "#ff3d57" : "#ffd54f",
-      msg:
-        analysis.score >= 65
-          ? `Rekomendasi: LAYAK PANTAU BELI bertahap dengan target untung +${safeEscapeHtml(analysis.tpPercent)}%.`
-          : analysis.score <= 40
-          ? `Rekomendasi: TAHAN DULU (Wait & See), jangan buru-buru masuk saat tekanan jual kuat.`
-          : `Rekomendasi: PANTAU NETRAL, tunggu harga menembus atap target sebelum masuk penuh.`
+      role: "🎯 Ringkasan Syarat",
+      badge: isOneSec ? "VISUAL 1s" : `${safeEscapeHtml(analysis.score)}%`,
+      color: isOneSec ? "#ffd54f" : analysis.action === "BUY" ? "#00e676" : analysis.action === "SELL" ? "#ff3d57" : "#ffd54f",
+      msg: isOneSec
+        ? `Timeframe 1s terlalu bising untuk sinyal transaksi. Pindah ke minimal 1m/15m.`
+        : analysis.action === "BUY"
+        ? `Syarat terukur terpenuhi untuk skenario BUY (bukan jaminan hasil).`
+        : analysis.action === "SELL"
+        ? `Tekanan turun memenuhi syarat terukur (untuk saham IDX, hindari beli/evaluasi profit).`
+        : `Lebih aman menunggu (WAIT) sampai syarat teknikal dan R:R bersih selaras.`
     }
   ];
 
@@ -780,21 +797,21 @@ function updateAIWorkforce(assetInfo, analysis, candles = []) {
       .join("") +
     `
     <div style="margin-top:10px;padding:10px;border-radius:12px;background:rgba(0,210,255,0.07);border:1px solid rgba(0,210,255,0.25);">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-        <span style="font-size:12px;font-weight:700;color:#00d2ff;">🧠 Gemini AI Analyst (${safeAssetName})</span>
-        <span id="aiQuotaBadge" style="font-size:10px;padding:2px 6px;border-radius:6px;background:rgba(0,230,118,0.15);color:#00e676;">Kuota 15/hari</span>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:6px;">
+        <span style="font-size:12px;font-weight:700;color:#00d2ff;">🧠 Analis AI (${safeAssetName})</span>
+        <span id="aiQuotaBadge" style="font-size:10px;padding:2px 6px;border-radius:6px;background:rgba(0,230,118,0.15);color:#00e676;">Batas 10–120/jam</span>
       </div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
         <button type="button" onclick="askCompanionAI('beli')" style="font-size:11px;padding:4px 8px;border-radius:8px;border:1px solid rgba(255,255,255,0.15);background:rgba(15,23,42,0.8);color:#fff;cursor:pointer;">Kapan waktu beli?</button>
         <button type="button" onclick="askCompanionAI('target')" style="font-size:11px;padding:4px 8px;border-radius:8px;border:1px solid rgba(255,255,255,0.15);background:rgba(15,23,42,0.8);color:#fff;cursor:pointer;">Target & batas rugi?</button>
-        <button type="button" onclick="askCompanionAI('aman')" style="font-size:11px;padding:4px 8px;border-radius:8px;border:1px solid rgba(255,255,255,0.15);background:rgba(15,23,42,0.8);color:#fff;cursor:pointer;">Aman atau bahaya?</button>
+        <button type="button" onclick="askCompanionAI('aman')" style="font-size:11px;padding:4px 8px;border-radius:8px;border:1px solid rgba(255,255,255,0.15);background:rgba(15,23,42,0.8);color:#fff;cursor:pointer;">Aman atau risiko?</button>
       </div>
       <form onsubmit="askCustomCompanionAI(event)" style="display:flex;gap:6px;margin-bottom:8px;">
-        <input type="text" id="customAiQuestionInput" placeholder="Tanya bebas ke Gemini AI soal ${safeAssetName}..." style="flex:1;padding:6px 9px;border-radius:8px;border:1px solid rgba(255,255,255,0.18);background:rgba(15,23,42,0.9);color:#fff;font-size:11.5px;" />
+        <input type="text" id="customAiQuestionInput" placeholder="Tanya soal ${safeAssetName}..." style="flex:1;padding:6px 9px;border-radius:8px;border:1px solid rgba(255,255,255,0.18);background:rgba(15,23,42,0.9);color:#fff;font-size:11.5px;" />
         <button type="submit" style="padding:6px 11px;border-radius:8px;border:none;background:#00d2ff;color:#06121e;font-weight:700;font-size:11.5px;cursor:pointer;">Tanya</button>
       </form>
       <div id="assistantReplyBox" style="font-size:12px;line-height:1.45;color:#e2e8f0;">
-        Klik tombol cepat atau ketik pertanyaan bebasmu untuk dianalisis langsung oleh Gemini AI!
+        Klik tombol cepat atau ketik pertanyaan. Bila API AI sedang nonaktif, label Fallback Lokal akan ditampilkan secara terbuka.
       </div>
     </div>`;
 }
@@ -803,13 +820,12 @@ function askCompanionAI(topic) {
   if (typeof state === "undefined" || !state.analysis) return;
 
   const promptMap = {
-    beli: `Apakah sekarang waktu yang tepat untuk beli ${state.assetName} atau sebaiknya menunggu?`,
-    target: `Berapa target profit realistis dan batas stop loss aman untuk ${state.assetName} saat ini?`,
-    aman: `Bagaimana tingkat keamanan dan risiko ${state.assetName} berdasarkan RSI dan tren hari ini?`
+    beli: `Apakah kondisi ${state.assetName} saat ini layak entry atau lebih aman menunggu?`,
+    target: `Berapa acuan target dan batas stop loss objektif untuk ${state.assetName} saat ini?`,
+    aman: `Apa risiko utama ${state.assetName} berdasarkan RSI dan struktur tren saat ini?`
   };
 
-  const question = promptMap[topic] || promptMap.aman;
-  queryGeminiAnalyst(question, topic);
+  queryGeminiAnalyst(promptMap[topic] || promptMap.aman, topic);
 }
 
 function askCustomCompanionAI(e) {
@@ -824,13 +840,27 @@ function askCustomCompanionAI(e) {
 
 function buildCompactAnalysisSummary(a) {
   if (!a || typeof a !== "object") return null;
-  const compact = {};
-  for (const [k, v] of Object.entries(a)) {
-    if (v === null || typeof v === "string" || typeof v === "number" || typeof v === "boolean") {
-      compact[k] = v;
-    }
-  }
-  return compact;
+  const hasVol =
+    typeof state !== "undefined" && typeof state.lastHasVolume === "boolean"
+      ? state.lastHasVolume
+      : Boolean(a.hasRealVolume);
+  return {
+    score: a.score,
+    status: a.status,
+    action: a.action,
+    rsi: a.rsi,
+    ema9: a.ema9,
+    ema21: a.ema21,
+    ema50: a.ema50,
+    atr: a.atr,
+    support: a.support,
+    resistance: a.resistance,
+    supportFormatted: a.supportFormatted,
+    resistanceFormatted: a.resistanceFormatted,
+    rrRatio: a.rrRatio,
+    hasRealVolume: hasVol,
+    hasVolume: hasVol
+  };
 }
 
 async function queryGeminiAnalyst(questionText, fallbackTopic = "custom") {
@@ -841,11 +871,11 @@ async function queryGeminiAnalyst(questionText, fallbackTopic = "custom") {
   const curPrice =
     rawClose > 0
       ? typeof formatAssetPrice === "function"
-        ? formatAssetPrice(rawClose, state.currency)
+        ? formatAssetPrice(rawClose, state.currency, state.symbol)
         : String(rawClose)
       : "-";
 
-  replyBox.innerHTML = `<span style="color:#00d2ff;">⏳ Gemini AI sedang membaca grafik & indikator ${safeEscapeHtml(state.assetName)}...</span>`;
+  replyBox.innerHTML = `<span style="color:#00d2ff;">⏳ Memproses analisis ${safeEscapeHtml(state.assetName)}...</span>`;
 
   try {
     const res = await fetch("/api/ai-analyst", {
@@ -854,66 +884,79 @@ async function queryGeminiAnalyst(questionText, fallbackTopic = "custom") {
       body: JSON.stringify({
         question: questionText,
         userName: state.userName || "Trader",
-        userId: currentUser ? currentUser.uid : null,
         assetName: state.assetName,
         symbol: state.symbol,
+        assetType: state.cat === "crypto" ? "crypto" : "non_crypto",
+        currency: state.currency,
+        isIntradayChange: Boolean(state.lastIsIntradayChange),
         livePrice: curPrice,
-        analysis: buildCompactAnalysisSummary(state.analysis)
+        analysis: buildCompactAnalysisSummary(state.analysis),
+        mlPrediction: window.mlState?.lastPrediction || null
       })
     });
 
     if (res.ok || res.status === 429) {
       const data = await res.json();
-      if (typeof data.remainingQuota === "number") {
+      if (data?.quota && typeof data.quota.limit === "number") {
         const qBadge = document.getElementById("aiQuotaBadge");
-        if (qBadge) qBadge.textContent = `Sisa ${data.remainingQuota}/15`;
+        if (qBadge) {
+          qBadge.textContent = `Batas ${data.quota.tier || "USER"}: ${data.quota.limit}/${data.quota.window || "jam"}`;
+        }
       }
       if (data && data.reply) {
-        deliverAssistantReply(data.reply, res.ok);
+        const models = Array.isArray(data.modelsActive) ? data.modelsActive : [];
+        const isLiveAi =
+          res.ok &&
+          !data.isFallback &&
+          models.length > 0 &&
+          !models.every((m) => /fallback/i.test(String(m)));
+        deliverAssistantReply(data.reply, isLiveAi, models.join(" + "));
         return;
       }
     }
   } catch (e) {}
 
   const localReply = buildLocalFallbackReply(questionText, fallbackTopic, curPrice);
-  deliverAssistantReply(localReply, false);
+  deliverAssistantReply(localReply, false, "");
 }
 
 function buildLocalFallbackReply(questionText, topic, curPrice) {
   const a = state.analysis;
   const nama = state.userName || "Trader";
   const aset = state.assetName;
-  const q = questionText.toLowerCase();
+  const resTxt = a.resistanceFormatted || "-";
+  const supTxt = a.supportFormatted || "-";
+  const q = String(questionText || "").toLowerCase();
 
   if (topic === "beli") {
-    return a.score >= 65
-      ? `Menurut data hari ini ${nama}, ${aset} lagi bagus untuk dicicil beli karena skor peluangnya ${a.score}%. Waktu naiknya diperkirakan aktif menuju ${a.riseLevel}.`
-      : `Saran aku sabar dulu ${nama}, skor ${aset} masih ${a.score}%. Lebih aman tunggu pantulan di sekitar ${a.riseLevel} biar tidak nyangkut.`;
+    return a.action === "BUY"
+      ? `Berdasarkan aturan lokal (${nama}), ${aset} memenuhi syarat skenario BUY terukur (${a.score}%). Tetap cek resistance ${resTxt} dan pasang batas rugi di ${a.slFormatted || supTxt}.`
+      : `Berdasarkan aturan lokal (${nama}), syarat ${aset} masih ${a.score}% (${a.action}). Lebih aman menunggu konfirmasi di sekitar support ${supTxt} atau tembus ${resTxt}.`;
   }
   if (topic === "target") {
-    return `Untuk ${aset}, pasang target ambil untung di kisaran +${a.tpPercent}% dan pasang batas aman rugi di -${a.slPercent}%. Waspada rawan turun bila harga turun ke ${a.dropLevel}.`;
+    return `Acuan lokal ${aset}: Target ~${a.tpFormatted || resTxt} (+${a.tpPercent}%), Stop Loss ~${a.slFormatted || supTxt} (-${a.slPercent}%), RR bersih 1:${a.rrRatio}.`;
   }
   if (q.includes("modal") || q.includes("uang") || q.includes("ribu") || q.includes("juta")) {
-    return `Kalau mau masuk ke ${aset} (harga ${curPrice}), masuk bertahap 30%–50% dulu ya ${nama}, dengan target untung +${a.tpPercent}% dan batas rugi ketat -${a.slPercent}%.`;
+    return `Pada ${aset} (${curPrice}), batasi risiko per transaksi (misal 1% dari modal) dengan jarak SL ${a.slPercent}% — sesuaikan ukuran lot di kalkulator risiko, bukan berdasarkan tebakan.`;
   }
-  return `Untuk ${aset} di harga ${curPrice}, skor peluangnya ${a.score}% (${a.status}) dengan RSI ${a.rsi}. Saran terbaik: ${a.score >= 65 ? "pantau peluang beli bertahap menuju target +" + a.tpPercent + "%" : "tunggu konfirmasi pantulan di sekitar " + a.riseLevel}.`;
+  return `Ringkasan lokal ${aset} (${curPrice}): skor syarat ${a.score}% (${a.status} / ${a.action}), RSI ${a.rsi}, support ${supTxt}, resistance ${resTxt}.`;
 }
 
-function deliverAssistantReply(answer, isGeminiLive = false) {
+function deliverAssistantReply(answer, isLiveAi = false, modelsLabel = "") {
   const replyBox = document.getElementById("assistantReplyBox");
   if (replyBox) {
-    const badge = isGeminiLive
-      ? `<strong style="color:#00e676;">🧠 Gemini AI:</strong>`
-      : `<strong style="color:#00d2ff;">🤖 Asisten AI:</strong>`;
+    const labelText = modelsLabel ? safeEscapeHtml(modelsLabel) : "Model AI";
+    const badge = isLiveAi
+      ? `<strong style="color:#00e676;">🧠 ${labelText}:</strong>`
+      : `<strong style="color:#facc15;">⚠️ Fallback Lokal (API AI tidak aktif):</strong>`;
     replyBox.innerHTML = `${badge} <span style="white-space:pre-line;">${safeEscapeHtml(answer)}</span>`;
   }
-  if (typeof window.speakFullVoiceBriefing === "function" && typeof window.isAutoVoiceBriefEnabled === "function") {
-    if (window.isAutoVoiceBriefEnabled()) window.speakFullVoiceBriefing(answer, true);
-  } else if (typeof autoVoiceEnabled !== "undefined" && autoVoiceEnabled && "speechSynthesis" in window) {
-    window.speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(answer);
-    u.lang = "id-ID";
-    u.rate = 1.03;
-    window.speechSynthesis.speak(u);
+  if (
+    isLiveAi &&
+    typeof window.speakFullVoiceBriefing === "function" &&
+    typeof window.isAutoVoiceBriefEnabled === "function" &&
+    window.isAutoVoiceBriefEnabled()
+  ) {
+    window.speakFullVoiceBriefing(answer, true);
   }
 }

@@ -74,7 +74,7 @@ function db() {
 function cors(req, res, methods = "GET, POST, OPTIONS") {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", methods);
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Admin-Secret");
 
   const method = String(req.method || "").toUpperCase();
   if (method === "OPTIONS") {
@@ -135,17 +135,13 @@ async function getVip(uid) {
   if (!app || !process.env.FIREBASE_DATABASE_URL) return null;
 
   try {
-    // Catatan: sesuaikan path bila api/vip-payment.js menyimpan status VIP di lokasi lain
-    const snap = await admin.database(app).ref(`users/${uid}/vip`).get();
+    const snap = await admin.database(app).ref(`vip_users/${uid}`).get();
     const val = snap.val();
-    if (!val) return null;
-    if (val === true) return { active: true };
-    if (typeof val === "object") {
-      if (val.active === false) return null;
-      const exp = Number(val.expiresAt || val.until || 0);
-      if (exp > 0 && exp <= Date.now()) return null;
-      if (val.active === true || exp > Date.now()) return val;
-    }
+    if (!val || typeof val !== "object") return null;
+    if (val.active === false) return null;
+    const exp = Number(val.expiresAt || val.until || 0);
+    if (exp > 0 && exp <= Date.now()) return null;
+    if (exp > Date.now()) return val;
     return null;
   } catch {
     return null;
