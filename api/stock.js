@@ -1,6 +1,6 @@
 // =========================================================================
-// api/stock.js — Multi-Source Intraday & Daily Feed (Hemat Kuota + Diagnostik)
-// Prioritas Intraday: Twelve Data -> Yahoo -> Forex Daily / Yahoo 1d / Stooq
+// api/stock.js — Multi-Source Intraday & Daily Feed (Hemat Kuota + Jujur)
+// Prioritas Intraday: Twelve Data -> Yahoo -> Fallback Harian (dilabel jelas)
 // Prioritas 1d (Board): Yahoo -> Forex Daily -> Stooq -> Twelve Data
 // =========================================================================
 
@@ -107,11 +107,9 @@ function isIdxMarketOpenWib() {
   const day = wib.getUTCDay();
   const totalMin = wib.getUTCHours() * 60 + wib.getUTCMinutes();
   if (day === 0 || day === 6) return false;
-  // Jumat: umumnya jeda siang ~11:30–14:00 WIB
   if (day === 5) {
     return (totalMin >= 9 * 60 && totalMin <= 11 * 60 + 30) || (totalMin >= 14 * 60 && totalMin <= 16 * 60 + 15);
   }
-  // Senin–Kamis: umumnya jeda siang ~12:00–13:30 WIB
   return (totalMin >= 9 * 60 && totalMin <= 12 * 60) || (totalMin >= 13 * 60 + 30 && totalMin <= 16 * 60 + 15);
 }
 
@@ -121,7 +119,7 @@ function getCacheTtlSec(symbol, normalizedTf, source) {
   if (normalizedTf === "1d") return 120;
   if (normalizedTf === "4h" || normalizedTf === "1h") return 60;
   if (normalizedTf === "15m" || normalizedTf === "30m") return 30;
-  if (source === "Twelve Data Live") return 20; // Naikkan ke 30–60 bila kuota free tier cepat habis
+  if (source === "Twelve Data Live") return 20;
   return 15;
 }
 
@@ -155,7 +153,11 @@ function aggregateFourHour(candles) {
   return Array.from(buckets.values()).sort((a, b) => a.time - b.time);
 }
 
-async function fetchTwelveData(symbol, tdInterval, attempts) {
+function detectHasVolume(candles) {
+  return candles.slice(-20).filter((c) => Number(c.volume) > 0).length >= 3;
+}
+
+async function fetchTwelveData(symbol, tdInterval, isDailyReq, attempts) {
   const apiKey = process.env.TWELVE_DATA_API_KEY;
   if (!apiKey) {
     attempts.push("td:no_key");
@@ -214,7 +216,7 @@ async function fetchTwelveData(symbol, tdInterval, attempts) {
         high: Number.isFinite(h) && h > 0 ? Math.max(h, o, c) : Math.max(o, c),
         low: Number.isFinite(l) && l > 0 ? Math.min(l, o, c) : Math.min(o, c),
         close: c,
-        volume: Number.isFinite(v) ? v : 0,
+        volume: Number.isFinite(v) && v >= 0 ? v : 0,
       });
     }
 
@@ -235,6 +237,8 @@ async function fetchTwelveData(symbol, tdInterval, attempts) {
       currency,
       price: last.close,
       previousClose: prev.close,
+      prevCloseType: isDailyReq ? "daily_close" : "prev_candle",
+      hasVolume: detectHasVolume(trimmed),
       candles: trimmed,
       isDailyFallback: false,
     };
@@ -244,7 +248,7 @@ async function fetchTwelveData(symbol, tdInterval, attempts) {
   }
 }
 
-async function fetchGoldBinance(binanceTf, attempts) {
+async function fetchGoldBinance(binanceTf, isDailyReq, attempts) {
   const hosts = ["https://data-api.binance.vision", "https://api.binance.com"];
   for (const host of hosts) {
     try {
@@ -268,10 +272,12 @@ async function fetchGoldBinance(binanceTf, attempts) {
       const prev = candles[candles.length - 2] || last;
       attempts.push("paxg:ok");
       return {
-        source: "Live Bullion XAU",
+        source: "PAXG/USDT (Proxy Emas)",
         currency: "USD",
         price: last.close,
         previousClose: prev.close,
+        prevCloseType: isDailyReq ? "daily_close" : "prev_candle",
+        hasVolume: detectHasVolume(candles),
         candles,
         isDailyFallback: false,
       };
@@ -281,7 +287,7 @@ async function fetchGoldBinance(binanceTf, attempts) {
   return null;
 }
 
-async function fetchForexLive(symbol, isIntradayReq, attempts) {
+async function fetchForexDailyFallback(symbol, isIntradayReq, attempts) {
   if (!symbol.endsWith("=X")) return null;
   const pair = symbol.replace("=X", "");
   if (!/^[A-Z]{6}$/.test(pair)) return null;
@@ -306,13 +312,14 @@ async function fetchForexLive(symbol, isIntradayReq, attempts) {
         const val = Number(rates[dt]?.[quote]);
         if (!Number.isFinite(val) || val <= 0) continue;
         const open = prevRate || val;
+        // Jujur: Frankfurter hanya punya kurs penutupan harian (tanpa high/low/volume intraday)
         candles.push({
           time: Math.floor(new Date(`${dt}T00:00:00Z`).getTime() / 1000),
           open,
-          high: Math.max(open, val) * 1.001,
-          low: Math.min(open, val) * 0.999,
+          high: Math.max(open, val),
+          low: Math.min(open, val),
           close: val,
-          volume: 1000,
+          volume: 0,
         });
         prevRate = val;
       }
@@ -337,10 +344,12 @@ async function fetchForexLive(symbol, isIntradayReq, attempts) {
       const prev = trimmed[trimmed.length - 2] || trimmed[trimmed.length - 1];
       attempts.push("forex_daily:ok");
       return {
-        source: isIntradayReq ? "Forex Harian (Fallback)" : "Live Forex FX",
+        source: isIntradayReq ? "Kurs Harian (Fallback)" : "Kurs Harian FX",
         currency: quote,
         price: spotPrice,
         previousClose: prev.close,
+        prevCloseType: "daily_close",
+        hasVolume: false,
         candles: trimmed,
         isDailyFallback: isIntradayReq,
       };
@@ -403,10 +412,9 @@ async function fetchYahoo(symbol, yahooInterval, yahooRange, groupBy4, attempts,
       if (trimmed.length >= 3) {
         const last = trimmed[trimmed.length - 1];
         const prev = trimmed[trimmed.length - 2] || last;
-        const previousClose =
-          yahooInterval === "1d" && Number(meta.regularMarketPreviousClose) > 0
-            ? Number(meta.regularMarketPreviousClose)
-            : prev.close;
+        const hasDailyMeta =
+          (yahooInterval === "1d" || isDailyFallback) && Number(meta.regularMarketPreviousClose) > 0;
+        const previousClose = hasDailyMeta ? Number(meta.regularMarketPreviousClose) : prev.close;
 
         attempts.push(`yahoo_${yahooInterval}:ok`);
         return {
@@ -414,6 +422,8 @@ async function fetchYahoo(symbol, yahooInterval, yahooRange, groupBy4, attempts,
           currency: meta.currency || (symbol.endsWith(".JK") || symbol === "^JKSE" ? "IDR" : "USD"),
           price: Number(meta.regularMarketPrice) || last.close,
           previousClose,
+          prevCloseType: hasDailyMeta || yahooInterval === "1d" ? "daily_close" : "prev_candle",
+          hasVolume: detectHasVolume(trimmed),
           candles: trimmed,
           isDailyFallback,
         };
@@ -472,6 +482,8 @@ async function fetchStooq(symbol, isIntradayReq, attempts) {
         currency,
         price: last.close,
         previousClose: prev.close,
+        prevCloseType: "daily_close",
+        hasVolume: detectHasVolume(trimmed),
         candles: trimmed,
         isDailyFallback: isIntradayReq,
       };
@@ -487,23 +499,21 @@ async function resolveMarketFeed(symbol, tfInfo, attempts) {
   const isDailyReq = normalizedTf === "1d";
 
   if (symbol === "GC=F") {
-    const goldFeed = await fetchGoldBinance(binanceTf, attempts);
+    const goldFeed = await fetchGoldBinance(binanceTf, isDailyReq, attempts);
     if (goldFeed) return goldFeed;
   }
 
-  // Untuk data harian (muatan board Pasar), utamakan sumber gratis dulu agar kuota Twelve Data aman untuk chart intraday
   if (isDailyReq) {
     let feed = await fetchYahoo(symbol, "1d", "2y", false, attempts, false);
-    if (!feed && symbol.endsWith("=X")) feed = await fetchForexLive(symbol, false, attempts);
+    if (!feed && symbol.endsWith("=X")) feed = await fetchForexDailyFallback(symbol, false, attempts);
     if (!feed) feed = await fetchStooq(symbol, false, attempts);
-    if (!feed) feed = await fetchTwelveData(symbol, tdInterval, attempts);
+    if (!feed) feed = await fetchTwelveData(symbol, tdInterval, true, attempts);
     return feed;
   }
 
-  // Untuk chart intraday: Twelve Data -> Yahoo intraday -> fallback harian bila keduanya gagal
-  let feed = await fetchTwelveData(symbol, tdInterval, attempts);
+  let feed = await fetchTwelveData(symbol, tdInterval, false, attempts);
   if (!feed) feed = await fetchYahoo(symbol, yahooInterval, yahooRange, groupBy4, attempts, false);
-  if (!feed && symbol.endsWith("=X")) feed = await fetchForexLive(symbol, true, attempts);
+  if (!feed && symbol.endsWith("=X")) feed = await fetchForexDailyFallback(symbol, true, attempts);
   if (!feed) feed = await fetchYahoo(symbol, "1d", "2y", false, attempts, true);
   if (!feed) feed = await fetchStooq(symbol, true, attempts);
   return feed;
@@ -525,7 +535,8 @@ module.exports = async function handler(req, res) {
     const cached = memoryCache.get(cacheKey);
     if (cached && cached.expiresAt > Date.now()) {
       const remSec = Math.max(5, Math.ceil((cached.expiresAt - Date.now()) / 1000));
-      res.setHeader("Cache-Control", `public, s-maxage=${remSec}, stale-while-revalidate=${remSec}`);
+      const swrSec = Math.min(10, remSec);
+      res.setHeader("Cache-Control", `public, s-maxage=${remSec}, stale-while-revalidate=${swrSec}`);
       res.setHeader("X-Radar-Cache", "HIT");
       res.setHeader("X-Radar-Source", cached.payload.source || "cache");
       return res.status(200).json(cached.payload);
@@ -561,14 +572,20 @@ module.exports = async function handler(req, res) {
       });
     }
 
+    const lastBar = feed.candles[feed.candles.length - 1];
     const changePercent =
       feed.previousClose > 0 ? +(((feed.price - feed.previousClose) / feed.previousClose) * 100).toFixed(2) : 0;
 
     const payload = {
       ok: true,
       symbol,
+      interval: tfInfo.normalizedTf,
       source: feed.source,
       isDailyFallback: Boolean(feed.isDailyFallback),
+      hasVolume: Boolean(feed.hasVolume),
+      prevCloseType: feed.prevCloseType || "prev_candle",
+      isIntradayChange: feed.prevCloseType !== "daily_close",
+      lastCandleTime: lastBar?.time || null,
       attempts,
       currency: feed.currency,
       price: feed.price,
@@ -577,13 +594,14 @@ module.exports = async function handler(req, res) {
       changePercent,
       changePct: changePercent,
       candles: feed.candles,
-      data: feed.candles,
+      data: feed.candles, // sementara dipertahankan untuk kompatibilitas app.js saat ini
     };
 
     const ttlSec = getCacheTtlSec(symbol, tfInfo.normalizedTf, feed.source);
     setBoundedCache(cacheKey, payload, ttlSec);
 
-    res.setHeader("Cache-Control", `public, s-maxage=${ttlSec}, stale-while-revalidate=${ttlSec}`);
+    const swrSec = Math.min(10, ttlSec);
+    res.setHeader("Cache-Control", `public, s-maxage=${ttlSec}, stale-while-revalidate=${swrSec}`);
     res.setHeader("X-Radar-Cache", "MISS");
     res.setHeader("X-Radar-Source", feed.source);
     return res.status(200).json(payload);

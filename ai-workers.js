@@ -1,22 +1,55 @@
 /* ==========================================================================
-   RadarAI — ai-workers.js (Silent Autonomous Background Engine)
-   1. Menyamakan Pembuatan Lilin & Jam Candle dengan Server Resmi (UTC+0)
-   2. Memindai Saham Perusahaan & Aset Trading yang Naik Melewati Batas Persen
-   (Berjalan 100% di latar belakang tanpa menampilkan UI pekerja AI ke pengguna)
+   RadarAI — ai-workers.js (Silent Background Sync — Hemat Kuota & Anti-Bentrok)
+   1. Rekonsiliasi lilin >= 1m (TIDAK mencampur 1m ke grafik 1s!)
+   2. Pemindai kenaikan aset latar belakang (batch kecil 3 aset / 45 detik)
    ========================================================================== */
 
 (function () {
   if (window.__radarSilentWorkersStarted) return;
   window.__radarSilentWorkersStarted = true;
 
-  const announcedRisingAssets = new Set();
+  const ANNOUNCED_KEY = "radarai_rising_announced_v2";
   let syncBusy = false;
   let scoutBusy = false;
   let scoutCursor = 0;
 
+  function escWorkerHtml(str) {
+    return String(str ?? "").replace(/[&<>"']/g, (ch) => {
+      const map = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+      return map[ch] || ch;
+    });
+  }
+
+  function loadAnnouncedSet() {
+    try {
+      const arr = JSON.parse(sessionStorage.getItem(ANNOUNCED_KEY) || "[]");
+      return new Set(Array.isArray(arr) ? arr : []);
+    } catch {
+      return new Set();
+    }
+  }
+
+  function saveAnnouncedSet(setObj) {
+    try {
+      sessionStorage.setItem(ANNOUNCED_KEY, JSON.stringify(Array.from(setObj).slice(-40)));
+    } catch {}
+  }
+
+  const announcedRisingAssets = loadAnnouncedSet();
+
   window.__resetRisingScannerCache = function () {
     announcedRisingAssets.clear();
+    saveAnnouncedSet(announcedRisingAssets);
   };
+
+  function isIdxOpenNowWib() {
+    const wib = new Date(Date.now() + 7 * 3600 * 1000);
+    const day = wib.getUTCDay();
+    const min = wib.getUTCHours() * 60 + wib.getUTCMinutes();
+    if (day === 0 || day === 6) return false;
+    if (day === 5) return (min >= 9 * 60 && min <= 11 * 60 + 30) || (min >= 14 * 60 && min <= 16 * 60 + 15);
+    return (min >= 9 * 60 && min <= 12 * 60) || (min >= 13 * 60 + 30 && min <= 16 * 60 + 15);
+  }
 
   function getThresholdForCategory(cat) {
     if (typeof window.getGainAlertThresholds === "function") {
@@ -30,7 +63,7 @@
   }
 
   // ========================================================================
-  // TUGAS 1: MENYAMAKAN GRAFIK & PEMBUATAN LILIN DENGAN SERVER RESMI
+  // TUGAS 1: REKONSILIASI LILIN SERVER (HANYA >= 1m, ANTI-TIMPA 1s)
   // ========================================================================
   async function syncOfficialCandlesWithBroker() {
     if (document.hidden || syncBusy) return;
@@ -38,10 +71,16 @@
       return;
     }
 
-    syncBusy = true;
     const activeSym = state.symbol;
-    const activeTf = state.timeframe;
+    const activeTf = String(state.timeframe || "1m").toLowerCase();
 
+    // Jangan pernah mencampur lilin 1m ke timeframe 1s!
+    if (activeTf === "1s") return;
+
+    // Lewati polling saham IDX saat jam bursa tutup / jeda siang
+    if ((activeSym.endsWith(".JK") || activeSym === "^JKSE") && !isIdxOpenNowWib()) return;
+
+    syncBusy = true;
     try {
       const binancePair = activeSym.endsWith("USDT")
         ? activeSym
@@ -80,21 +119,9 @@
               }
             }
 
-            const latestBar = state.lastCandles[state.lastCandles.length - 1];
             if (chartNeedsFullRefresh && typeof syncAllChartSeriesData === "function") {
               syncAllChartSeriesData(state.lastCandles);
               if (typeof renderChartOverlays === "function") renderChartOverlays(state.lastCandles);
-            }
-
-            if (typeof applyIncomingLiveTick === "function" && latestBar) {
-              applyIncomingLiveTick(
-                latestBar.close,
-                latestBar.time,
-                latestBar.open,
-                latestBar.high,
-                latestBar.low,
-                latestBar.volume
-              );
             }
           }
         }
@@ -106,28 +133,27 @@
       );
       if (res.ok && state.symbol === activeSym && state.timeframe === activeTf) {
         const json = await res.json();
-        const liveP = Number(json?.price || json?.livePrice);
+        const liveP = Number(json?.price || json?.regularMarketPrice);
         const serverCandles = Array.isArray(json?.candles) ? json.candles : [];
 
         if (serverCandles.length >= 2) {
-          const serverLast = serverCandles[serverCandles.length - 1];
-          const localLast = state.lastCandles[state.lastCandles.length - 1];
-
-          if (serverLast.time >= localLast.time) {
-            if (serverLast.time === localLast.time) {
-              state.lastCandles[state.lastCandles.length - 1] = {
-                ...serverLast,
-                close: liveP > 0 ? liveP : serverLast.close,
-              };
-            } else {
-              state.lastCandles.push({
-                ...serverLast,
-                close: liveP > 0 ? liveP : serverLast.close,
-              });
-              if (typeof syncAllChartSeriesData === "function") {
-                syncAllChartSeriesData(state.lastCandles);
+          let updated = false;
+          for (const sc of serverCandles.slice(-3)) {
+            const idx = state.lastCandles.findIndex((item) => item.time === sc.time);
+            if (idx >= 0) {
+              const cur = state.lastCandles[idx];
+              if (cur.close !== sc.close || cur.high !== sc.high || cur.low !== sc.low) {
+                state.lastCandles[idx] = { ...sc };
+                updated = true;
               }
+            } else if (sc.time > state.lastCandles[state.lastCandles.length - 1].time) {
+              state.lastCandles.push({ ...sc });
+              updated = true;
             }
+          }
+          if (updated && typeof syncAllChartSeriesData === "function") {
+            syncAllChartSeriesData(state.lastCandles);
+            if (typeof renderChartOverlays === "function") renderChartOverlays(state.lastCandles);
           }
         }
 
@@ -141,7 +167,7 @@
   }
 
   // ========================================================================
-  // TUGAS 2: PEMINDAI SAHAM PERUSAHAAN & TRADING YANG NAIK DI LATAR BELAKANG
+  // TUGAS 2: PEMINDAI KENAIKAN HARIAN (HEMAT KUOTA & ANTI-KEDIP DOM)
   // ========================================================================
   async function scanRisingStocksAndTradingSilent() {
     if (document.hidden || scoutBusy) return;
@@ -152,34 +178,35 @@
       { symbol: "BBCA.JK", code: "BBCA", label: "Saham Bank BCA", cat: "stock", cur: "IDR" },
       { symbol: "BBRI.JK", code: "BBRI", label: "Saham Bank BRI", cat: "stock", cur: "IDR" },
       { symbol: "BMRI.JK", code: "BMRI", label: "Saham Bank Mandiri", cat: "stock", cur: "IDR" },
-      { symbol: "BBNI.JK", code: "BBNI", label: "Saham Bank BNI", cat: "stock", cur: "IDR" },
       { symbol: "TLKM.JK", code: "TLKM", label: "Saham Telkom", cat: "stock", cur: "IDR" },
       { symbol: "ASII.JK", code: "ASII", label: "Saham Astra", cat: "stock", cur: "IDR" },
       { symbol: "ANTM.JK", code: "ANTM", label: "Saham Aneka Tambang", cat: "stock", cur: "IDR" },
-      { symbol: "ADRO.JK", code: "ADRO", label: "Saham Alamtri", cat: "stock", cur: "IDR" },
       { symbol: "ICBP.JK", code: "ICBP", label: "Saham Indofood CBP", cat: "stock", cur: "IDR" },
-      { symbol: "INDF.JK", code: "INDF", label: "Saham Indofood", cat: "stock", cur: "IDR" },
       { symbol: "PTBA.JK", code: "PTBA", label: "Saham Bukit Asam", cat: "stock", cur: "IDR" },
-      { symbol: "MDKA.JK", code: "MDKA", label: "Saham Merdeka Copper", cat: "stock", cur: "IDR" },
       { symbol: "NVDA", code: "NVDA", label: "Saham NVIDIA", cat: "stock", cur: "USD" },
       { symbol: "AAPL", code: "AAPL", label: "Saham Apple", cat: "stock", cur: "USD" },
-      { symbol: "GC=F", code: "XAUUSD", label: "Emas Dunia", cat: "commodity", cur: "USD" },
+      { symbol: "GC=F", code: "XAUUSD", label: "Emas (PAXG Proxy)", cat: "commodity", cur: "USD" },
       { symbol: "BTCUSDT", code: "BTCUSDT", label: "Bitcoin", cat: "crypto", cur: "USD" },
       { symbol: "ETHUSDT", code: "ETHUSDT", label: "Ethereum", cat: "crypto", cur: "USD" },
       { symbol: "SOLUSDT", code: "SOLUSDT", label: "Solana", cat: "crypto", cur: "USD" },
       { symbol: "XRPUSDT", code: "XRPUSDT", label: "Ripple (XRP)", cat: "crypto", cur: "USD" },
-      { symbol: "DOGEUSDT", code: "DOGEUSDT", label: "Dogecoin", cat: "crypto", cur: "USD" },
       { symbol: "EURUSD=X", code: "EURUSD", label: "Euro Dolar", cat: "forex", cur: "USD" },
     ];
 
     try {
+      const idxOpen = isIdxOpenNowWib();
       const batch = [];
-      for (let i = 0; i < 4; i++) {
-        batch.push(pool[(scoutCursor + i) % pool.length]);
+      let guard = 0;
+      while (batch.length < 3 && guard < pool.length) {
+        const candidate = pool[scoutCursor % pool.length];
+        scoutCursor = (scoutCursor + 1) % pool.length;
+        guard++;
+        if (candidate.symbol.endsWith(".JK") && !idxOpen) continue;
+        batch.push(candidate);
       }
-      scoutCursor = (scoutCursor + 4) % pool.length;
 
       let bestRising = null;
+      let anyBoardChanged = false;
 
       for (const item of batch) {
         const data = await fetchUniversalCandles(item.symbol, "1d").catch(() => null);
@@ -187,9 +214,10 @@
 
         if (typeof allLoadedBoardRows !== "undefined" && Array.isArray(allLoadedBoardRows)) {
           const row = allLoadedBoardRows.find((r) => r.symbol === item.symbol);
-          if (row) {
+          if (row && (row.price !== data.price || row.chg !== data.changePct)) {
             row.price = data.price;
             row.chg = data.changePct;
+            anyBoardChanged = true;
           }
         }
 
@@ -201,23 +229,27 @@
         }
       }
 
-      if (typeof renderBrokerQuotesRows === "function") renderBrokerQuotesRows();
-      if (typeof renderMarketIntelContent === "function") renderMarketIntelContent();
+      if (anyBoardChanged && typeof renderBrokerQuotesRows === "function") {
+        renderBrokerQuotesRows();
+      }
 
       if (bestRising && typeof window.showRadarToast === "function") {
         announcedRisingAssets.add(bestRising.symbol);
-        const userName = (typeof state !== "undefined" && state.userName) || "Trader";
+        saveAnnouncedSet(announcedRisingAssets);
+
+        const userName = escWorkerHtml((typeof state !== "undefined" && state.userName) || "Trader");
         const priceStr =
-          typeof formatAssetPrice === "function"
+          typeof fmtPrice === "function"
+            ? fmtPrice(bestRising.price, bestRising.cat === "stock", bestRising.cur, bestRising.symbol)
+            : typeof formatAssetPrice === "function"
             ? formatAssetPrice(bestRising.price, bestRising.cur)
-            : bestRising.price;
-        const jenis = bestRising.cat === "stock" ? "saham perusahaan" : "aset trading";
+            : String(bestRising.price);
+        const jenis = bestRising.cat === "stock" ? "saham" : "aset";
 
         window.showRadarToast(
-          `📈 Info Kenaikan (≥${bestRising.minGain}%) • ${bestRising.label}`,
-          `Halo <strong>${userName}</strong>, ${jenis} <strong>${bestRising.label} (${bestRising.code})</strong> terpantau naik <strong style="color:#34d399;">+${bestRising.changePct.toFixed(2)}%</strong> ke harga <strong>${priceStr}</strong>.`,
-          true,
-          bestRising.symbol
+          `📈 Kenaikan Harian (≥${bestRising.minGain}%) • ${bestRising.label}`,
+          `Halo <strong>${userName}</strong>, ${jenis} <strong>${escWorkerHtml(bestRising.label)} (${escWorkerHtml(bestRising.code)})</strong> tercatat naik <strong style="color:#34d399;">+${bestRising.changePct.toFixed(2)}%</strong> ke harga <strong>${escWorkerHtml(priceStr)}</strong>.`,
+          6500
         );
       }
     } catch {} finally {
@@ -233,9 +265,9 @@
   }
 
   window.addEventListener("DOMContentLoaded", () => {
-    setInterval(syncOfficialCandlesWithBroker, 2000);
-    setTimeout(scanRisingStocksAndTradingSilent, 7000);
-    setInterval(scanRisingStocksAndTradingSilent, 18000);
-    setInterval(refreshMarketNewsSilent, 90000);
+    setInterval(syncOfficialCandlesWithBroker, 25000);
+    setTimeout(scanRisingStocksAndTradingSilent, 15000);
+    setInterval(scanRisingStocksAndTradingSilent, 45000);
+    setInterval(refreshMarketNewsSilent, 300000);
   });
 })();
