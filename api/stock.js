@@ -1,7 +1,13 @@
-// api/stock.js — Multi-Source Intraday & Daily Feed (1m/5m/15m/30m/1h/4h/1d + 1s Cache)
+// =========================================================================
+// api/stock.js — Multi-Source Intraday & Daily Feed (Hemat Kuota Vercel & API)
+// Menjaga Twelve Data, Binance PAXG, Frankfurter/ER-API, Yahoo, dan Stooq
+// =========================================================================
 
-const memoryCache = new Map();
-const CACHE_TTL_MS = 1000;
+const memoryCache = globalThis.__radarStockMemCache || (globalThis.__radarStockMemCache = new Map());
+const inFlightRequests = globalThis.__radarStockInFlight || (globalThis.__radarStockInFlight = new Map());
+
+const MAX_CACHE_ENTRIES = 160;
+const MAX_CANDLES = 500; // Hemat ~50% bandwidth Vercel; ubah ke 1000 jika butuh riwayat lebih panjang
 
 const SYMBOL_ALIASES = {
   EMAS: "GC=F", GOLD: "GC=F", XAUUSD: "GC=F", "XAU/USD": "GC=F",
@@ -15,7 +21,7 @@ const SYMBOL_ALIASES = {
   USDCAD: "USDCAD=X", "USD/CAD": "USDCAD=X",
   USDCHF: "USDCHF=X", "USD/CHF": "USDCHF=X",
   EURJPY: "EURJPY=X", "EUR/JPY": "EURJPY=X",
-  GBPJPY: "GBPJPY=X", "GBP/JPY": "GBP/JPY=X",
+  GBPJPY: "GBPJPY=X", "GBP/JPY": "GBPJPY=X",
   IHSG: "^JKSE", JKSE: "^JKSE",
   NASDAQ: "^IXIC", IXIC: "^IXIC",
   SP500: "SPY", "S&P500": "SPY", GSPC: "^GSPC",
@@ -72,41 +78,74 @@ function normalizeSymbol(raw) {
 }
 
 function mapIntervals(tfRaw) {
-  const tf = String(tfRaw || "1m").toLowerCase();
-  if (tf === "1m") {
-    return { tdInterval: "1min", yahooInterval: "1m", yahooRange: "1d", groupBy4: false, binanceTf: "1m" };
+  const tf = String(tfRaw || "1m").trim().toLowerCase();
+  if (tf === "1s" || tf === "1m") {
+    return { normalizedTf: "1m", tdInterval: "1min", yahooInterval: "1m", yahooRange: "1d", groupBy4: false, binanceTf: "1m" };
   }
   if (tf === "5m") {
-    return { tdInterval: "5min", yahooInterval: "5m", yahooRange: "5d", groupBy4: false, binanceTf: "5m" };
+    return { normalizedTf: "5m", tdInterval: "5min", yahooInterval: "5m", yahooRange: "5d", groupBy4: false, binanceTf: "5m" };
   }
-  if (tf === "15m" || tf === "30m") {
-    return { tdInterval: "15min", yahooInterval: "15m", yahooRange: "1mo", groupBy4: false, binanceTf: "15m" };
+  if (tf === "15m") {
+    return { normalizedTf: "15m", tdInterval: "15min", yahooInterval: "15m", yahooRange: "1mo", groupBy4: false, binanceTf: "15m" };
+  }
+  if (tf === "30m") {
+    return { normalizedTf: "30m", tdInterval: "30min", yahooInterval: "30m", yahooRange: "1mo", groupBy4: false, binanceTf: "30m" };
   }
   if (tf === "1h" || tf === "60m") {
-    return { tdInterval: "1h", yahooInterval: "1h", yahooRange: "1y", groupBy4: false, binanceTf: "1h" };
+    return { normalizedTf: "1h", tdInterval: "1h", yahooInterval: "1h", yahooRange: "1y", groupBy4: false, binanceTf: "1h" };
   }
   if (tf === "4h" || tf === "2h") {
-    return { tdInterval: "4h", yahooInterval: "1h", yahooRange: "2y", groupBy4: true, binanceTf: "4h" };
+    return { normalizedTf: "4h", tdInterval: "4h", yahooInterval: "1h", yahooRange: "2y", groupBy4: true, binanceTf: "4h" };
   }
-  return { tdInterval: "1day", yahooInterval: "1d", yahooRange: "2y", groupBy4: false, binanceTf: "1d" };
+  return { normalizedTf: "1d", tdInterval: "1day", yahooInterval: "1d", yahooRange: "2y", groupBy4: false, binanceTf: "1d" };
+}
+
+function isIdxMarketOpenWib() {
+  const wib = new Date(Date.now() + 7 * 3600 * 1000);
+  const day = wib.getUTCDay();
+  const totalMin = wib.getUTCHours() * 60 + wib.getUTCMinutes();
+  if (day === 0 || day === 6) return false;
+  return totalMin >= 9 * 60 && totalMin <= 16 * 60 + 15;
+}
+
+function getCacheTtlSec(symbol, normalizedTf, source) {
+  const isIdx = symbol.endsWith(".JK") || symbol === "^JKSE";
+  if (isIdx && !isIdxMarketOpenWib()) return 300; // Bursa BEI tutup: cache 5 menit
+  if (normalizedTf === "1d") return 180;          // Data harian: cache 3 menit
+  if (normalizedTf === "4h" || normalizedTf === "1h") return 60;
+  if (normalizedTf === "15m" || normalizedTf === "30m") return 30;
+  if (source === "Twelve Data Live") return 30;   // Lindungi kuota request Twelve Data
+  return 15;                                      // Intraday cepat: cache 15 detik
+}
+
+function setBoundedCache(key, payload, ttlSec) {
+  if (memoryCache.size >= MAX_CACHE_ENTRIES) {
+    const oldestKey = memoryCache.keys().next().value;
+    if (oldestKey) memoryCache.delete(oldestKey);
+  }
+  memoryCache.set(key, {
+    expiresAt: Date.now() + ttlSec * 1000,
+    ttlSec,
+    payload,
+  });
 }
 
 function aggregateFourHour(candles) {
   if (candles.length < 8) return candles;
-  const out = [];
-  for (let i = 0; i < candles.length; i += 4) {
-    const chunk = candles.slice(i, i + 4);
-    if (!chunk.length) continue;
-    out.push({
-      time: chunk[0].time,
-      open: chunk[0].open,
-      high: Math.max(...chunk.map((c) => c.high)),
-      low: Math.min(...chunk.map((c) => c.low)),
-      close: chunk[chunk.length - 1].close,
-      volume: chunk.reduce((s, c) => s + (c.volume || 0), 0),
-    });
+  const buckets = new Map();
+  for (const c of candles) {
+    const bTime = Math.floor(c.time / 14400) * 14400;
+    const cur = buckets.get(bTime);
+    if (!cur) {
+      buckets.set(bTime, { ...c, time: bTime });
+    } else {
+      cur.high = Math.max(cur.high, c.high);
+      cur.low = Math.min(cur.low, c.low);
+      cur.close = c.close;
+      cur.volume = (cur.volume || 0) + (c.volume || 0);
+    }
   }
-  return out;
+  return Array.from(buckets.values()).sort((a, b) => a.time - b.time);
 }
 
 async function fetchTwelveData(symbol, tdInterval) {
@@ -123,7 +162,7 @@ async function fetchTwelveData(symbol, tdInterval) {
   try {
     const url = `https://api.twelvedata.com/time_series?symbol=${encodeURIComponent(
       tdSym
-    )}&interval=${encodeURIComponent(tdInterval)}&outputsize=800&apikey=${encodeURIComponent(apiKey)}`;
+    )}&interval=${encodeURIComponent(tdInterval)}&outputsize=${MAX_CANDLES}&apikey=${encodeURIComponent(apiKey)}`;
 
     const res = await fetch(url, { signal: AbortSignal.timeout(6000) });
     if (!res.ok) return null;
@@ -163,10 +202,11 @@ async function fetchTwelveData(symbol, tdInterval) {
     }
 
     candles.sort((a, b) => a.time - b.time);
-    if (candles.length < 3) return null;
+    const trimmed = candles.slice(-MAX_CANDLES);
+    if (trimmed.length < 3) return null;
 
-    const last = candles[candles.length - 1];
-    const prev = candles[candles.length - 2] || last;
+    const last = trimmed[trimmed.length - 1];
+    const prev = trimmed[trimmed.length - 2] || last;
     const currency = tdSym.endsWith("/JPY") ? "JPY" : tdSym.endsWith("/IDR") ? "IDR" : "USD";
 
     return {
@@ -174,7 +214,7 @@ async function fetchTwelveData(symbol, tdInterval) {
       currency,
       price: last.close,
       previousClose: prev.close,
-      candles,
+      candles: trimmed,
     };
   } catch {
     return null;
@@ -186,7 +226,7 @@ async function fetchGoldBinance(binanceTf) {
   for (const host of hosts) {
     try {
       const res = await fetch(
-        `${host}/api/v3/klines?symbol=PAXGUSDT&interval=${binanceTf}&limit=1000`,
+        `${host}/api/v3/klines?symbol=PAXGUSDT&interval=${binanceTf}&limit=${MAX_CANDLES}`,
         { signal: AbortSignal.timeout(5500) }
       );
       if (!res.ok) continue;
@@ -218,12 +258,13 @@ async function fetchGoldBinance(binanceTf) {
 async function fetchForexLive(symbol) {
   if (!symbol.endsWith("=X")) return null;
   const pair = symbol.replace("=X", "");
-  if (pair.length !== 6) return null;
-  const base = pair.slice(0, 3), quote = pair.slice(3, 6);
+  if (!/^[A-Z]{6}$/.test(pair)) return null;
+  const base = pair.slice(0, 3);
+  const quote = pair.slice(3, 6);
 
   try {
     const end = new Date();
-    const start = new Date(Date.now() - 730 * 86400 * 1000);
+    const start = new Date(Date.now() - 500 * 86400 * 1000);
     const fmt = (d) => d.toISOString().slice(0, 10);
     const [histRes, spotRes] = await Promise.allSettled([
       fetch(`https://api.frankfurter.app/${fmt(start)}..${fmt(end)}?from=${base}&to=${quote}`, { signal: AbortSignal.timeout(5500) }),
@@ -251,19 +292,24 @@ async function fetchForexLive(symbol) {
       }
     }
 
-    let spotPrice = candles.length ? candles[candles.length - 1].close : 0;
+    const trimmed = candles.slice(-MAX_CANDLES);
+    let spotPrice = trimmed.length ? trimmed[trimmed.length - 1].close : 0;
     if (spotRes.status === "fulfilled" && spotRes.value.ok) {
       const sJson = await spotRes.value.json();
       const liveRate = Number(sJson?.rates?.[quote]);
       if (Number.isFinite(liveRate) && liveRate > 0) {
         spotPrice = liveRate;
-        if (candles.length) candles[candles.length - 1].close = liveRate;
+        if (trimmed.length) {
+          trimmed[trimmed.length - 1].close = liveRate;
+          trimmed[trimmed.length - 1].high = Math.max(trimmed[trimmed.length - 1].high, liveRate);
+          trimmed[trimmed.length - 1].low = Math.min(trimmed[trimmed.length - 1].low, liveRate);
+        }
       }
     }
 
-    if (candles.length >= 3 && spotPrice > 0) {
-      const prev = candles[candles.length - 2] || candles[candles.length - 1];
-      return { source: "Live Forex FX", currency: quote, price: spotPrice, previousClose: prev.close, candles };
+    if (trimmed.length >= 3 && spotPrice > 0) {
+      const prev = trimmed[trimmed.length - 2] || trimmed[trimmed.length - 1];
+      return { source: "Live Forex FX", currency: quote, price: spotPrice, previousClose: prev.close, candles: trimmed };
     }
   } catch {}
   return null;
@@ -311,15 +357,21 @@ async function fetchYahoo(symbol, yahooInterval, yahooRange, groupBy4) {
       candles.sort((a, b) => a.time - b.time);
       if (groupBy4 && candles.length >= 12) candles = aggregateFourHour(candles);
 
-      if (candles.length >= 3) {
-        const last = candles[candles.length - 1];
-        const prev = candles[candles.length - 2] || last;
+      const trimmed = candles.slice(-MAX_CANDLES);
+      if (trimmed.length >= 3) {
+        const last = trimmed[trimmed.length - 1];
+        const prev = trimmed[trimmed.length - 2] || last;
+        const previousClose =
+          yahooInterval === "1d" && Number(meta.regularMarketPreviousClose) > 0
+            ? Number(meta.regularMarketPreviousClose)
+            : prev.close;
+
         return {
           source: "Yahoo Market",
           currency: meta.currency || (symbol.endsWith(".JK") || symbol === "^JKSE" ? "IDR" : "USD"),
           price: Number(meta.regularMarketPrice) || last.close,
-          previousClose: prev.close,
-          candles: candles.slice(-1000),
+          previousClose,
+          candles: trimmed,
         };
       }
     } catch {}
@@ -341,7 +393,7 @@ async function fetchStooq(symbol) {
     const lines = csv.trim().split(/\r?\n/).slice(1);
     const candles = [];
 
-    for (const line of lines.slice(-700)) {
+    for (const line of lines.slice(-MAX_CANDLES)) {
       const [d, oS, hS, lS, cS, vS] = line.split(",");
       if (!d || !cS || cS === "N/D") continue;
       const t = Math.floor(new Date(`${d}T00:00:00Z`).getTime() / 1000);
@@ -358,54 +410,78 @@ async function fetchStooq(symbol) {
     }
 
     candles.sort((a, b) => a.time - b.time);
-    if (candles.length >= 5) {
-      const last = candles[candles.length - 1];
-      const prev = candles[candles.length - 2] || last;
+    const trimmed = candles.slice(-MAX_CANDLES);
+    if (trimmed.length >= 5) {
+      const last = trimmed[trimmed.length - 1];
+      const prev = trimmed[trimmed.length - 2] || last;
       const currency = symbol.endsWith("JPY=X") ? "JPY" : symbol.endsWith("IDR=X") ? "IDR" : "USD";
-      return { source: "Stooq Global", currency, price: last.close, previousClose: prev.close, candles };
+      return { source: "Stooq Global", currency, price: last.close, previousClose: prev.close, candles: trimmed };
     }
   } catch {}
   return null;
+}
+
+async function resolveMarketFeed(symbol, tfInfo) {
+  const { tdInterval, yahooInterval, yahooRange, groupBy4, binanceTf } = tfInfo;
+
+  let feed = await fetchTwelveData(symbol, tdInterval);
+  if (!feed && symbol === "GC=F") {
+    feed = await fetchGoldBinance(binanceTf);
+  }
+  if (!feed && symbol.endsWith("=X")) {
+    feed = await fetchForexLive(symbol);
+  }
+  if (!feed) {
+    feed = await fetchYahoo(symbol, yahooInterval, yahooRange, groupBy4);
+  }
+  if (!feed && yahooInterval !== "1d") {
+    feed = await fetchYahoo(symbol, "1d", "2y", false);
+  }
+  if (!feed) {
+    feed = await fetchStooq(symbol);
+  }
+  return feed;
 }
 
 module.exports = async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
   res.setHeader("Access-Control-Allow-Headers", "Content-Type");
-  res.setHeader("Cache-Control", "no-store, max-age=0");
   if (req.method === "OPTIONS") return res.status(200).end();
 
   try {
-    const rawSymbol = req.query.symbol || req.query.ticker || "GC=F";
-    const rawTf = req.query.interval || req.query.tf || "1m";
+    const rawSymbol = req.query?.symbol || req.query?.ticker || "GC=F";
+    const rawTf = req.query?.interval || req.query?.tf || "1m";
     const symbol = normalizeSymbol(rawSymbol);
-    const cacheKey = `${symbol}_${rawTf}`;
+    const tfInfo = mapIntervals(rawTf);
+    const cacheKey = `${symbol}_${tfInfo.normalizedTf}`;
 
     const cached = memoryCache.get(cacheKey);
-    if (cached && Date.now() - cached.ts < CACHE_TTL_MS) {
+    if (cached && cached.expiresAt > Date.now()) {
+      const remSec = Math.max(5, Math.ceil((cached.expiresAt - Date.now()) / 1000));
+      res.setHeader("Cache-Control", `public, s-maxage=${remSec}, stale-while-revalidate=${remSec * 2}`);
+      res.setHeader("X-Radar-Cache", "HIT");
       return res.status(200).json(cached.payload);
     }
 
-    const { tdInterval, yahooInterval, yahooRange, groupBy4, binanceTf } = mapIntervals(rawTf);
+    let pending = inFlightRequests.get(cacheKey);
+    if (!pending) {
+      pending = resolveMarketFeed(symbol, tfInfo);
+      inFlightRequests.set(cacheKey, pending);
+    }
 
-    let feed = await fetchTwelveData(symbol, tdInterval);
-    if (!feed && symbol === "GC=F") {
-      feed = await fetchGoldBinance(binanceTf);
-    }
-    if (!feed && symbol.endsWith("=X")) {
-      feed = await fetchForexLive(symbol);
-    }
-    if (!feed) {
-      feed = await fetchYahoo(symbol, yahooInterval, yahooRange, groupBy4);
-    }
-    if (!feed && yahooInterval !== "1d") {
-      feed = await fetchYahoo(symbol, "1d", "2y", false);
-    }
-    if (!feed) {
-      feed = await fetchStooq(symbol);
+    let feed = null;
+    try {
+      feed = await pending;
+    } finally {
+      if (inFlightRequests.get(cacheKey) === pending) {
+        inFlightRequests.delete(cacheKey);
+      }
     }
 
     if (!feed || !feed.candles?.length) {
+      res.setHeader("Cache-Control", "public, s-maxage=5");
+      res.setHeader("X-Radar-Cache", "FAIL");
       return res.status(200).json({ ok: false, symbol, error: `Data ${symbol} belum tersedia`, candles: [], data: [] });
     }
 
@@ -421,13 +497,19 @@ module.exports = async function handler(req, res) {
       regularMarketPrice: feed.price,
       previousClose: feed.previousClose,
       changePercent,
+      changePct: changePercent,
       candles: feed.candles,
       data: feed.candles,
     };
 
-    memoryCache.set(cacheKey, { ts: Date.now(), payload });
+    const ttlSec = getCacheTtlSec(symbol, tfInfo.normalizedTf, feed.source);
+    setBoundedCache(cacheKey, payload, ttlSec);
+
+    res.setHeader("Cache-Control", `public, s-maxage=${ttlSec}, stale-while-revalidate=${ttlSec * 2}`);
+    res.setHeader("X-Radar-Cache", "MISS");
     return res.status(200).json(payload);
   } catch (err) {
+    res.setHeader("Cache-Control", "no-store");
     return res.status(200).json({ ok: false, error: err.message, candles: [], data: [] });
   }
 };

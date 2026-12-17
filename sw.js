@@ -1,4 +1,4 @@
-const CACHE_NAME = "radarai-v49-canvas-60fps-drawing-tools";
+const CACHE_NAME = "radarai-v51-quota-saver-cache";
 const ASSETS = [
   "/",
   "/index.html",
@@ -36,14 +36,21 @@ self.addEventListener("activate", (event) => {
 });
 
 self.addEventListener("fetch", (event) => {
-  if (event.request.method !== "GET" || event.request.url.includes("/api/")) return;
+  if (event.request.method !== "GET") return;
 
+  const reqUrl = new URL(event.request.url);
+  // Abaikan domain luar (Binance, Firebase, Frankfurter, dll.) dan endpoint /api/
+  if (reqUrl.origin !== self.location.origin || reqUrl.pathname.startsWith("/api/")) return;
+
+  // HTML utama: Network-First agar perubahan struktur halaman selalu cepat masuk
   if (event.request.mode === "navigate") {
     event.respondWith(
       fetch(event.request)
         .then((res) => {
-          const clone = res.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put("/index.html", clone)).catch(() => {});
+          if (res && res.status === 200) {
+            const clone = res.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put("/index.html", clone)).catch(() => {});
+          }
           return res;
         })
         .catch(() => caches.match("/index.html"))
@@ -51,15 +58,37 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  event.respondWith(
-    fetch(event.request)
-      .then((res) => {
-        if (res && res.status === 200) {
-          const clone = res.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone)).catch(() => {});
-        }
-        return res;
+  // Gambar & ikon: Cache-First (hemat bandwidth Vercel)
+  if (/\.(png|jpe?g|svg|ico|webp)$/i.test(reqUrl.pathname)) {
+    event.respondWith(
+      caches.match(event.request).then((cached) => {
+        if (cached) return cached;
+        return fetch(event.request).then((res) => {
+          if (res && res.status === 200) {
+            const clone = res.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone)).catch(() => {});
+          }
+          return res;
+        });
       })
-      .catch(() => caches.match(event.request))
+    );
+    return;
+  }
+
+  // File JS/CSS/JSON lokal: Stale-While-Revalidate (cepat & hemat kuota)
+  event.respondWith(
+    caches.match(event.request).then((cached) => {
+      const networkFetch = fetch(event.request)
+        .then((res) => {
+          if (res && res.status === 200) {
+            const clone = res.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone)).catch(() => {});
+          }
+          return res;
+        })
+        .catch(() => cached);
+
+      return cached || networkFetch;
+    })
   );
 });

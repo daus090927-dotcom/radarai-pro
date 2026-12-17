@@ -1,135 +1,199 @@
-// api/market.js — Unified Market Intel (Beginner-Friendly News by Category, Sentiment & Klines)
-const stockHandler = require("./stock");
+// =========================================================================
+// API/MARKET.JS — Berita Pasar (ID) & Sentimen Fear & Greed (Hemat Kuota)
+// Endpoint:
+//   GET /api/market?type=news&category=general|forex|crypto
+//   GET /api/market?type=sentiment
+// =========================================================================
 
-async function fetchRssNews(category) {
+const CACHE_STORE = globalThis.__radarMarketCache || (globalThis.__radarMarketCache = new Map());
+const FETCH_TIMEOUT_MS = 6500;
+const NEWS_TTL_SEC = 300;      // Berita di-cache 5 menit
+const SENTIMENT_TTL_SEC = 600; // Sentimen di-cache 10 menit
+
+// Menggunakan RSS Google News Bahasa Indonesia agar selaras dengan pendeteksi dampak positif/waspada di app.js
+const NEWS_FEEDS = {
+  general:
+    "https://news.google.com/rss/search?q=IHSG+OR+saham+BBCA+OR+BBRI+OR+BMRI+OR+bursa+efek&hl=id&gl=ID&ceid=ID:id",
+  forex:
+    "https://news.google.com/rss/search?q=harga+emas+XAUUSD+OR+kurs+rupiah+dolar+OR+suku+bunga+The+Fed&hl=id&gl=ID&ceid=ID:id",
+  crypto:
+    "https://news.google.com/rss/search?q=Bitcoin+OR+Ethereum+OR+kripto+pasar&hl=id&gl=ID&ceid=ID:id",
+};
+
+function setCacheEntry(key, data, ttlSec) {
+  if (CACHE_STORE.size >= 40) {
+    const oldestKey = CACHE_STORE.keys().next().value;
+    if (oldestKey) CACHE_STORE.delete(oldestKey);
+  }
+  CACHE_STORE.set(key, {
+    expiresAt: Date.now() + ttlSec * 1000,
+    data,
+  });
+}
+
+async function fetchTextWithTimeout(url, acceptHeader = "*/*") {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS);
   try {
-    const q =
-      category === "crypto"
-        ? "harga bitcoin ethereum kripto hari ini"
-        : category === "forex"
-        ? "harga emas XAUUSD dolar rupiah hari ini"
-        : "saham perusahaan IHSG BBCA BBRI BEI hari ini";
-
-    const url = `https://news.google.com/rss/search?q=${encodeURIComponent(q)}&hl=id&gl=ID&ceid=ID:id`;
-    const res = await fetch(url, { signal: AbortSignal.timeout(5000) });
-    const xml = await res.text();
-    const items = [];
-    const itemRegex = /<item>([\s\S]*?)<\/item>/g;
-    let m;
-
-    while ((m = itemRegex.exec(xml)) !== null && items.length < 6) {
-      const block = m[1];
-      const titleMatch = block.match(/<title>(?:<!\[CDATA\[)?(.*?)(?:\]\]>)?<\/title>/);
-      const linkMatch = block.match(/<link>(.*?)<\/link>/);
-      const sourceMatch = block.match(/<source[^>]*>(.*?)<\/source>/);
-      const pubMatch = block.match(/<pubDate>(.*?)<\/pubDate>/);
-
-      if (titleMatch && linkMatch) {
-        const cleanTitle = titleMatch[1]
-          .replace(/&amp;/g, "&")
-          .replace(/&quot;/g, '"')
-          .replace(/&#39;/g, "'")
-          .replace(/\s+-\s+[^-]+$/, "")
-          .trim();
-
-        items.push({
-          headline: cleanTitle,
-          url: linkMatch[1].trim(),
-          source: sourceMatch ? sourceMatch[1].trim() : "Berita Pasar",
-          pubDate: pubMatch ? pubMatch[1].trim() : "",
-        });
-      }
-    }
-    return items;
+    const res = await fetch(url, {
+      signal: ctrl.signal,
+      headers: {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+        Accept: acceptHeader,
+      },
+    });
+    if (!res.ok) return null;
+    return await res.text();
   } catch {
-    return [];
+    return null;
+  } finally {
+    clearTimeout(timer);
   }
 }
 
-async function fetchMarketSentiment() {
-  try {
-    const res = await fetch("https://api.alternative.me/fng/?limit=1", {
-      signal: AbortSignal.timeout(4000),
-    });
-    const json = await res.json();
-    const d = json?.data?.[0];
-    if (d) {
-      const score = Number(d.value) || 50;
-      const labelIndo =
-        score >= 75
-          ? "Sangat Rakus (Banyak yang FOMO — hati-hati harga sudah tinggi)"
-          : score >= 55
-          ? "Optimis (Pembeli mulai ramai masuk)"
-          : score <= 25
-          ? "Sangat Takut (Banyak yang panik jual — sering muncul harga murah)"
-          : score <= 45
-          ? "Cemas (Pelaku pasar masih ragu-ragu)"
-          : "Netral & Seimbang";
-      return { ok: true, score, label: labelIndo, rawClass: d.value_classification };
+function decodeXmlEntities(str) {
+  return String(str || "")
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
+    .replace(/&(amp|lt|gt|quot|apos|#39|#x27);/g, (m, ent) => {
+      const map = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", "#39": "'", "#x27": "'" };
+      return map[ent] || m;
+    })
+    .replace(/&#(\d+);/g, (_, code) => {
+      const n = Number(code);
+      return Number.isFinite(n) && n > 0 && n < 1114112 ? String.fromCodePoint(n) : "";
+    })
+    .trim();
+}
+
+function stripHtmlTags(str) {
+  return String(str || "").replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim();
+}
+
+function parseGoogleNewsRss(xml, maxItems = 8) {
+  const items = [];
+  const blocks = String(xml || "").match(/<item\b[\s\S]*?<\/item>/gi) || [];
+
+  for (const block of blocks) {
+    const rawTitle = (block.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || "";
+    const rawLink = (block.match(/<link\b[^>]*>([\s\S]*?)<\/link>/i) || [])[1] || "";
+    const rawSource = (block.match(/<source\b[^>]*>([\s\S]*?)<\/source>/i) || [])[1] || "";
+    const rawDate = (block.match(/<pubDate\b[^>]*>([\s\S]*?)<\/pubDate>/i) || [])[1] || "";
+
+    let headline = stripHtmlTags(decodeXmlEntities(rawTitle));
+    const sourceText = stripHtmlTags(decodeXmlEntities(rawSource));
+    const url = decodeXmlEntities(rawLink);
+
+    if (sourceText && headline.endsWith(` - ${sourceText}`)) {
+      headline = headline.slice(0, -(sourceText.length + 3)).trim();
     }
-  } catch {}
-  return { ok: true, score: 54, label: "Netral & Seimbang", rawClass: "Neutral" };
+
+    if (!headline || !/^https?:\/\//i.test(url)) continue;
+
+    items.push({
+      headline,
+      source: sourceText || "Berita Pasar",
+      url,
+      publishedAt: rawDate ? decodeXmlEntities(rawDate) : "",
+    });
+
+    if (items.length >= maxItems) break;
+  }
+
+  return items;
+}
+
+function mapSentimentLabel(score) {
+  if (score <= 25) return "Sangat Takut (Banyak Panik Jual)";
+  if (score <= 44) return "Cenderung Takut";
+  if (score <= 55) return "Netral & Seimbang";
+  if (score <= 74) return "Cenderung Optimis / Rakus";
+  return "Sangat Rakus (Waspada FOMO)";
 }
 
 module.exports = async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
-  if (req.method === "OPTIONS") return res.status(200).end();
 
-  const type = String(req.query.type || "").toLowerCase();
-  const rawSymbol = String(req.query.symbol || "BTCUSDT").trim().toUpperCase();
-  const interval = String(req.query.interval || req.query.tf || "1h").toLowerCase();
+  if (req.method === "OPTIONS") return res.status(204).end();
+  if (req.method !== "GET") {
+    return res.status(405).json({ ok: false, error: "Method not allowed" });
+  }
 
+  const type = String(req.query?.type || "").trim().toLowerCase();
+
+  // ---- 1. BERITA PASAR (?type=news&category=general|forex|crypto) ----
   if (type === "news") {
-    const category = String(req.query.category || "general").toLowerCase();
-    const items = await fetchRssNews(category);
-    return res.status(200).json(items);
+    const rawCat = String(req.query?.category || "general").trim().toLowerCase();
+    const category = NEWS_FEEDS[rawCat] ? rawCat : "general";
+    const cacheKey = `news_${category}`;
+
+    const cached = CACHE_STORE.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      res.setHeader("Cache-Control", `public, s-maxage=${NEWS_TTL_SEC}, stale-while-revalidate=${NEWS_TTL_SEC * 2}`);
+      res.setHeader("X-Radar-Cache", "HIT");
+      return res.status(200).json(cached.data);
+    }
+
+    const xml = await fetchTextWithTimeout(NEWS_FEEDS[category], "application/rss+xml, application/xml, text/xml");
+    const items = xml ? parseGoogleNewsRss(xml, 8) : [];
+
+    if (items.length > 0) {
+      setCacheEntry(cacheKey, items, NEWS_TTL_SEC);
+      res.setHeader("Cache-Control", `public, s-maxage=${NEWS_TTL_SEC}, stale-while-revalidate=${NEWS_TTL_SEC * 2}`);
+      res.setHeader("X-Radar-Cache", "MISS");
+      return res.status(200).json(items);
+    }
+
+    res.setHeader("Cache-Control", "public, s-maxage=30");
+    return res.status(200).json([]);
   }
 
+  // ---- 2. SENTIMEN PASAR (?type=sentiment) ----
   if (type === "sentiment") {
-    const data = await fetchMarketSentiment();
-    return res.status(200).json(data);
-  }
+    const cacheKey = "sentiment_fng";
+    const cached = CACHE_STORE.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      res.setHeader("Cache-Control", `public, s-maxage=${SENTIMENT_TTL_SEC}, stale-while-revalidate=${SENTIMENT_TTL_SEC * 2}`);
+      res.setHeader("X-Radar-Cache", "HIT");
+      return res.status(200).json(cached.data);
+    }
 
-  if (rawSymbol.endsWith("USDT")) {
-    const hosts = ["https://data-api.binance.vision", "https://api.binance.com"];
-    for (const host of hosts) {
+    const rawText = await fetchTextWithTimeout("https://api.alternative.me/fng/?limit=1", "application/json");
+    let result = null;
+    if (rawText) {
       try {
-        const kRes = await fetch(
-          `${host}/api/v3/klines?symbol=${encodeURIComponent(rawSymbol)}&interval=${interval}&limit=200`,
-          { signal: AbortSignal.timeout(5000) }
-        );
-        if (!kRes.ok) continue;
-        const rows = await kRes.json();
-        if (!Array.isArray(rows) || !rows.length) continue;
-
-        const candles = rows.map((r) => ({
-          time: Math.floor(Number(r[0]) / 1000),
-          open: parseFloat(r[1]),
-          high: parseFloat(r[2]),
-          low: parseFloat(r[3]),
-          close: parseFloat(r[4]),
-          volume: parseFloat(r[5]),
-        }));
-        const last = candles[candles.length - 1];
-        const prev = candles[candles.length - 2] || last;
-        const changePercent =
-          prev.close > 0 ? +(((last.close - prev.close) / prev.close) * 100).toFixed(2) : 0;
-
-        return res.status(200).json({
-          ok: true,
-          symbol: rawSymbol,
-          currency: "USD",
-          price: last.close,
-          previousClose: prev.close,
-          changePercent,
-          candles,
-          data: candles,
-        });
+        const json = JSON.parse(rawText);
+        const entry = json?.data?.[0];
+        const rawScore = Number(entry?.value);
+        if (Number.isFinite(rawScore) && rawScore >= 0 && rawScore <= 100) {
+          const score = Math.round(rawScore);
+          result = {
+            score,
+            label: mapSentimentLabel(score),
+            updatedAt: entry?.timestamp ? Number(entry.timestamp) * 1000 : Date.now(),
+          };
+        }
       } catch {}
     }
+
+    if (result) {
+      setCacheEntry(cacheKey, result, SENTIMENT_TTL_SEC);
+      res.setHeader("Cache-Control", `public, s-maxage=${SENTIMENT_TTL_SEC}, stale-while-revalidate=${SENTIMENT_TTL_SEC * 2}`);
+      res.setHeader("X-Radar-Cache", "MISS");
+      return res.status(200).json(result);
+    }
+
+    res.setHeader("Cache-Control", "public, s-maxage=60");
+    return res.status(200).json({
+      score: 50,
+      label: "Netral (Data Sentimen Cadangan)",
+      fallback: true,
+    });
   }
 
-  return stockHandler(req, res);
+  res.setHeader("Cache-Control", "no-store");
+  return res.status(400).json({
+    ok: false,
+    error: "Parameter tidak valid. Gunakan ?type=news atau ?type=sentiment",
+  });
 };

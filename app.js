@@ -1,12 +1,22 @@
 // =========================================================================
-// APP.JS — RadarAI (WIB Timezone + RSI + ML + Drawing Tools + Watchlist)
+// APP.JS — RadarAI (WIB + RSI + ML + Drawing Tools + Watchlist + Hemat Kuota)
 // =========================================================================
 
 const USER_NAME_KEY = "radarai_user_display_name_v2";
 const PARTNER_LINKS_KEY = "radarai_partner_links_v1";
+const PARTNER_CACHE_TS_KEY = "radarai_partner_links_ts_v1";
 const PARTNER_CLICKS_KEY = "radarai_partner_clicks_v1";
 const FAV_SYMBOLS_KEY = "radarai_fav_symbols_v1";
+const BOARD_CACHE_KEY = "radarai_board_cache_v1";
+const INTEL_CACHE_PREFIX = "radarai_intel_cache_v1_";
+const SENTIMENT_CACHE_KEY = "radarai_sentiment_cache_v1";
 const ADMIN_PIN_SHA256 = "62f756a813c8a53d29524c48b703d3c0056c260d51c1765f170d44df5b4cf009";
+
+const PARTNER_CACHE_TTL_MS = 15 * 60 * 1000;
+const BOARD_CACHE_TTL_MS = 2 * 60 * 1000;
+const INTEL_CACHE_TTL_MS = 5 * 60 * 1000;
+const CANDLE_MEM_CACHE = new Map();
+const IN_FLIGHT_FETCHES = new Map();
 
 const TF_SECONDS_MAP = {
   "1s": 1,
@@ -47,6 +57,22 @@ async function verifyAdminPinHash(rawPin) {
   } catch {
     return rawPin.trim() === "090927";
   }
+}
+
+function getFirebaseDbRef() {
+  try {
+    return typeof fbDb !== "undefined" && fbDb ? fbDb : window.firebase?.database?.();
+  } catch {
+    return null;
+  }
+}
+
+function cloneCandleResult(res) {
+  if (!res) return null;
+  return {
+    ...res,
+    candles: Array.isArray(res.candles) ? res.candles.map((c) => ({ ...c })) : [],
+  };
 }
 
 // =========================================================================
@@ -117,6 +143,7 @@ function formatWibCrosshairTooltip(time) {
 }
 
 async function syncOfficialServerClock() {
+  if (document.hidden) return;
   for (const url of ["https://data-api.binance.vision/api/v3/time", "https://api1.binance.com/api/v3/time"]) {
     try {
       const t0 = Date.now();
@@ -269,6 +296,7 @@ let isSyncingTimeScale = false;
 let liveStreamWs = null;
 let boardTickerWs = null;
 let perSecondPollTimer = null;
+let boardPollTimer = null;
 let historyLoading = false;
 const historyExhausted = new Set();
 
@@ -307,6 +335,7 @@ function formatUtcClock(ms) {
 // =========================================================================
 function startMasterPerSecondEngine() {
   setInterval(() => {
+    if (document.hidden) return;
     const srvMs = window.getSyncedServerNowMs();
     const srvSec = Math.floor(srvMs / 1000);
     const wibParts = window.getAccurateWibDateParts(srvMs);
@@ -434,8 +463,13 @@ async function loadDailyGreetingPulse(speakNow = false) {
     { symbol: "EURUSD=X", label: "Euro Dolar", spoken: "Euro Dolar" },
   ];
 
+  // Memakai cache watchlist / deduplikasi Promise agar tidak memanggil Vercel ganda
   const results = await Promise.all(
     targets.map(async (t) => {
+      const fromBoard = allLoadedBoardRows.find((r) => r.symbol === t.symbol && r.price > 0);
+      if (fromBoard) {
+        return { ...t, price: fromBoard.price, chg: fromBoard.chg };
+      }
       const d = await fetchUniversalCandles(t.symbol, "1d").catch(() => null);
       return { ...t, price: d?.price || 0, chg: d?.changePct || 0 };
     })
@@ -502,7 +536,7 @@ window.calculateSafeLotPlan = function () {
 };
 
 // =========================================================================
-// 4. PUSAT INTELIJEN PASAR 5 PILAR (PENJELASAN JELAS & RAMAH PEMULA)
+// 4. PUSAT INTELIJEN PASAR 5 PILAR (CACHE 5 MENIT — HEMAT KUOTA /api/market)
 // =========================================================================
 let cachedIntelNews = [];
 let activeNewsTopic = "general";
@@ -567,7 +601,7 @@ window.switchNewsTopicCategory = async function (topicKey, btnEl) {
   if (box) {
     box.innerHTML = `<div style="font-size:12px;color:#facc15;padding:8px;">⏳ Mengambil berita terbaru...</div>`;
   }
-  await loadAllMarketIntelData();
+  await loadAllMarketIntelData(false);
 };
 
 window.selectMarketIntelTab = function (tabKey, btnEl) {
@@ -584,21 +618,61 @@ window.jumpToFivePillars = function () {
   }, 80);
 };
 
-async function loadAllMarketIntelData() {
-  try {
-    const [newsRes, sentRes] = await Promise.allSettled([
-      fetch(`/api/market?type=news&category=${encodeURIComponent(activeNewsTopic)}`),
-      fetch("/api/market?type=sentiment"),
-    ]);
-    if (newsRes.status === "fulfilled" && newsRes.value.ok) {
-      const n = await newsRes.value.json();
-      if (Array.isArray(n) && n.length) cachedIntelNews = n;
-    }
-    if (sentRes.status === "fulfilled" && sentRes.value.ok) {
-      const s = await sentRes.value.json();
-      if (s && s.score) cachedSentiment = s;
-    }
-  } catch {}
+async function loadAllMarketIntelData(forceFresh = false) {
+  const newsKey = `${INTEL_CACHE_PREFIX}${activeNewsTopic}`;
+  let needNewsFetch = true;
+  let needSentFetch = true;
+
+  if (!forceFresh) {
+    try {
+      const savedNews = JSON.parse(localStorage.getItem(newsKey) || "null");
+      if (savedNews && Array.isArray(savedNews.data) && Date.now() - savedNews.ts < INTEL_CACHE_TTL_MS) {
+        cachedIntelNews = savedNews.data;
+        needNewsFetch = false;
+      }
+    } catch {}
+    try {
+      const savedSent = JSON.parse(localStorage.getItem(SENTIMENT_CACHE_KEY) || "null");
+      if (savedSent && savedSent.data?.score && Date.now() - savedSent.ts < INTEL_CACHE_TTL_MS) {
+        cachedSentiment = savedSent.data;
+        needSentFetch = false;
+      }
+    } catch {}
+  }
+
+  if (needNewsFetch || needSentFetch) {
+    try {
+      const tasks = [];
+      if (needNewsFetch) {
+        tasks.push(
+          fetch(`/api/market?type=news&category=${encodeURIComponent(activeNewsTopic)}`)
+            .then((r) => (r.ok ? r.json() : null))
+            .then((n) => {
+              if (Array.isArray(n) && n.length) {
+                cachedIntelNews = n;
+                localStorage.setItem(newsKey, JSON.stringify({ ts: Date.now(), data: n }));
+              }
+            })
+            .catch(() => {})
+        );
+      }
+      if (needSentFetch) {
+        tasks.push(
+          fetch("/api/market?type=sentiment")
+            .then((r) => (r.ok ? r.json() : null))
+            .then((s) => {
+              if (s && s.score) {
+                cachedSentiment = s;
+                localStorage.setItem(SENTIMENT_CACHE_KEY, JSON.stringify({ ts: Date.now(), data: s }));
+              }
+            })
+            .catch(() => {})
+        );
+      }
+      await Promise.allSettled(tasks);
+    } catch {}
+  }
+
   renderMarketIntelContent();
 }
 
@@ -1240,7 +1314,7 @@ function attachInfiniteHistoryScroll() {
 }
 
 // =========================================================================
-// 6. STREAMING REAL-TIME PER DETIK (1s / m1 / h1 / d1)
+// 6. STREAMING REAL-TIME (CRYPTO 1s BINANCE FREE + SAHAM HEMAT KUOTA VERCEL)
 // =========================================================================
 function stopAllLiveStreams() {
   if (liveStreamWs) { try { liveStreamWs.onclose = null; liveStreamWs.close(); } catch {} liveStreamWs = null; }
@@ -1319,6 +1393,7 @@ function applyIncomingLiveTick(newPrice, candleTimeSec = null, openP = null, hig
 
 function startLiveFeedForActiveSymbol() {
   stopAllLiveStreams();
+  if (document.hidden) return;
   const sym = state.symbol;
   const tf = state.timeframe;
   const wsPair = sym.endsWith("USDT") ? sym.toLowerCase() : sym === "GC=F" ? "paxgusdt" : null;
@@ -1345,7 +1420,7 @@ function startLiveFeedForActiveSymbol() {
       liveStreamWs.onclose = () => {
         liveStreamWs = null;
         if (state.symbol === sym && state.timeframe === tf && !document.hidden) {
-          setTimeout(() => { if (!liveStreamWs && state.symbol === sym) startLiveFeedForActiveSymbol(); }, 1500);
+          setTimeout(() => { if (!liveStreamWs && state.symbol === sym && !document.hidden) startLiveFeedForActiveSymbol(); }, 1500);
         }
       };
     } catch {}
@@ -1367,9 +1442,12 @@ function startLiveFeedForActiveSymbol() {
     return;
   }
 
+  // Non-kripto (/api/stock): jeda 15 detik selaras cache CDN Vercel; jeda 5 menit bila bursa tutup
   let stockTickBusy = false;
+  const pollDelayMs = isMarketCurrentlyTrading(sym) ? 15000 : 5 * 60 * 1000;
   perSecondPollTimer = setInterval(async () => {
     if (document.hidden || state.symbol !== sym || stockTickBusy) return;
+    if (!isMarketCurrentlyTrading(sym)) return;
     stockTickBusy = true;
     try {
       const apiTf = tf === "1s" ? "1m" : tf;
@@ -1380,7 +1458,7 @@ function startLiveFeedForActiveSymbol() {
     } catch {} finally {
       stockTickBusy = false;
     }
-  }, 5000);
+  }, pollDelayMs);
 }
 
 function updateBoardRowLiveDom(symbol, price, chg, cur, cat) {
@@ -1391,6 +1469,7 @@ function updateBoardRowLiveDom(symbol, price, chg, cur, cat) {
 
   const priceEl = document.querySelector(`[data-board-price="${symbol}"]`);
   const pctEl = document.querySelector(`[data-board-pct="${symbol}"]`);
+  const homePctEl = document.querySelector(`[data-home-fav-pct="${symbol}"]`);
   const sellEl = document.querySelector(`[data-board-sell="${symbol}"]`);
   const buyEl = document.querySelector(`[data-board-buy="${symbol}"]`);
 
@@ -1399,12 +1478,16 @@ function updateBoardRowLiveDom(symbol, price, chg, cur, cat) {
     pctEl.textContent = `${deltaFmt} (${up ? "+" : ""}${chg.toFixed(2)}%)`;
     pctEl.style.color = up ? "#34d399" : "#fb7185";
   }
+  if (homePctEl) {
+    homePctEl.textContent = `${up ? "+" : ""}${chg.toFixed(2)}%`;
+    homePctEl.style.color = up ? "#34d399" : "#fb7185";
+  }
   if (sellEl && sell > 0) sellEl.textContent = formatAssetPrice(sell, cur);
   if (buyEl && buy > 0) buyEl.textContent = formatAssetPrice(buy, cur);
 }
 
 function startBoardLiveMultiTicker() {
-  if (!boardTickerWs || boardTickerWs.readyState > 1) {
+  if (!document.hidden && (!boardTickerWs || boardTickerWs.readyState > 1)) {
     try {
       boardTickerWs = new WebSocket("wss://data-stream.binance.vision/ws/!miniTicker@arr");
       boardTickerWs.onmessage = (ev) => {
@@ -1436,20 +1519,36 @@ function startBoardLiveMultiTicker() {
     } catch {}
   }
 
-  setInterval(async () => {
+  // Polling saham/forex setiap 60 detik hanya saat layar aktif, tab Pasar terlihat (HP), dan bursa buka
+  if (boardPollTimer) clearInterval(boardPollTimer);
+  boardPollTimer = setInterval(async () => {
     if (document.hidden || !allLoadedBoardRows.length) return;
-    const nonCrypto = allLoadedBoardRows.filter((r) => r.cat !== "crypto" && r.symbol !== "GC=F");
-    for (const item of nonCrypto.slice(0, 12)) {
+    const isMobilePasarHidden =
+      window.innerWidth < 768 && !document.body.classList.contains("mobile-tab-pasar");
+    if (isMobilePasarHidden) return;
+
+    const nonCryptoOpen = allLoadedBoardRows.filter(
+      (r) => r.cat !== "crypto" && r.symbol !== "GC=F" && isMarketCurrentlyTrading(r.symbol)
+    );
+    let updatedAny = false;
+    for (const item of nonCryptoOpen.slice(0, 10)) {
       try {
         const d = await fetchUniversalCandles(item.symbol, "1d");
         if (d && d.price > 0) {
           item.price = d.price;
           item.chg = d.changePct;
+          if (d.candles?.length) item.sparkCloses = d.candles.slice(-26).map((c) => c.close);
           updateBoardRowLiveDom(item.symbol, d.price, d.changePct, item.cur, item.cat);
+          updatedAny = true;
         }
       } catch {}
     }
-  }, 15000);
+    if (updatedAny) {
+      try {
+        localStorage.setItem(BOARD_CACHE_KEY, JSON.stringify({ ts: Date.now(), rows: allLoadedBoardRows }));
+      } catch {}
+    }
+  }, 60000);
 }
 
 function normalizeCandles(list) {
@@ -1472,77 +1571,113 @@ function normalizeCandles(list) {
   return out;
 }
 
-async function fetchUniversalCandles(symbol, tf) {
-  const binanceSym = symbol.endsWith("USDT") ? symbol : symbol === "GC=F" ? "PAXGUSDT" : null;
-  if (binanceSym) {
-    const validTf = ["1s", "1m", "5m", "15m", "30m", "1h", "4h", "1d"].includes(tf) ? tf : "1s";
-    for (const host of ["https://data-api.binance.vision", "https://api1.binance.com"]) {
-      try {
-        const res = await fetch(`${host}/api/v3/klines?symbol=${binanceSym}&interval=${validTf}&limit=1000`);
-        if (!res.ok) continue;
-        const rows = await res.json();
-        if (!Array.isArray(rows) || rows.length < 5) continue;
-        const candles = normalizeCandles(
-          rows.map((r) => ({ time: Math.floor(Number(r[0]) / 1000), open: parseFloat(r[1]), high: parseFloat(r[2]), low: parseFloat(r[3]), close: parseFloat(r[4]), volume: parseFloat(r[5]) }))
-        );
-        const last = candles[candles.length - 1].close;
-        const prev = candles[candles.length - 2].close;
-        return { price: last, changePct: +(((last - prev) / prev) * 100).toFixed(2), source: symbol === "GC=F" ? "Live Gold XAU" : "Live Crypto", candles };
-      } catch {}
+async function fetchUniversalCandles(symbol, tf, options = {}) {
+  const forceFresh = Boolean(options.forceFresh);
+  const cacheKey = `${symbol}_${tf}`;
+  const isBinance = symbol.endsWith("USDT") || symbol === "GC=F";
+  const ttlMs = isBinance
+    ? 10000
+    : !isMarketCurrentlyTrading(symbol)
+    ? 10 * 60 * 1000
+    : tf === "1d"
+    ? 2 * 60 * 1000
+    : 15000;
+
+  if (!forceFresh) {
+    const cached = CANDLE_MEM_CACHE.get(cacheKey);
+    if (cached && Date.now() - cached.ts < ttlMs) {
+      return cloneCandleResult(cached.data);
     }
   }
 
-  try {
-    const apiTf = tf === "1s" ? "1m" : tf;
-    const res = await fetch(`/api/stock?symbol=${encodeURIComponent(symbol)}&interval=${encodeURIComponent(apiTf)}`);
-    if (res.ok) {
-      const json = await res.json();
-      const liveP = Number(json.price || json.livePrice || json.regularMarketPrice) || 0;
-      const candles = normalizeCandles(json.candles || json.data || []);
-      if (json.ok && candles.length >= 4 && liveP > 0) {
-        return { price: liveP, changePct: Number(json.changePercent ?? json.changePct) || 0, source: json.source || "Live Market", candles };
+  if (IN_FLIGHT_FETCHES.has(cacheKey)) {
+    const shared = await IN_FLIGHT_FETCHES.get(cacheKey);
+    return cloneCandleResult(shared);
+  }
+
+  const reqPromise = (async () => {
+    const binanceSym = symbol.endsWith("USDT") ? symbol : symbol === "GC=F" ? "PAXGUSDT" : null;
+    if (binanceSym) {
+      const validTf = ["1s", "1m", "5m", "15m", "30m", "1h", "4h", "1d"].includes(tf) ? tf : "1s";
+      for (const host of ["https://data-api.binance.vision", "https://api1.binance.com"]) {
+        try {
+          const res = await fetch(`${host}/api/v3/klines?symbol=${binanceSym}&interval=${validTf}&limit=1000`);
+          if (!res.ok) continue;
+          const rows = await res.json();
+          if (!Array.isArray(rows) || rows.length < 5) continue;
+          const candles = normalizeCandles(
+            rows.map((r) => ({ time: Math.floor(Number(r[0]) / 1000), open: parseFloat(r[1]), high: parseFloat(r[2]), low: parseFloat(r[3]), close: parseFloat(r[4]), volume: parseFloat(r[5]) }))
+          );
+          const last = candles[candles.length - 1].close;
+          const prev = candles[candles.length - 2].close;
+          return { price: last, changePct: +(((last - prev) / prev) * 100).toFixed(2), source: symbol === "GC=F" ? "Live Gold XAU" : "Live Crypto", candles };
+        } catch {}
       }
     }
-  } catch {}
 
-  if (symbol.endsWith("=X")) {
     try {
-      const pair = symbol.replace("=X", "");
-      const base = pair.slice(0, 3), quote = pair.slice(3, 6);
-      const end = new Date(), start = new Date(Date.now() - 730 * 86400 * 1000);
-      const fmt = (d) => d.toISOString().slice(0, 10);
-      const [hRes, sRes] = await Promise.allSettled([
-        fetch(`https://api.frankfurter.app/${fmt(start)}..${fmt(end)}?from=${base}&to=${quote}`),
-        fetch(`https://open.er-api.com/v6/latest/${base}`),
-      ]);
-      const raw = [];
-      let prev = null;
-      if (hRes.status === "fulfilled" && hRes.value.ok) {
-        const hj = await hRes.value.json();
-        const rates = hj?.rates || {};
-        for (const dt of Object.keys(rates).sort()) {
-          const val = Number(rates[dt]?.[quote]);
-          if (!Number.isFinite(val) || val <= 0) continue;
-          const o = prev || val;
-          raw.push({ time: Math.floor(new Date(`${dt}T00:00:00Z`).getTime() / 1000), open: o, high: Math.max(o, val) * 1.0012, low: Math.min(o, val) * 0.9988, close: val, volume: 1000 });
-          prev = val;
+      const apiTf = tf === "1s" ? "1m" : tf;
+      const res = await fetch(`/api/stock?symbol=${encodeURIComponent(symbol)}&interval=${encodeURIComponent(apiTf)}`);
+      if (res.ok) {
+        const json = await res.json();
+        const liveP = Number(json.price || json.livePrice || json.regularMarketPrice) || 0;
+        const candles = normalizeCandles(json.candles || json.data || []);
+        if (json.ok && candles.length >= 4 && liveP > 0) {
+          return { price: liveP, changePct: Number(json.changePercent ?? json.changePct) || 0, source: json.source || "Live Market", candles };
         }
       }
-      let spot = raw.length ? raw[raw.length - 1].close : 0;
-      if (sRes.status === "fulfilled" && sRes.value.ok) {
-        const sj = await sRes.value.json();
-        const r = Number(sj?.rates?.[quote]);
-        if (Number.isFinite(r) && r > 0) { spot = r; if (raw.length) raw[raw.length - 1].close = r; }
-      }
-      const candles = normalizeCandles(raw);
-      if (candles.length >= 4 && spot > 0) {
-        const p2 = candles[candles.length - 2].close;
-        return { price: spot, changePct: +(((spot - p2) / p2) * 100).toFixed(2), source: "Live Forex FX", candles };
-      }
     } catch {}
-  }
 
-  return null;
+    if (symbol.endsWith("=X")) {
+      try {
+        const pair = symbol.replace("=X", "");
+        const base = pair.slice(0, 3), quote = pair.slice(3, 6);
+        const end = new Date(), start = new Date(Date.now() - 730 * 86400 * 1000);
+        const fmt = (d) => d.toISOString().slice(0, 10);
+        const [hRes, sRes] = await Promise.allSettled([
+          fetch(`https://api.frankfurter.app/${fmt(start)}..${fmt(end)}?from=${base}&to=${quote}`),
+          fetch(`https://open.er-api.com/v6/latest/${base}`),
+        ]);
+        const raw = [];
+        let prev = null;
+        if (hRes.status === "fulfilled" && hRes.value.ok) {
+          const hj = await hRes.value.json();
+          const rates = hj?.rates || {};
+          for (const dt of Object.keys(rates).sort()) {
+            const val = Number(rates[dt]?.[quote]);
+            if (!Number.isFinite(val) || val <= 0) continue;
+            const o = prev || val;
+            raw.push({ time: Math.floor(new Date(`${dt}T00:00:00Z`).getTime() / 1000), open: o, high: Math.max(o, val) * 1.0012, low: Math.min(o, val) * 0.9988, close: val, volume: 1000 });
+            prev = val;
+          }
+        }
+        let spot = raw.length ? raw[raw.length - 1].close : 0;
+        if (sRes.status === "fulfilled" && sRes.value.ok) {
+          const sj = await sRes.value.json();
+          const r = Number(sj?.rates?.[quote]);
+          if (Number.isFinite(r) && r > 0) { spot = r; if (raw.length) raw[raw.length - 1].close = r; }
+        }
+        const candles = normalizeCandles(raw);
+        if (candles.length >= 4 && spot > 0) {
+          const p2 = candles[candles.length - 2].close;
+          return { price: spot, changePct: +(((spot - p2) / p2) * 100).toFixed(2), source: "Live Forex FX", candles };
+        }
+      } catch {}
+    }
+
+    return null;
+  })();
+
+  IN_FLIGHT_FETCHES.set(cacheKey, reqPromise);
+  try {
+    const result = await reqPromise;
+    if (result) {
+      CANDLE_MEM_CACHE.set(cacheKey, { ts: Date.now(), data: result });
+    }
+    return cloneCandleResult(result);
+  } finally {
+    IN_FLIGHT_FETCHES.delete(cacheKey);
+  }
 }
 
 async function loadMarketData() {
@@ -1782,12 +1917,38 @@ function renderAnalysisUI() {
 }
 
 // =========================================================================
-// 8. AI CHART VISION, DRAWER BACAAN & LINK MITRA EXNESS
+// 8. AI CHART VISION (KOMPRES GAMBAR CLIENT-SIDE), DRAWER BACAAN & EXNESS
 // =========================================================================
+function compressDataUrlIfLarge(dataUrl, maxWidth = 1024, quality = 0.72) {
+  return new Promise((resolve) => {
+    if (!dataUrl || typeof dataUrl !== "string" || !dataUrl.startsWith("data:image/") || dataUrl.length < 180000) {
+      resolve(dataUrl);
+      return;
+    }
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const scale = img.width > maxWidth ? maxWidth / img.width : 1;
+        const c = document.createElement("canvas");
+        c.width = Math.round(img.width * scale);
+        c.height = Math.round(img.height * scale);
+        const ctx = c.getContext("2d");
+        ctx.drawImage(img, 0, 0, c.width, c.height);
+        resolve(c.toDataURL("image/jpeg", quality));
+      } catch {
+        resolve(dataUrl);
+      }
+    };
+    img.onerror = () => resolve(dataUrl);
+    img.src = dataUrl;
+  });
+}
+
 window.scanCurrentChartWithVisionAI = async function () {
   if (!chart || typeof chart.takeScreenshot !== "function") return;
   try {
-    const dataUrl = chart.takeScreenshot().toDataURL("image/png");
+    const rawUrl = chart.takeScreenshot().toDataURL("image/jpeg", 0.75);
+    const dataUrl = await compressDataUrlIfLarge(rawUrl);
     const customQ = document.getElementById("chartVisionQuestionInput")?.value?.trim() || "";
     await analyzeScreenshotWithHonestAI(dataUrl, customQ || `Jelaskan kondisi grafik ${state.assetName} (${state.timeframe.toUpperCase()}) dengan bahasa sederhana untuk pemula secara jujur.`);
   } catch {}
@@ -1798,8 +1959,9 @@ window.handleUploadedChartScreenshot = function (e) {
   if (!file) return;
   const reader = new FileReader();
   reader.onload = async (ev) => {
-    const dataUrl = ev.target?.result;
-    if (dataUrl) {
+    const rawUrl = ev.target?.result;
+    if (rawUrl) {
+      const dataUrl = await compressDataUrlIfLarge(rawUrl);
       const customQ = document.getElementById("chartVisionQuestionInput")?.value?.trim() || "";
       await analyzeScreenshotWithHonestAI(dataUrl, customQ || "Pengguna mengunggah screenshot grafik dari aplikasi trading/saham. Jelaskan dengan bahasa sederhana untuk pemula secara jujur: tren naik atau turun, aman masuk sekarang atau rawan rugi, dan di mana batas amannya.");
     }
@@ -1985,10 +2147,10 @@ window.trackPartnerReferralClick = function (partnerId) {
   const clicks = getSavedPartnerClicks();
   clicks[partnerId] = (Number(clicks[partnerId]) || 0) + 1;
   localStorage.setItem(PARTNER_CLICKS_KEY, JSON.stringify(clicks));
-  try {
-    const dbRef = typeof fbDb !== "undefined" && fbDb ? fbDb : window.firebase?.database?.();
-    if (dbRef) dbRef.ref(`partner_stats/${partnerId}`).transaction((cur) => (Number(cur) || 0) + 1);
-  } catch {}
+  const dbRef = getFirebaseDbRef();
+  if (dbRef) {
+    try { dbRef.ref(`partner_stats/${partnerId}`).transaction((cur) => (Number(cur) || 0) + 1); } catch {}
+  }
 };
 
 window.copyExnessServerName = function (serverText, ev) {
@@ -2073,15 +2235,23 @@ window.openBrokerShortcutModal = function () {
   modal.style.display = "flex";
 };
 
+// HEMAT KUOTA FIREBASE: CACHE 15 MENIT + ONCE READ
 function initPartnerFirebaseSync() {
+  const lastFetch = Number(localStorage.getItem(PARTNER_CACHE_TS_KEY) || "0");
+  if (Date.now() - lastFetch < PARTNER_CACHE_TTL_MS) {
+    remotePartnerLinks = getSavedPartnerLinks();
+    return;
+  }
+
+  const dbRef = getFirebaseDbRef();
+  if (!dbRef) return;
   try {
-    const dbRef = typeof fbDb !== "undefined" && fbDb ? fbDb : window.firebase?.database?.();
-    if (!dbRef) return;
     dbRef.ref("partner_links").once("value").then((snap) => {
       const val = snap.val();
       if (val && typeof val === "object") {
         remotePartnerLinks = val;
         localStorage.setItem(PARTNER_LINKS_KEY, JSON.stringify(val));
+        localStorage.setItem(PARTNER_CACHE_TS_KEY, String(Date.now()));
       }
     }).catch(() => {});
   } catch {}
@@ -2138,11 +2308,12 @@ window.savePartnerAffiliateLinks = async function () {
     if (id && val && /^https?:\/\//i.test(val)) updated[id] = val;
   });
   localStorage.setItem(PARTNER_LINKS_KEY, JSON.stringify(updated));
+  localStorage.setItem(PARTNER_CACHE_TS_KEY, String(Date.now()));
   remotePartnerLinks = updated;
-  try {
-    const dbRef = typeof fbDb !== "undefined" && fbDb ? fbDb : window.firebase?.database?.();
-    if (dbRef) await dbRef.ref("partner_links").set(updated);
-  } catch {}
+  const dbRef = getFirebaseDbRef();
+  if (dbRef) {
+    try { await dbRef.ref("partner_links").set(updated); } catch {}
+  }
   const modal = document.getElementById("partnerManagerModal");
   if (modal) modal.style.display = "none";
   if (typeof showRadarToast === "function") showRadarToast("✅ Tersimpan", "Link kemitraan Exness & broker berhasil diperbarui.");
@@ -2276,6 +2447,24 @@ window.changePasarBoardSort = function (sortKey) {
   renderBrokerQuotesRows();
 };
 
+function renderHomeFavCards() {
+  const favCards = document.getElementById("homeFavoriteMarketCards");
+  if (!favCards || !allLoadedBoardRows.length) return;
+  const featured = allLoadedBoardRows.slice(0, 6);
+  favCards.innerHTML = featured
+    .map((r) => {
+      const up = r.chg >= 0;
+      return `
+        <div onclick="selectQuoteInstrument('${r.symbol}', '${escapeHtml(r.label)}', '${r.cat}', '${r.cur}')" style="flex:0 0 138px;padding:11px;border-radius:14px;background:#0d0f17;border:1px solid rgba(234,179,8,0.2);cursor:pointer;">
+          <span style="display:block;font-size:9.5px;color:#facc15;font-weight:700;">${r.typeTag}</span>
+          <strong style="display:block;font-size:12.5px;color:#fff;margin-top:2px;">${escapeHtml(r.label)}</strong>
+          <strong data-board-price="${r.symbol}" class="mono-num" style="display:block;font-size:13.5px;color:#fff;margin-top:3px;">${r.price > 0 ? formatAssetPrice(r.price, r.cur) : "-"}</strong>
+          <span data-home-fav-pct="${r.symbol}" style="font-size:11px;font-weight:800;color:${up ? "#34d399" : "#fb7185"};">${up ? "+" : ""}${r.chg.toFixed(2)}%</span>
+        </div>`;
+    })
+    .join("");
+}
+
 function renderBrokerQuotesRows() {
   const board = document.getElementById("brokerQuotesBoard");
   const countBadge = document.getElementById("pasarCountBadge");
@@ -2351,37 +2540,68 @@ function renderBrokerQuotesRows() {
 }
 
 async function loadBrokerQuotesBoard() {
-  const favCards = document.getElementById("homeFavoriteMarketCards");
-  const rows = await Promise.all(
-    QUOTE_WATCHLIST.map(async (item) => {
+  // Tampilkan data cache instan dari localStorage jika masih ada
+  let cacheFresh = false;
+  try {
+    const saved = JSON.parse(localStorage.getItem(BOARD_CACHE_KEY) || "null");
+    if (saved && Array.isArray(saved.rows) && saved.rows.length > 0) {
+      allLoadedBoardRows = saved.rows;
+      cachedPriceMovers = allLoadedBoardRows.filter((r) => r.price > 0);
+      renderMarketIntelContent();
+      renderBrokerQuotesRows();
+      renderHomeFavCards();
+      cacheFresh = Date.now() - Number(saved.ts || 0) < BOARD_CACHE_TTL_MS;
+    }
+  } catch {}
+
+  if (cacheFresh) {
+    startBoardLiveMultiTicker();
+    return;
+  }
+
+  // Pisahkan kripto/emas (langsung Binance gratis) dan saham/forex (batch kecil 4 per gelombang agar hemat beban Vercel)
+  const cryptoItems = QUOTE_WATCHLIST.filter((i) => i.cat === "crypto" || i.symbol === "GC=F");
+  const serverItems = QUOTE_WATCHLIST.filter((i) => !(i.cat === "crypto" || i.symbol === "GC=F"));
+
+  const cryptoRows = await Promise.all(
+    cryptoItems.map(async (item) => {
       const d = await fetchUniversalCandles(item.symbol, "1d").catch(() => null);
       const sparkCloses = d?.candles?.length ? d.candles.slice(-26).map((c) => c.close) : [];
       return { ...item, price: d?.price || 0, chg: d?.changePct || 0, sparkCloses };
     })
   );
 
-  allLoadedBoardRows = rows;
-  cachedPriceMovers = rows.filter((r) => r.price > 0);
-  renderMarketIntelContent();
-  renderBrokerQuotesRows();
+  const fetchedMap = new Map(cryptoRows.map((r) => [r.symbol, r]));
+  const mergeAndRender = () => {
+    allLoadedBoardRows = QUOTE_WATCHLIST.map(
+      (item) => fetchedMap.get(item.symbol) || allLoadedBoardRows.find((r) => r.symbol === item.symbol) || { ...item, price: 0, chg: 0, sparkCloses: [] }
+    );
+    cachedPriceMovers = allLoadedBoardRows.filter((r) => r.price > 0);
+    renderMarketIntelContent();
+    renderBrokerQuotesRows();
+    renderHomeFavCards();
+  };
 
-  if (favCards) {
-    const featured = rows.slice(0, 6);
-    favCards.innerHTML = featured
-      .map((r) => {
-        const up = r.chg >= 0;
-        return `
-          <div onclick="selectQuoteInstrument('${r.symbol}', '${escapeHtml(r.label)}', '${r.cat}', '${r.cur}')" style="flex:0 0 138px;padding:11px;border-radius:14px;background:#0d0f17;border:1px solid rgba(234,179,8,0.2);cursor:pointer;">
-            <span style="display:block;font-size:9.5px;color:#facc15;font-weight:700;">${r.typeTag}</span>
-            <strong style="display:block;font-size:12.5px;color:#fff;margin-top:2px;">${escapeHtml(r.label)}</strong>
-            <strong data-board-price="${r.symbol}" class="mono-num" style="display:block;font-size:13.5px;color:#fff;margin-top:3px;">${r.price > 0 ? formatAssetPrice(r.price, r.cur) : "-"}</strong>
-            <span style="font-size:11px;font-weight:800;color:${up ? "#34d399" : "#fb7185"};">${up ? "+" : ""}${r.chg.toFixed(2)}%</span>
-          </div>`;
+  mergeAndRender();
+  startBoardLiveMultiTicker();
+
+  const BATCH_SIZE = 4;
+  for (let i = 0; i < serverItems.length; i += BATCH_SIZE) {
+    const batch = serverItems.slice(i, i + BATCH_SIZE);
+    const batchRows = await Promise.all(
+      batch.map(async (item) => {
+        const d = await fetchUniversalCandles(item.symbol, "1d").catch(() => null);
+        const sparkCloses = d?.candles?.length ? d.candles.slice(-26).map((c) => c.close) : [];
+        return { ...item, price: d?.price || 0, chg: d?.changePct || 0, sparkCloses };
       })
-      .join("");
+    );
+    batchRows.forEach((r) => fetchedMap.set(r.symbol, r));
+    mergeAndRender();
   }
 
-  startBoardLiveMultiTicker();
+  try {
+    localStorage.setItem(BOARD_CACHE_KEY, JSON.stringify({ ts: Date.now(), rows: allLoadedBoardRows }));
+  } catch {}
 }
 
 window.selectQuoteInstrument = function (symbol, label = "", cat = "stock", cur = "USD") {
@@ -2482,6 +2702,26 @@ window.handleSidebarNav = function (target, btnEl) {
 };
 const switchMobileTab = window.handleSidebarNav;
 
+// =========================================================================
+// 10. AUTO-OFFLINE FIREBASE & PAUSE WEBSOCKET SAAT TAB DISEMBUNYIKAN
+// =========================================================================
+document.addEventListener("visibilitychange", () => {
+  const dbRef = getFirebaseDbRef();
+  if (document.hidden) {
+    if (dbRef) {
+      try { dbRef.goOffline(); } catch {}
+    }
+    if (liveStreamWs) { try { liveStreamWs.onclose = null; liveStreamWs.close(); } catch {} liveStreamWs = null; }
+    if (boardTickerWs) { try { boardTickerWs.onclose = null; boardTickerWs.close(); } catch {} boardTickerWs = null; }
+  } else {
+    if (dbRef) {
+      try { dbRef.goOnline(); } catch {}
+    }
+    if (!liveStreamWs || liveStreamWs.readyState > 1) startLiveFeedForActiveSymbol();
+    if (!boardTickerWs || boardTickerWs.readyState > 1) startBoardLiveMultiTicker();
+  }
+});
+
 window.addEventListener("DOMContentLoaded", async () => {
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("./sw.js").then((reg) => reg.update()).catch(() => {});
@@ -2504,7 +2744,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   }
 
   await syncOfficialServerClock();
-  setInterval(syncOfficialServerClock, 60000);
+  setInterval(syncOfficialServerClock, 5 * 60 * 1000);
 
   startMasterPerSecondEngine();
   checkAndShowLoginGate();
@@ -2512,9 +2752,9 @@ window.addEventListener("DOMContentLoaded", async () => {
   if (typeof initFirebaseService === "function") initFirebaseService();
   initPartnerFirebaseSync();
   loadMarketData();
-  loadDailyGreetingPulse(false);
   loadBrokerQuotesBoard();
-  loadAllMarketIntelData();
+  loadDailyGreetingPulse(false);
+  loadAllMarketIntelData(false);
 
   const startTab = new URLSearchParams(window.location.search).get("tab");
   if (startTab && ["home", "pasar", "chart", "academy", "kabar"].includes(startTab)) {
