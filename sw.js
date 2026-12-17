@@ -1,4 +1,4 @@
-const CACHE_NAME = "radarai-v54-login-nickname-flow";
+const CACHE_NAME = "radarai-v55-anti-hoax-audit";
 const ASSETS = [
   "/",
   "/index.html",
@@ -7,7 +7,6 @@ const ASSETS = [
   "/analyzer.js",
   "/ml-predictor.js",
   "/firebase-agents.js",
-  "/fast-ticks.js",
   "/academy.js",
   "/chart-tools.js",
   "/app.js",
@@ -40,15 +39,14 @@ self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
 
   const reqUrl = new URL(event.request.url);
-  // Abaikan domain luar (Binance, Firebase, Frankfurter, dll.) dan endpoint /api/
   if (reqUrl.origin !== self.location.origin || reqUrl.pathname.startsWith("/api/")) return;
 
-  // HTML utama: Network-First agar perubahan struktur halaman selalu cepat masuk
+  // HTML utama: Network-First agar struktur halaman selalu terbaru
   if (event.request.mode === "navigate") {
     event.respondWith(
       fetch(event.request)
         .then((res) => {
-          if (res && res.status === 200) {
+          if (res && res.status === 200 && res.type === "basic") {
             const clone = res.clone();
             caches.open(CACHE_NAME).then((cache) => cache.put("/index.html", clone)).catch(() => {});
           }
@@ -65,7 +63,7 @@ self.addEventListener("fetch", (event) => {
       caches.match(event.request).then((cached) => {
         if (cached) return cached;
         return fetch(event.request).then((res) => {
-          if (res && res.status === 200) {
+          if (res && res.status === 200 && res.type === "basic") {
             const clone = res.clone();
             caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone)).catch(() => {});
           }
@@ -76,20 +74,16 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // File JS/CSS/JSON lokal: Stale-While-Revalidate (cepat & hemat kuota)
+  // File JS/CSS/JSON lokal: Network-First dengan fallback cache (cegah kode lama nyangkut)
   event.respondWith(
-    caches.match(event.request).then((cached) => {
-      const networkFetch = fetch(event.request)
-        .then((res) => {
-          if (res && res.status === 200) {
-            const clone = res.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone)).catch(() => {});
-          }
-          return res;
-        })
-        .catch(() => cached);
-
-      return cached || networkFetch;
-    })
+    fetch(event.request)
+      .then((res) => {
+        if (res && res.status === 200 && res.type === "basic") {
+          const clone = res.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone)).catch(() => {});
+        }
+        return res;
+      })
+      .catch(() => caches.match(event.request))
   );
 });

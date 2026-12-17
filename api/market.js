@@ -1,5 +1,5 @@
 // =========================================================================
-// API/MARKET.JS — Berita Pasar (ID) & Sentimen Fear & Greed (Hemat Kuota)
+// API/MARKET.JS — Berita Pasar (ID, 7 Hari Terakhir) & Sentimen Kripto Jujur
 // Endpoint:
 //   GET /api/market?type=news&category=general|forex|crypto
 //   GET /api/market?type=sentiment
@@ -7,17 +7,16 @@
 
 const CACHE_STORE = globalThis.__radarMarketCache || (globalThis.__radarMarketCache = new Map());
 const FETCH_TIMEOUT_MS = 6500;
-const NEWS_TTL_SEC = 300;      // Berita di-cache 5 menit
-const SENTIMENT_TTL_SEC = 600; // Sentimen di-cache 10 menit
+const NEWS_TTL_SEC = 300;
+const SENTIMENT_TTL_SEC = 600;
 
-// Menggunakan RSS Google News Bahasa Indonesia agar selaras dengan pendeteksi dampak positif/waspada di app.js
 const NEWS_FEEDS = {
   general:
-    "https://news.google.com/rss/search?q=IHSG+OR+saham+BBCA+OR+BBRI+OR+BMRI+OR+bursa+efek&hl=id&gl=ID&ceid=ID:id",
+    "https://news.google.com/rss/search?q=(IHSG+OR+saham+BBCA+OR+BBRI+OR+BMRI+OR+bursa+efek)+when:7d&hl=id&gl=ID&ceid=ID:id",
   forex:
-    "https://news.google.com/rss/search?q=harga+emas+XAUUSD+OR+kurs+rupiah+dolar+OR+suku+bunga+The+Fed&hl=id&gl=ID&ceid=ID:id",
+    "https://news.google.com/rss/search?q=(harga+emas+XAUUSD+OR+kurs+rupiah+dolar+OR+suku+bunga+The+Fed)+when:7d&hl=id&gl=ID&ceid=ID:id",
   crypto:
-    "https://news.google.com/rss/search?q=Bitcoin+OR+Ethereum+OR+kripto+pasar&hl=id&gl=ID&ceid=ID:id",
+    "https://news.google.com/rss/search?q=(Bitcoin+OR+Ethereum+OR+kripto+pasar)+when:7d&hl=id&gl=ID&ceid=ID:id",
 };
 
 function setCacheEntry(key, data, ttlSec) {
@@ -25,10 +24,7 @@ function setCacheEntry(key, data, ttlSec) {
     const oldestKey = CACHE_STORE.keys().next().value;
     if (oldestKey) CACHE_STORE.delete(oldestKey);
   }
-  CACHE_STORE.set(key, {
-    expiresAt: Date.now() + ttlSec * 1000,
-    data,
-  });
+  CACHE_STORE.set(key, { expiresAt: Date.now() + ttlSec * 1000, data });
 }
 
 async function fetchTextWithTimeout(url, acceptHeader = "*/*") {
@@ -54,9 +50,13 @@ async function fetchTextWithTimeout(url, acceptHeader = "*/*") {
 function decodeXmlEntities(str) {
   return String(str || "")
     .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
-    .replace(/&(amp|lt|gt|quot|apos|#39|#x27);/g, (m, ent) => {
-      const map = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", "#39": "'", "#x27": "'" };
+    .replace(/&(amp|lt|gt|quot|apos);/g, (m, ent) => {
+      const map = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
       return map[ent] || m;
+    })
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, hex) => {
+      const n = parseInt(hex, 16);
+      return Number.isFinite(n) && n > 0 && n < 1114112 ? String.fromCodePoint(n) : "";
     })
     .replace(/&#(\d+);/g, (_, code) => {
       const n = Number(code);
@@ -67,6 +67,15 @@ function decodeXmlEntities(str) {
 
 function stripHtmlTags(str) {
   return String(str || "").replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim();
+}
+
+function formatWibShort(dateStr) {
+  const ms = Date.parse(dateStr);
+  if (!Number.isFinite(ms)) return "";
+  const wib = new Date(ms + 7 * 3600 * 1000);
+  const bln = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"][wib.getUTCMonth()];
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${wib.getUTCDate()} ${bln} ${wib.getUTCFullYear()} • ${pad(wib.getUTCHours())}:${pad(wib.getUTCMinutes())} WIB`;
 }
 
 function parseGoogleNewsRss(xml, maxItems = 8) {
@@ -89,11 +98,13 @@ function parseGoogleNewsRss(xml, maxItems = 8) {
 
     if (!headline || !/^https?:\/\//i.test(url)) continue;
 
+    const pubRaw = rawDate ? decodeXmlEntities(rawDate) : "";
     items.push({
       headline,
       source: sourceText || "Berita Pasar",
       url,
-      publishedAt: rawDate ? decodeXmlEntities(rawDate) : "",
+      publishedAt: pubRaw,
+      publishedAtWib: pubRaw ? formatWibShort(pubRaw) : "",
     });
 
     if (items.length >= maxItems) break;
@@ -103,11 +114,11 @@ function parseGoogleNewsRss(xml, maxItems = 8) {
 }
 
 function mapSentimentLabel(score) {
-  if (score <= 25) return "Sangat Takut (Banyak Panik Jual)";
-  if (score <= 44) return "Cenderung Takut";
-  if (score <= 55) return "Netral & Seimbang";
-  if (score <= 74) return "Cenderung Optimis / Rakus";
-  return "Sangat Rakus (Waspada FOMO)";
+  if (score <= 25) return "Sangat Takut (Extreme Fear)";
+  if (score <= 44) return "Cenderung Takut (Fear)";
+  if (score <= 55) return "Netral";
+  if (score <= 74) return "Cenderung Optimis (Greed)";
+  return "Sangat Optimis / Waspada FOMO (Extreme Greed)";
 }
 
 module.exports = async function handler(req, res) {
@@ -129,7 +140,7 @@ module.exports = async function handler(req, res) {
 
     const cached = CACHE_STORE.get(cacheKey);
     if (cached && cached.expiresAt > Date.now()) {
-      res.setHeader("Cache-Control", `public, s-maxage=${NEWS_TTL_SEC}, stale-while-revalidate=${NEWS_TTL_SEC * 2}`);
+      res.setHeader("Cache-Control", `public, s-maxage=${NEWS_TTL_SEC}, stale-while-revalidate=${NEWS_TTL_SEC}`);
       res.setHeader("X-Radar-Cache", "HIT");
       return res.status(200).json(cached.data);
     }
@@ -139,7 +150,7 @@ module.exports = async function handler(req, res) {
 
     if (items.length > 0) {
       setCacheEntry(cacheKey, items, NEWS_TTL_SEC);
-      res.setHeader("Cache-Control", `public, s-maxage=${NEWS_TTL_SEC}, stale-while-revalidate=${NEWS_TTL_SEC * 2}`);
+      res.setHeader("Cache-Control", `public, s-maxage=${NEWS_TTL_SEC}, stale-while-revalidate=${NEWS_TTL_SEC}`);
       res.setHeader("X-Radar-Cache", "MISS");
       return res.status(200).json(items);
     }
@@ -148,12 +159,12 @@ module.exports = async function handler(req, res) {
     return res.status(200).json([]);
   }
 
-  // ---- 2. SENTIMEN PASAR (?type=sentiment) ----
+  // ---- 2. SENTIMEN PASAR KRIPTO (?type=sentiment) ----
   if (type === "sentiment") {
     const cacheKey = "sentiment_fng";
     const cached = CACHE_STORE.get(cacheKey);
     if (cached && cached.expiresAt > Date.now()) {
-      res.setHeader("Cache-Control", `public, s-maxage=${SENTIMENT_TTL_SEC}, stale-while-revalidate=${SENTIMENT_TTL_SEC * 2}`);
+      res.setHeader("Cache-Control", `public, s-maxage=${SENTIMENT_TTL_SEC}, stale-while-revalidate=${SENTIMENT_TTL_SEC}`);
       res.setHeader("X-Radar-Cache", "HIT");
       return res.status(200).json(cached.data);
     }
@@ -168,8 +179,12 @@ module.exports = async function handler(req, res) {
         if (Number.isFinite(rawScore) && rawScore >= 0 && rawScore <= 100) {
           const score = Math.round(rawScore);
           result = {
+            available: true,
+            fallback: false,
             score,
             label: mapSentimentLabel(score),
+            scope: "crypto_only",
+            source: "Alternative.me — Crypto Fear & Greed Index",
             updatedAt: entry?.timestamp ? Number(entry.timestamp) * 1000 : Date.now(),
           };
         }
@@ -178,16 +193,19 @@ module.exports = async function handler(req, res) {
 
     if (result) {
       setCacheEntry(cacheKey, result, SENTIMENT_TTL_SEC);
-      res.setHeader("Cache-Control", `public, s-maxage=${SENTIMENT_TTL_SEC}, stale-while-revalidate=${SENTIMENT_TTL_SEC * 2}`);
+      res.setHeader("Cache-Control", `public, s-maxage=${SENTIMENT_TTL_SEC}, stale-while-revalidate=${SENTIMENT_TTL_SEC}`);
       res.setHeader("X-Radar-Cache", "MISS");
       return res.status(200).json(result);
     }
 
     res.setHeader("Cache-Control", "public, s-maxage=60");
     return res.status(200).json({
-      score: 50,
-      label: "Netral (Data Sentimen Cadangan)",
+      available: false,
       fallback: true,
+      score: null,
+      label: "Data sentimen kripto sementara tidak tersedia",
+      scope: "crypto_only",
+      source: "Alternative.me — Crypto Fear & Greed Index",
     });
   }
 
