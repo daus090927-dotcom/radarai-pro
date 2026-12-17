@@ -37,7 +37,7 @@
       };
       const OrigWS = window.WebSocket;
       if (OrigWS) {
-        window.WebSocket = function (url, protocols) {
+        const WrappedWS = function (url, protocols) {
           let u = String(url || "");
           if (u.includes("stream.binance.com")) {
             u = u.replace("wss://stream.binance.com:9443", "wss://data-stream.binance.vision")
@@ -45,7 +45,12 @@
           }
           return protocols ? new OrigWS(u, protocols) : new OrigWS(u);
         };
-        window.WebSocket.prototype = OrigWS.prototype;
+        WrappedWS.prototype = OrigWS.prototype;
+        WrappedWS.CONNECTING = OrigWS.CONNECTING;
+        WrappedWS.OPEN = OrigWS.OPEN;
+        WrappedWS.CLOSING = OrigWS.CLOSING;
+        WrappedWS.CLOSED = OrigWS.CLOSED;
+        window.WebSocket = WrappedWS;
       }
     })();
   </script>
@@ -759,7 +764,6 @@
   <script src="analyzer.js"></script>
   <script src="ml-predictor.js"></script>
   <script src="firebase-agents.js"></script>
-  <script src="fast-ticks.js"></script>
   <script src="academy.js"></script>
   <script src="chart-tools.js"></script>
   <script src="app.js"></script>

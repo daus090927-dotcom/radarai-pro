@@ -1,13 +1,14 @@
 // =========================================================================
-// api/stock.js — Multi-Source Intraday & Daily Feed (Hemat Kuota Vercel & API)
-// Menjaga Twelve Data, Binance PAXG, Frankfurter/ER-API, Yahoo, dan Stooq
+// api/stock.js — Multi-Source Intraday & Daily Feed (Hemat Kuota + Diagnostik)
+// Prioritas Intraday: Twelve Data -> Yahoo -> Forex Daily / Yahoo 1d / Stooq
+// Prioritas 1d (Board): Yahoo -> Forex Daily -> Stooq -> Twelve Data
 // =========================================================================
 
 const memoryCache = globalThis.__radarStockMemCache || (globalThis.__radarStockMemCache = new Map());
 const inFlightRequests = globalThis.__radarStockInFlight || (globalThis.__radarStockInFlight = new Map());
 
 const MAX_CACHE_ENTRIES = 160;
-const MAX_CANDLES = 500; // Hemat ~50% bandwidth Vercel; ubah ke 1000 jika butuh riwayat lebih panjang
+const MAX_CANDLES = 500;
 
 const SYMBOL_ALIASES = {
   EMAS: "GC=F", GOLD: "GC=F", XAUUSD: "GC=F", "XAU/USD": "GC=F",
@@ -55,6 +56,7 @@ const STOOQ_MAP = {
   "GC=F": "gc.f", "SI=F": "si.f", "CL=F": "cl.f",
   "EURUSD=X": "eurusd", "GBPUSD=X": "gbpusd", "USDJPY=X": "usdjpy",
   "USDIDR=X": "usdidr", "AUDUSD=X": "audusd", "USDCAD=X": "usdcad",
+  "EURJPY=X": "eurjpy", "GBPJPY=X": "gbpjpy",
   "^IXIC": "^ndq", "^GSPC": "^spx", "^DJI": "^dji",
   SPY: "spy.us", QQQ: "qqq.us",
 };
@@ -105,17 +107,22 @@ function isIdxMarketOpenWib() {
   const day = wib.getUTCDay();
   const totalMin = wib.getUTCHours() * 60 + wib.getUTCMinutes();
   if (day === 0 || day === 6) return false;
-  return totalMin >= 9 * 60 && totalMin <= 16 * 60 + 15;
+  // Jumat: umumnya jeda siang ~11:30–14:00 WIB
+  if (day === 5) {
+    return (totalMin >= 9 * 60 && totalMin <= 11 * 60 + 30) || (totalMin >= 14 * 60 && totalMin <= 16 * 60 + 15);
+  }
+  // Senin–Kamis: umumnya jeda siang ~12:00–13:30 WIB
+  return (totalMin >= 9 * 60 && totalMin <= 12 * 60) || (totalMin >= 13 * 60 + 30 && totalMin <= 16 * 60 + 15);
 }
 
 function getCacheTtlSec(symbol, normalizedTf, source) {
   const isIdx = symbol.endsWith(".JK") || symbol === "^JKSE";
-  if (isIdx && !isIdxMarketOpenWib()) return 300; // Bursa BEI tutup: cache 5 menit
-  if (normalizedTf === "1d") return 180;          // Data harian: cache 3 menit
+  if (isIdx && !isIdxMarketOpenWib()) return 300;
+  if (normalizedTf === "1d") return 120;
   if (normalizedTf === "4h" || normalizedTf === "1h") return 60;
   if (normalizedTf === "15m" || normalizedTf === "30m") return 30;
-  if (source === "Twelve Data Live") return 30;   // Lindungi kuota request Twelve Data
-  return 15;                                      // Intraday cepat: cache 15 detik
+  if (source === "Twelve Data Live") return 20; // Naikkan ke 30–60 bila kuota free tier cepat habis
+  return 15;
 }
 
 function setBoundedCache(key, payload, ttlSec) {
@@ -148,27 +155,37 @@ function aggregateFourHour(candles) {
   return Array.from(buckets.values()).sort((a, b) => a.time - b.time);
 }
 
-async function fetchTwelveData(symbol, tdInterval) {
+async function fetchTwelveData(symbol, tdInterval, attempts) {
   const apiKey = process.env.TWELVE_DATA_API_KEY;
-  if (!apiKey) return null;
+  if (!apiKey) {
+    attempts.push("td:no_key");
+    return null;
+  }
 
   let tdSym = TWELVE_DATA_SYMBOLS[symbol] || null;
   if (!tdSym && /^[A-Z]{6}=X$/.test(symbol)) {
     const rawPair = symbol.replace("=X", "");
     tdSym = `${rawPair.slice(0, 3)}/${rawPair.slice(3, 6)}`;
   }
-  if (!tdSym) return null;
+  if (!tdSym) {
+    attempts.push("td:unsupported");
+    return null;
+  }
 
   try {
     const url = `https://api.twelvedata.com/time_series?symbol=${encodeURIComponent(
       tdSym
-    )}&interval=${encodeURIComponent(tdInterval)}&outputsize=${MAX_CANDLES}&apikey=${encodeURIComponent(apiKey)}`;
+    )}&interval=${encodeURIComponent(tdInterval)}&outputsize=${MAX_CANDLES}&timezone=UTC&apikey=${encodeURIComponent(apiKey)}`;
 
     const res = await fetch(url, { signal: AbortSignal.timeout(6000) });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      attempts.push(`td:http_${res.status}`);
+      return null;
+    }
     const json = await res.json();
 
     if (json.status === "error" || !Array.isArray(json.values) || json.values.length < 3) {
+      attempts.push(`td:err_${json.code || "empty"}`);
       return null;
     }
 
@@ -203,11 +220,15 @@ async function fetchTwelveData(symbol, tdInterval) {
 
     candles.sort((a, b) => a.time - b.time);
     const trimmed = candles.slice(-MAX_CANDLES);
-    if (trimmed.length < 3) return null;
+    if (trimmed.length < 3) {
+      attempts.push("td:too_few");
+      return null;
+    }
 
     const last = trimmed[trimmed.length - 1];
     const prev = trimmed[trimmed.length - 2] || last;
     const currency = tdSym.endsWith("/JPY") ? "JPY" : tdSym.endsWith("/IDR") ? "IDR" : "USD";
+    attempts.push("td:ok");
 
     return {
       source: "Twelve Data Live",
@@ -215,13 +236,15 @@ async function fetchTwelveData(symbol, tdInterval) {
       price: last.close,
       previousClose: prev.close,
       candles: trimmed,
+      isDailyFallback: false,
     };
-  } catch {
+  } catch (e) {
+    attempts.push(`td:${e?.name || "fail"}`);
     return null;
   }
 }
 
-async function fetchGoldBinance(binanceTf) {
+async function fetchGoldBinance(binanceTf, attempts) {
   const hosts = ["https://data-api.binance.vision", "https://api.binance.com"];
   for (const host of hosts) {
     try {
@@ -243,19 +266,22 @@ async function fetchGoldBinance(binanceTf) {
       }));
       const last = candles[candles.length - 1];
       const prev = candles[candles.length - 2] || last;
+      attempts.push("paxg:ok");
       return {
         source: "Live Bullion XAU",
         currency: "USD",
         price: last.close,
         previousClose: prev.close,
         candles,
+        isDailyFallback: false,
       };
     } catch {}
   }
+  attempts.push("paxg:fail");
   return null;
 }
 
-async function fetchForexLive(symbol) {
+async function fetchForexLive(symbol, isIntradayReq, attempts) {
   if (!symbol.endsWith("=X")) return null;
   const pair = symbol.replace("=X", "");
   if (!/^[A-Z]{6}$/.test(pair)) return null;
@@ -309,26 +335,42 @@ async function fetchForexLive(symbol) {
 
     if (trimmed.length >= 3 && spotPrice > 0) {
       const prev = trimmed[trimmed.length - 2] || trimmed[trimmed.length - 1];
-      return { source: "Live Forex FX", currency: quote, price: spotPrice, previousClose: prev.close, candles: trimmed };
+      attempts.push("forex_daily:ok");
+      return {
+        source: isIntradayReq ? "Forex Harian (Fallback)" : "Live Forex FX",
+        currency: quote,
+        price: spotPrice,
+        previousClose: prev.close,
+        candles: trimmed,
+        isDailyFallback: isIntradayReq,
+      };
     }
   } catch {}
+  attempts.push("forex_daily:fail");
   return null;
 }
 
-async function fetchYahoo(symbol, yahooInterval, yahooRange, groupBy4) {
+async function fetchYahoo(symbol, yahooInterval, yahooRange, groupBy4, attempts, isDailyFallback = false) {
   const headers = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
     Accept: "application/json,text/plain,*/*",
   };
 
+  let lastStatus = "fail";
   for (const host of ["query1.finance.yahoo.com", "query2.finance.yahoo.com"]) {
     try {
       const url = `https://${host}/v8/finance/chart/${encodeURIComponent(symbol)}?interval=${yahooInterval}&range=${yahooRange}&includePrePost=false`;
       const res = await fetch(url, { headers, signal: AbortSignal.timeout(5500) });
-      if (!res.ok) continue;
+      if (!res.ok) {
+        lastStatus = `http_${res.status}`;
+        continue;
+      }
       const json = await res.json();
       const result = json?.chart?.result?.[0];
-      if (!result?.timestamp?.length) continue;
+      if (!result?.timestamp?.length) {
+        lastStatus = "empty";
+        continue;
+      }
 
       const meta = result.meta || {};
       const quote = result.indicators?.quote?.[0] || {};
@@ -366,21 +408,27 @@ async function fetchYahoo(symbol, yahooInterval, yahooRange, groupBy4) {
             ? Number(meta.regularMarketPreviousClose)
             : prev.close;
 
+        attempts.push(`yahoo_${yahooInterval}:ok`);
         return {
-          source: "Yahoo Market",
+          source: isDailyFallback ? "Yahoo Harian (Fallback)" : "Yahoo Market",
           currency: meta.currency || (symbol.endsWith(".JK") || symbol === "^JKSE" ? "IDR" : "USD"),
           price: Number(meta.regularMarketPrice) || last.close,
           previousClose,
           candles: trimmed,
+          isDailyFallback,
         };
       }
-    } catch {}
+      lastStatus = "too_few";
+    } catch (e) {
+      lastStatus = e?.name || "err";
+    }
   }
 
+  attempts.push(`yahoo_${yahooInterval}:${lastStatus}`);
   return null;
 }
 
-async function fetchStooq(symbol) {
+async function fetchStooq(symbol, isIntradayReq, attempts) {
   const code = STOOQ_MAP[symbol];
   if (!code) return null;
   try {
@@ -388,7 +436,10 @@ async function fetchStooq(symbol) {
       headers: { "User-Agent": "Mozilla/5.0" },
       signal: AbortSignal.timeout(5500),
     });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      attempts.push(`stooq:http_${res.status}`);
+      return null;
+    }
     const csv = await res.text();
     const lines = csv.trim().split(/\r?\n/).slice(1);
     const candles = [];
@@ -415,31 +466,46 @@ async function fetchStooq(symbol) {
       const last = trimmed[trimmed.length - 1];
       const prev = trimmed[trimmed.length - 2] || last;
       const currency = symbol.endsWith("JPY=X") ? "JPY" : symbol.endsWith("IDR=X") ? "IDR" : "USD";
-      return { source: "Stooq Global", currency, price: last.close, previousClose: prev.close, candles: trimmed };
+      attempts.push("stooq:ok");
+      return {
+        source: isIntradayReq ? "Stooq Harian (Fallback)" : "Stooq Global",
+        currency,
+        price: last.close,
+        previousClose: prev.close,
+        candles: trimmed,
+        isDailyFallback: isIntradayReq,
+      };
     }
-  } catch {}
+  } catch (e) {
+    attempts.push(`stooq:${e?.name || "fail"}`);
+  }
   return null;
 }
 
-async function resolveMarketFeed(symbol, tfInfo) {
-  const { tdInterval, yahooInterval, yahooRange, groupBy4, binanceTf } = tfInfo;
+async function resolveMarketFeed(symbol, tfInfo, attempts) {
+  const { normalizedTf, tdInterval, yahooInterval, yahooRange, groupBy4, binanceTf } = tfInfo;
+  const isDailyReq = normalizedTf === "1d";
 
-  let feed = await fetchTwelveData(symbol, tdInterval);
-  if (!feed && symbol === "GC=F") {
-    feed = await fetchGoldBinance(binanceTf);
+  if (symbol === "GC=F") {
+    const goldFeed = await fetchGoldBinance(binanceTf, attempts);
+    if (goldFeed) return goldFeed;
   }
-  if (!feed && symbol.endsWith("=X")) {
-    feed = await fetchForexLive(symbol);
+
+  // Untuk data harian (muatan board Pasar), utamakan sumber gratis dulu agar kuota Twelve Data aman untuk chart intraday
+  if (isDailyReq) {
+    let feed = await fetchYahoo(symbol, "1d", "2y", false, attempts, false);
+    if (!feed && symbol.endsWith("=X")) feed = await fetchForexLive(symbol, false, attempts);
+    if (!feed) feed = await fetchStooq(symbol, false, attempts);
+    if (!feed) feed = await fetchTwelveData(symbol, tdInterval, attempts);
+    return feed;
   }
-  if (!feed) {
-    feed = await fetchYahoo(symbol, yahooInterval, yahooRange, groupBy4);
-  }
-  if (!feed && yahooInterval !== "1d") {
-    feed = await fetchYahoo(symbol, "1d", "2y", false);
-  }
-  if (!feed) {
-    feed = await fetchStooq(symbol);
-  }
+
+  // Untuk chart intraday: Twelve Data -> Yahoo intraday -> fallback harian bila keduanya gagal
+  let feed = await fetchTwelveData(symbol, tdInterval, attempts);
+  if (!feed) feed = await fetchYahoo(symbol, yahooInterval, yahooRange, groupBy4, attempts, false);
+  if (!feed && symbol.endsWith("=X")) feed = await fetchForexLive(symbol, true, attempts);
+  if (!feed) feed = await fetchYahoo(symbol, "1d", "2y", false, attempts, true);
+  if (!feed) feed = await fetchStooq(symbol, true, attempts);
   return feed;
 }
 
@@ -459,30 +525,40 @@ module.exports = async function handler(req, res) {
     const cached = memoryCache.get(cacheKey);
     if (cached && cached.expiresAt > Date.now()) {
       const remSec = Math.max(5, Math.ceil((cached.expiresAt - Date.now()) / 1000));
-      res.setHeader("Cache-Control", `public, s-maxage=${remSec}, stale-while-revalidate=${remSec * 2}`);
+      res.setHeader("Cache-Control", `public, s-maxage=${remSec}, stale-while-revalidate=${remSec}`);
       res.setHeader("X-Radar-Cache", "HIT");
+      res.setHeader("X-Radar-Source", cached.payload.source || "cache");
       return res.status(200).json(cached.payload);
     }
 
     let pending = inFlightRequests.get(cacheKey);
     if (!pending) {
-      pending = resolveMarketFeed(symbol, tfInfo);
+      const attempts = [];
+      pending = resolveMarketFeed(symbol, tfInfo, attempts).then((feed) => ({ feed, attempts }));
       inFlightRequests.set(cacheKey, pending);
     }
 
-    let feed = null;
+    let result = { feed: null, attempts: [] };
     try {
-      feed = await pending;
+      result = await pending;
     } finally {
       if (inFlightRequests.get(cacheKey) === pending) {
         inFlightRequests.delete(cacheKey);
       }
     }
 
+    const { feed, attempts } = result;
     if (!feed || !feed.candles?.length) {
       res.setHeader("Cache-Control", "public, s-maxage=5");
       res.setHeader("X-Radar-Cache", "FAIL");
-      return res.status(200).json({ ok: false, symbol, error: `Data ${symbol} belum tersedia`, candles: [], data: [] });
+      return res.status(200).json({
+        ok: false,
+        symbol,
+        attempts,
+        error: `Data ${symbol} belum tersedia`,
+        candles: [],
+        data: [],
+      });
     }
 
     const changePercent =
@@ -492,6 +568,8 @@ module.exports = async function handler(req, res) {
       ok: true,
       symbol,
       source: feed.source,
+      isDailyFallback: Boolean(feed.isDailyFallback),
+      attempts,
       currency: feed.currency,
       price: feed.price,
       regularMarketPrice: feed.price,
@@ -505,8 +583,9 @@ module.exports = async function handler(req, res) {
     const ttlSec = getCacheTtlSec(symbol, tfInfo.normalizedTf, feed.source);
     setBoundedCache(cacheKey, payload, ttlSec);
 
-    res.setHeader("Cache-Control", `public, s-maxage=${ttlSec}, stale-while-revalidate=${ttlSec * 2}`);
+    res.setHeader("Cache-Control", `public, s-maxage=${ttlSec}, stale-while-revalidate=${ttlSec}`);
     res.setHeader("X-Radar-Cache", "MISS");
+    res.setHeader("X-Radar-Source", feed.source);
     return res.status(200).json(payload);
   } catch (err) {
     res.setHeader("Cache-Control", "no-store");
