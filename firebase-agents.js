@@ -1,6 +1,6 @@
 // =========================================================
-// FIREBASE-AGENTS.JS — Cloud Sync Hemat Kuota, Google Login,
-// Jurnal Win Rate, Leaderboard Cache & Gemini AI Analyst
+// FIREBASE-AGENTS.JS — Cloud Sync Hemat Kuota, Google Login
+// + Nama Panggilan Kustom per UID, Leaderboard & Gemini AI
 // =========================================================
 
 const firebaseConfig = {
@@ -16,27 +16,52 @@ const firebaseConfig = {
 
 const USER_DATA_LOCAL_KEY = "radarai_user_data";
 const USER_NAME_STORAGE_KEY = "radarai_user_display_name_v2";
+const USER_OWNER_UID_KEY = "radarai_user_data_owner_uid";
+const NICKNAME_STORAGE_PREFIX = "radarai_nickname_";
 const USER_CLOUD_TS_PREFIX = "radarai_user_cloud_ts_v1_";
 const LEADERBOARD_CACHE_KEY = "radarai_leaderboard_cache_v1";
 const LEADERBOARD_SIG_KEY = "radarai_leaderboard_sig_v1";
 
-const USER_CLOUD_TTL_MS = 5 * 60 * 1000;       // Cache data user 5 menit per UID
-const LEADERBOARD_TTL_MS = 15 * 60 * 1000;     // Cache papan peringkat 15 menit
-const MAX_TRADE_HISTORY = 100;                 // Batasi ukuran riwayat di cloud
+const USER_CLOUD_TTL_MS = 5 * 60 * 1000;   // Cache data user 5 menit per UID
+const LEADERBOARD_TTL_MS = 15 * 60 * 1000; // Cache papan peringkat 15 menit
+const MAX_TRADE_HISTORY = 100;             // Batasi ukuran riwayat di cloud
 
 let fbAuth = null;
 let fbDb = null;
 let currentUser = null;
 let activeSyncedUid = null;
 let communityLeaderboard = [];
+let isInteractiveGoogleLogin = false;
+window.__firebaseAuthResolved = false;
 
 let userCloudData = {
+  nickname: "",
   favorites: ["GC=F", "EURUSD=X", "BTCUSDT", "BBCA.JK"],
   paperBalance: 10000000,
   positions: {},
   tradeHistory: [],
   realPortfolio: []
 };
+
+function safeLocalGet(key) {
+  try {
+    return localStorage.getItem(key) || "";
+  } catch (e) {
+    return "";
+  }
+}
+
+function safeLocalSet(key, value) {
+  try {
+    localStorage.setItem(key, value);
+  } catch (e) {}
+}
+
+function safeLocalRemove(key) {
+  try {
+    localStorage.removeItem(key);
+  } catch (e) {}
+}
 
 function safeEscapeHtml(str) {
   if (typeof escapeHtml === "function") return escapeHtml(str);
@@ -50,6 +75,7 @@ function safeEscapeHtml(str) {
 
 function getDefaultUserCloudData() {
   return {
+    nickname: "",
     favorites: ["GC=F", "EURUSD=X", "BTCUSDT", "BBCA.JK"],
     paperBalance: 10000000,
     positions: {},
@@ -59,9 +85,9 @@ function getDefaultUserCloudData() {
 }
 
 try {
-  const localSaved = localStorage.getItem(USER_DATA_LOCAL_KEY);
+  const localSaved = safeLocalGet(USER_DATA_LOCAL_KEY);
   if (localSaved) {
-    userCloudData = { ...userCloudData, ...JSON.parse(localSaved) };
+    userCloudData = { ...getDefaultUserCloudData(), ...JSON.parse(localSaved) };
   }
 } catch (e) {}
 
@@ -70,15 +96,159 @@ function saveLocalBackup() {
     if (Array.isArray(userCloudData.tradeHistory) && userCloudData.tradeHistory.length > MAX_TRADE_HISTORY) {
       userCloudData.tradeHistory = userCloudData.tradeHistory.slice(-MAX_TRADE_HISTORY);
     }
-    localStorage.setItem(USER_DATA_LOCAL_KEY, JSON.stringify(userCloudData));
+    safeLocalSet(USER_DATA_LOCAL_KEY, JSON.stringify(userCloudData));
   } catch (e) {}
 }
 
+// =========================================================
+// HELPER NAMA PANGGILAN KUSTOM PER AKUN GOOGLE (UID)
+// =========================================================
+function getNicknameStorageKey(uid) {
+  return `${NICKNAME_STORAGE_PREFIX}${uid}`;
+}
+
+function getGoogleFirstName(user) {
+  if (!user) return "Trader";
+  const raw = user.displayName || (user.email ? user.email.split("@")[0] : "") || "Trader";
+  const first = String(raw).trim().split(/\s+/)[0] || "Trader";
+  return first.slice(0, 24);
+}
+
+function getEffectiveDisplayName(user) {
+  if (!user) return "Trader";
+  const cloudNick = typeof userCloudData.nickname === "string" ? userCloudData.nickname.trim() : "";
+  if (cloudNick) return cloudNick.slice(0, 24);
+
+  const localNick = safeLocalGet(getNicknameStorageKey(user.uid)).trim();
+  if (localNick) return localNick.slice(0, 24);
+
+  return getGoogleFirstName(user);
+}
+
+function hasSavedNicknameForUser(user) {
+  if (!user) return false;
+  const cloudNick = typeof userCloudData.nickname === "string" ? userCloudData.nickname.trim() : "";
+  const localNick = safeLocalGet(getNicknameStorageKey(user.uid)).trim();
+  return Boolean(cloudNick || localNick);
+}
+
+function applyNicknameFallbackToUI(name) {
+  const cleanName = String(name || "Trader").trim().slice(0, 24) || "Trader";
+  if (typeof applyUserIdentityToUI === "function") {
+    applyUserIdentityToUI(cleanName);
+    return;
+  }
+  if (typeof state !== "undefined") {
+    state.userName = cleanName;
+  }
+  safeLocalSet(USER_NAME_STORAGE_KEY, cleanName);
+  const topName = document.getElementById("topGreetingUserName");
+  const sideName = document.getElementById("sidebarUserName");
+  const avatar = document.getElementById("sidebarAvatar");
+  if (topName) topName.textContent = `Halo, ${cleanName}`;
+  if (sideName) sideName.textContent = cleanName;
+  if (avatar) avatar.textContent = cleanName.charAt(0).toUpperCase();
+}
+
+function showGoogleLoginStep(isChecking = false) {
+  const gate = document.getElementById("userLoginGate");
+  const stepGoogle = document.getElementById("gateStepGoogle");
+  const stepNick = document.getElementById("gateStepNickname");
+  const statusHint = document.getElementById("gateGoogleStatusText");
+  const googleBtn = stepGoogle ? stepGoogle.querySelector("button") : null;
+
+  if (stepGoogle) stepGoogle.style.display = "block";
+  if (stepNick) stepNick.style.display = "none";
+
+  if (googleBtn) {
+    googleBtn.disabled = Boolean(isChecking);
+    googleBtn.style.opacity = isChecking ? "0.7" : "1";
+    if (!googleBtn.dataset.defaultLabel) {
+      googleBtn.dataset.defaultLabel = googleBtn.textContent.trim();
+    }
+    googleBtn.textContent = isChecking ? "Memeriksa profil akun..." : googleBtn.dataset.defaultLabel;
+  }
+  if (statusHint) {
+    statusHint.textContent = isChecking
+      ? "Sedang mengambil nama panggilan tersimpan dari cloud..."
+      : "Setelah masuk, kamu bisa mengatur nama panggilan pilihanmu sendiri.";
+  }
+  if (gate) gate.style.display = "flex";
+}
+
+function showNicknameStep(prefillName = "") {
+  const gate = document.getElementById("userLoginGate");
+  const stepGoogle = document.getElementById("gateStepGoogle");
+  const stepNick = document.getElementById("gateStepNickname");
+  const inp = document.getElementById("gateNameInput");
+
+  if (stepGoogle) stepGoogle.style.display = "none";
+  if (stepNick) stepNick.style.display = "block";
+  if (inp) {
+    inp.value = String(prefillName || "").trim().slice(0, 24);
+    setTimeout(() => inp.focus(), 60);
+  }
+  if (gate) gate.style.display = "flex";
+}
+
+function submitNicknameAfterGoogle(e) {
+  if (e && typeof e.preventDefault === "function") e.preventDefault();
+  if (!currentUser) {
+    showGoogleLoginStep(false);
+    return;
+  }
+
+  const inp = document.getElementById("gateNameInput");
+  const nick = String(inp?.value || "").replace(/\s+/g, " ").trim().slice(0, 24);
+  if (!nick) {
+    if (inp) inp.focus();
+    return;
+  }
+
+  userCloudData.nickname = nick;
+  safeLocalSet(getNicknameStorageKey(currentUser.uid), nick);
+  safeLocalSet(USER_NAME_STORAGE_KEY, nick);
+
+  // Kirim hanya field nickname via .update() agar hemat kuota tulis Firebase
+  pushToFirebaseCloud({ nickname: nick });
+
+  // Jika pengguna sudah punya riwayat latihan, perbarui nama di leaderboard
+  if (Array.isArray(userCloudData.tradeHistory) && userCloudData.tradeHistory.length > 0) {
+    publishStatsToLeaderboard();
+  }
+
+  applyNicknameFallbackToUI(nick);
+  updateAuthUI(currentUser);
+  if (typeof renderAnalysisUI === "function") renderAnalysisUI();
+
+  const gate = document.getElementById("userLoginGate");
+  if (gate) gate.style.display = "none";
+
+  if ("Notification" in window && Notification.permission === "default") {
+    Notification.requestPermission().catch(() => {});
+  }
+  if (typeof loadDailyGreetingPulse === "function") {
+    loadDailyGreetingPulse(true);
+  }
+}
+
+window.getNicknameStorageKey = getNicknameStorageKey;
+window.getGoogleFirstName = getGoogleFirstName;
+window.getEffectiveDisplayName = getEffectiveDisplayName;
+window.hasSavedNicknameForUser = hasSavedNicknameForUser;
+window.showGoogleLoginStep = showGoogleLoginStep;
+window.showNicknameStep = showNicknameStep;
+window.submitNicknameAfterGoogle = submitNicknameAfterGoogle;
+
+// =========================================================
+// INISIALISASI FIREBASE & LISTENER AUTH SATU PINTU
+// =========================================================
 function initFirebaseService() {
   renderFavoritesList();
   updatePaperPortfolioUI();
 
   if (typeof firebase === "undefined") {
+    window.__firebaseAuthResolved = true;
     console.warn("Firebase SDK belum dimuat, memakai penyimpanan lokal.");
     return;
   }
@@ -91,28 +261,78 @@ function initFirebaseService() {
     fbDb = firebase.database();
 
     fbAuth.onAuthStateChanged((user) => {
+      window.__firebaseAuthResolved = true;
       currentUser = user;
-      updateAuthUI(user);
 
       if (user) {
-        const firstName = (user.displayName || "Trader").split(" ")[0];
-        if (typeof state !== "undefined") {
-          state.userName = firstName;
-          if (typeof renderAnalysisUI === "function") renderAnalysisUI();
+        const lastOwner = safeLocalGet(USER_OWNER_UID_KEY);
+        if (lastOwner && lastOwner !== user.uid) {
+          // Reset data lokal akun sebelumnya agar tidak terbawa ke akun baru
+          userCloudData = getDefaultUserCloudData();
+          saveLocalBackup();
+          safeLocalRemove(USER_NAME_STORAGE_KEY);
+          activeSyncedUid = null;
         }
-        // Cegah pembacaan cloud berulang untuk UID yang sama dalam satu sesi
+
+        const savedLocalNick = safeLocalGet(getNicknameStorageKey(user.uid)).trim();
+        const firstGoogle = getGoogleFirstName(user);
+
+        if (savedLocalNick) {
+          userCloudData.nickname = savedLocalNick;
+          applyNicknameFallbackToUI(savedLocalNick);
+          const gate = document.getElementById("userLoginGate");
+          if (gate) gate.style.display = "none";
+        } else {
+          // Tahan sebentar di layar cek cloud agar pengguna lama di perangkat baru tidak langsung diminta isi ulang
+          showGoogleLoginStep(true);
+        }
+
+        updateAuthUI(user);
+
         if (activeSyncedUid !== user.uid) {
           activeSyncedUid = user.uid;
-          syncFromFirebaseCloud(user.uid, false);
+          syncFromFirebaseCloud(user.uid, false, () => {
+            if (!currentUser || currentUser.uid !== user.uid) return;
+
+            const finalNick = (
+              (typeof userCloudData.nickname === "string" ? userCloudData.nickname.trim() : "") ||
+              safeLocalGet(getNicknameStorageKey(user.uid)).trim()
+            ).slice(0, 24);
+
+            const shouldSpeakGreeting = isInteractiveGoogleLogin;
+            isInteractiveGoogleLogin = false;
+
+            if (finalNick) {
+              userCloudData.nickname = finalNick;
+              safeLocalSet(getNicknameStorageKey(user.uid), finalNick);
+              applyNicknameFallbackToUI(finalNick);
+              updateAuthUI(user);
+              if (typeof renderAnalysisUI === "function") renderAnalysisUI();
+
+              const gate = document.getElementById("userLoginGate");
+              if (gate) gate.style.display = "none";
+
+              if (shouldSpeakGreeting && typeof loadDailyGreetingPulse === "function") {
+                loadDailyGreetingPulse(true);
+              }
+            } else {
+              // Akun baru / nickname belum pernah disimpan -> munculkan langkah 2 sekali
+              showNicknameStep(firstGoogle);
+            }
+          });
         }
       } else {
         activeSyncedUid = null;
+        isInteractiveGoogleLogin = false;
+        updateAuthUI(null);
+        showGoogleLoginStep(false);
       }
     });
 
     // Hanya baca leaderboard jika elemen UI leaderboard memang ada di halaman ini
     listenToLeaderboard(false);
   } catch (err) {
+    window.__firebaseAuthResolved = true;
     console.warn("Inisialisasi Firebase:", err.message);
   }
 }
@@ -125,33 +345,28 @@ function updateAuthUI(user) {
   const avatarEl = document.getElementById("sidebarAvatar");
 
   if (user) {
-    const firstName = (user.displayName || "Trader").split(" ")[0];
-    if (nameEl) nameEl.textContent = firstName;
+    const displayNick = getEffectiveDisplayName(user);
+    if (nameEl) nameEl.textContent = displayNick;
     if (statusEl) {
-      statusEl.textContent = "Cloud Tersinkron";
+      statusEl.textContent = "Cloud Tersinkron • Ubah Nama";
       statusEl.style.color = "#34d399";
     }
-    if (avatarEl) avatarEl.textContent = firstName.charAt(0).toUpperCase();
+    if (avatarEl) avatarEl.textContent = displayNick.charAt(0).toUpperCase();
     if (loginBtn) loginBtn.style.display = "none";
     if (logoutBtn) {
       logoutBtn.style.display = "block";
       logoutBtn.onclick = logoutUser;
     }
   } else {
-    // Pertahankan nama panggilan dari login cepat app.js bila ada
-    const savedName =
-      (typeof state !== "undefined" && state.userName && state.userName.trim()) ||
-      (localStorage.getItem(USER_NAME_STORAGE_KEY) || "").trim();
-
-    if (nameEl) nameEl.textContent = savedName || "Mode Bebas";
+    if (nameEl) nameEl.textContent = "Belum Login";
     if (statusEl) {
-      statusEl.textContent = savedName ? "Lokal (Belum Sync)" : "Tanpa Login";
-      statusEl.style.color = savedName ? "#facc15" : "#34d399";
+      statusEl.textContent = "Masuk dengan Google";
+      statusEl.style.color = "#facc15";
     }
-    if (avatarEl) avatarEl.textContent = savedName ? savedName.charAt(0).toUpperCase() : "✓";
+    if (avatarEl) avatarEl.textContent = "G";
     if (loginBtn) {
       loginBtn.style.display = "block";
-      loginBtn.textContent = "☁️ Backup Cloud";
+      loginBtn.textContent = "Login Google";
       loginBtn.onclick = loginWithGoogle;
     }
     if (logoutBtn) logoutBtn.style.display = "none";
@@ -161,14 +376,18 @@ function updateAuthUI(user) {
 async function loginWithGoogle() {
   window.__allowUserGoogleLogin = true;
   if (!fbAuth) {
+    window.__allowUserGoogleLogin = false;
     alert("Firebase Auth siap setelah aplikasi dibuka lewat server / Vercel.");
     return;
   }
   try {
+    isInteractiveGoogleLogin = true;
     const provider = new firebase.auth.GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: "select_account" });
     await fbAuth.signInWithPopup(provider);
   } catch (err) {
-    if (err?.code !== "auth/popup-closed-by-user") {
+    isInteractiveGoogleLogin = false;
+    if (err?.code !== "auth/popup-closed-by-user" && err?.code !== "auth/cancelled-popup-request") {
       alert("Gagal login Google: " + err.message);
     }
   } finally {
@@ -181,31 +400,50 @@ async function logoutUser() {
     try { fbDb.ref(`users/${activeSyncedUid}`).off(); } catch (e) {}
   }
   activeSyncedUid = null;
-  if (!fbAuth) return;
-  await fbAuth.signOut();
+  isInteractiveGoogleLogin = false;
+  userCloudData = getDefaultUserCloudData();
+  safeLocalRemove(USER_NAME_STORAGE_KEY);
+  safeLocalRemove(USER_OWNER_UID_KEY);
+  saveLocalBackup();
 
-  // Pulihkan nama panggilan lokal (bukan paksa menimpa menjadi "Trader")
-  const fallbackName = (localStorage.getItem(USER_NAME_STORAGE_KEY) || "Trader").trim();
   if (typeof state !== "undefined") {
-    state.userName = fallbackName;
+    state.userName = "";
     if (typeof renderAnalysisUI === "function") renderAnalysisUI();
   }
+  const topName = document.getElementById("topGreetingUserName");
+  if (topName) topName.textContent = "Halo, Trader";
+
+  if (!fbAuth) {
+    updateAuthUI(null);
+    showGoogleLoginStep(false);
+    return;
+  }
+  await fbAuth.signOut();
   updateAuthUI(null);
+  showGoogleLoginStep(false);
 }
 const logoutGoogle = logoutUser;
 
 // Hemat koneksi & unduhan: pakai .once("value") + cache TTL 5 menit per UID
-function syncFromFirebaseCloud(uid, force = false) {
-  if (!fbDb || !uid) return;
+function syncFromFirebaseCloud(uid, force = false, onDone = null) {
+  if (!fbDb || !uid) {
+    if (typeof onDone === "function") onDone(false);
+    return;
+  }
 
   const tsKey = `${USER_CLOUD_TS_PREFIX}${uid}`;
-  const lastSync = Number(localStorage.getItem(tsKey) || "0");
-  const lastOwner = localStorage.getItem("radarai_user_data_owner_uid") || "";
+  const lastSync = Number(safeLocalGet(tsKey) || "0");
+  const lastOwner = safeLocalGet(USER_OWNER_UID_KEY);
 
   if (!force && lastOwner === uid && Date.now() - lastSync < USER_CLOUD_TTL_MS) {
+    const cachedNick = safeLocalGet(getNicknameStorageKey(uid)).trim();
+    if (cachedNick && !userCloudData.nickname) {
+      userCloudData.nickname = cachedNick;
+    }
     updateFavoriteButtonUI();
     renderFavoritesList();
     updatePaperPortfolioUI();
+    if (typeof onDone === "function") onDone(true);
     return;
   }
 
@@ -213,31 +451,48 @@ function syncFromFirebaseCloud(uid, force = false) {
     .ref(`users/${uid}`)
     .once("value")
     .then((snapshot) => {
+      if (currentUser && currentUser.uid !== uid) return;
+
       const val = snapshot.val();
       if (val && typeof val === "object") {
-        userCloudData.favorites = Array.isArray(val.favorites) ? val.favorites : getDefaultUserCloudData().favorites;
+        userCloudData.nickname = typeof val.nickname === "string" ? val.nickname.trim().slice(0, 24) : "";
+        userCloudData.favorites = Array.isArray(val.favorites)
+          ? val.favorites
+          : getDefaultUserCloudData().favorites;
         userCloudData.paperBalance = typeof val.paperBalance === "number" ? val.paperBalance : 10000000;
         userCloudData.positions = val.positions || {};
         userCloudData.tradeHistory = Array.isArray(val.tradeHistory)
           ? val.tradeHistory.slice(-MAX_TRADE_HISTORY)
           : [];
         userCloudData.realPortfolio = Array.isArray(val.realPortfolio) ? val.realPortfolio : [];
+
+        if (userCloudData.nickname) {
+          safeLocalSet(getNicknameStorageKey(uid), userCloudData.nickname);
+          safeLocalSet(USER_NAME_STORAGE_KEY, userCloudData.nickname);
+        } else {
+          // Kosongkan cache lokal bila akun di cloud memang belum punya nickname
+          safeLocalRemove(getNicknameStorageKey(uid));
+        }
         saveLocalBackup();
       } else {
-        // Jika ganti ke akun baru yang belum punya data cloud, jangan bawa data akun lama
         if (lastOwner && lastOwner !== uid) {
           userCloudData = getDefaultUserCloudData();
         }
         saveLocalBackup();
         pushToFirebaseCloud();
       }
-      localStorage.setItem("radarai_user_data_owner_uid", uid);
-      localStorage.setItem(tsKey, String(Date.now()));
+
+      safeLocalSet(USER_OWNER_UID_KEY, uid);
+      safeLocalSet(tsKey, String(Date.now()));
       updateFavoriteButtonUI();
       renderFavoritesList();
       updatePaperPortfolioUI();
+      if (typeof onDone === "function") onDone(true);
     })
-    .catch(() => {});
+    .catch(() => {
+      if (currentUser && currentUser.uid !== uid) return;
+      if (typeof onDone === "function") onDone(false);
+    });
 }
 
 // Kirim hanya field yang berubah (patch) via .update() agar hemat kuota tulis
@@ -251,8 +506,8 @@ function pushToFirebaseCloud(patch = null) {
   } else {
     userRef.set(userCloudData).catch(() => {});
   }
-  localStorage.setItem("radarai_user_data_owner_uid", currentUser.uid);
-  localStorage.setItem(`${USER_CLOUD_TS_PREFIX}${currentUser.uid}`, String(Date.now()));
+  safeLocalSet(USER_OWNER_UID_KEY, currentUser.uid);
+  safeLocalSet(`${USER_CLOUD_TS_PREFIX}${currentUser.uid}`, String(Date.now()));
 }
 
 function publishStatsToLeaderboard() {
@@ -263,27 +518,28 @@ function publishStatsToLeaderboard() {
   const wins = history.filter((t) => t.profitIDR > 0).length;
   const winRate = Math.round((wins / history.length) * 100);
   const netProfitIDR = history.reduce((acc, item) => acc + (item.profitIDR || 0), 0);
-  const signature = `${currentUser.uid}|${winRate}|${history.length}|${Math.round(netProfitIDR)}`;
+  const displayName = (getEffectiveDisplayName(currentUser) || "Trader RadarAI").slice(0, 28);
+  const signature = `${currentUser.uid}|${displayName}|${winRate}|${history.length}|${Math.round(netProfitIDR)}`;
 
   // Hindari penulisan ulang identik ke Firebase
-  if (localStorage.getItem(LEADERBOARD_SIG_KEY) === signature) return;
+  if (safeLocalGet(LEADERBOARD_SIG_KEY) === signature) return;
 
   fbDb
     .ref(`leaderboard/${currentUser.uid}`)
     .set({
-      name: (currentUser.displayName || "Trader RadarAI").split(" ").slice(0, 2).join(" ").slice(0, 28),
+      name: displayName,
       winRate,
       totalTrades: history.length,
       netProfitIDR: Math.round(netProfitIDR),
       updatedAt: Date.now()
     })
     .then(() => {
-      localStorage.setItem(LEADERBOARD_SIG_KEY, signature);
+      safeLocalSet(LEADERBOARD_SIG_KEY, signature);
     })
     .catch(() => {});
 }
 
-// Ganti .on("value") menjadi .once("value") + cache 15 menit + cek elemen DOM
+// Ganti .on("value") menjadi .once("value") + cache 15 menit + orderByChild("winRate") sesuai .indexOn Rules
 function listenToLeaderboard(force = false) {
   if (!fbDb) return;
 
@@ -294,7 +550,7 @@ function listenToLeaderboard(force = false) {
 
   if (!force) {
     try {
-      const cached = JSON.parse(localStorage.getItem(LEADERBOARD_CACHE_KEY) || "null");
+      const cached = JSON.parse(safeLocalGet(LEADERBOARD_CACHE_KEY) || "null");
       if (cached && Array.isArray(cached.rows) && Date.now() - Number(cached.ts || 0) < LEADERBOARD_TTL_MS) {
         communityLeaderboard = cached.rows;
         updatePaperPortfolioUI();
@@ -305,6 +561,7 @@ function listenToLeaderboard(force = false) {
 
   fbDb
     .ref("leaderboard")
+    .orderByChild("winRate")
     .limitToLast(20)
     .once("value")
     .then((snap) => {
@@ -315,7 +572,7 @@ function listenToLeaderboard(force = false) {
         .sort((a, b) => b.winRate - a.winRate || b.netProfitIDR - a.netProfitIDR)
         .slice(0, 5);
       try {
-        localStorage.setItem(
+        safeLocalSet(
           LEADERBOARD_CACHE_KEY,
           JSON.stringify({ ts: Date.now(), rows: communityLeaderboard })
         );
@@ -339,7 +596,6 @@ function toggleFavoriteAsset() {
     userCloudData.favorites.push(sym);
   }
 
-  // Kirim array favorites saja (tidak menimpa seluruh node user)
   pushToFirebaseCloud({ favorites: userCloudData.favorites });
   updateFavoriteButtonUI();
   renderFavoritesList();

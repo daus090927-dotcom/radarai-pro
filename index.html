@@ -94,7 +94,7 @@
   </style>
 </head>
 <body class="mobile-tab-home">
-  <!-- GERBANG LOGIN & TRANSPARANSI RISIKO AWAL -->
+  <!-- GERBANG LOGIN 2 LANGKAH: GOOGLE -> NAMA PANGGILAN KUSTOM (SEKALI PER AKUN) -->
   <div id="userLoginGate" class="login-gate-backdrop" style="display:none;">
     <div class="login-gate-card">
       <div class="brand-logo" style="margin:0 auto 10px;width:46px!important;height:46px!important;max-width:46px!important;max-height:46px!important;">
@@ -102,21 +102,37 @@
       </div>
       <h2 style="margin:0 0 6px;font-size:18px;color:#ffffff;">Selamat Datang di RadarAI</h2>
       <p style="margin:0 0 10px;font-size:12px;color:#cbd5e1;line-height:1.5;">
-        Masukkan nama panggilanmu atau masuk dengan Google agar asisten suara bisa menyapa <strong>"Halo [Nama]"</strong> dan membacakan kabar saham & trading secara otomatis.
+        Masuk dengan akun Google, lalu atur nama panggilan pilihanmu sendiri (cukup sekali per akun) agar asisten suara menyapa <strong>"Halo [Nama]"</strong> dan datamu tersinkron otomatis.
       </p>
 
       <div style="text-align:left;padding:9px 11px;border-radius:11px;background:#0a0b10;border:1px solid rgba(234,179,8,0.22);font-size:11px;color:#94a3b8;line-height:1.45;margin-bottom:12px;">
         ⚖️ <strong>Keamanan & Kejujuran:</strong> RadarAI adalah alat bantu baca grafik real-time, simulasi Machine Learning, dan manajemen risiko, bukan jaminan profit. Selalu gunakan batas rugi (Stop Loss) dan modal dingin.
       </div>
 
-      <form onsubmit="submitQuickNameLogin(event)">
-        <input type="text" id="gateNameInput" class="login-gate-input" placeholder="Ketik nama panggilanmu..." required />
-        <button type="submit" class="gold-cta-btn">Masuk & Aktifkan Kabar Suara</button>
-      </form>
+      <!-- Langkah 1: Muncul jika belum login Google atau sedang memeriksa profil cloud -->
+      <div id="gateStepGoogle">
+        <button type="button" class="gold-cta-btn" onclick="loginWithGoogleFromGate()">
+          Masuk dengan Akun Google
+        </button>
+        <p id="gateGoogleStatusText" style="margin:8px 0 0;font-size:11px;color:#94a3b8;">
+          Setelah masuk, kamu bisa mengatur nama panggilan pilihanmu sendiri.
+        </p>
+      </div>
 
-      <button type="button" class="dark-outline-btn" style="margin-top:8px;" onclick="loginWithGoogleFromGate()">
-        Masuk dengan Akun Google
-      </button>
+      <!-- Langkah 2: Muncul sekali setelah login Google jika nickname belum tersimpan (atau saat ubah nama) -->
+      <form id="gateStepNickname" style="display:none;" onsubmit="submitNicknameAfterGoogle(event)">
+        <label for="gateNameInput" style="display:block;text-align:left;font-size:11.5px;color:#facc15;font-weight:700;margin-bottom:5px;">
+          Mau dipanggil siapa oleh asisten suara?
+        </label>
+        <input type="text" id="gateNameInput" class="login-gate-input" maxlength="24" autocomplete="nickname" placeholder="Ketik nama panggilanmu..." required />
+        <p style="margin:-4px 0 10px;text-align:left;font-size:10.5px;color:#94a3b8;">
+          Sudah terisi otomatis dari nama Google sebagai saran — ubah jika panggilanmu berbeda.
+        </p>
+        <button type="submit" class="gold-cta-btn">Simpan & Mulai</button>
+        <button type="button" onclick="logoutUser()" style="background:none;border:none;color:#94a3b8;font-size:11px;margin-top:9px;cursor:pointer;text-decoration:underline;">
+          Ganti akun Google
+        </button>
+      </form>
     </div>
   </div>
 
@@ -172,10 +188,10 @@
 
       <div class="user-profile-box desktop-only-profile">
         <div class="user-card-mini" onclick="promptChangeUserName()" style="cursor:pointer;">
-          <div id="sidebarAvatar" class="avatar-circle">T</div>
+          <div id="sidebarAvatar" class="avatar-circle">G</div>
           <div class="user-meta">
-            <strong id="sidebarUserName">Trader</strong>
-            <span id="sidebarUserStatus">Ubah Nama / Login</span>
+            <strong id="sidebarUserName">Belum Login</strong>
+            <span id="sidebarUserStatus">Masuk dengan Google</span>
           </div>
         </div>
         <button id="googleLoginBtn" class="gold-cta-btn" style="min-height:36px;font-size:11.5px;" onclick="loginWithGoogle()">Login Google</button>

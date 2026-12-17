@@ -1,5 +1,6 @@
 // =========================================================================
 // APP.JS — RadarAI (WIB + RSI + ML + Drawing Tools + Watchlist + Hemat Kuota)
+// Terhubung dengan alur Login Google -> Nama Panggilan Kustom (firebase-agents.js)
 // =========================================================================
 
 const USER_NAME_KEY = "radarai_user_display_name_v2";
@@ -392,21 +393,39 @@ function startMasterPerSecondEngine() {
 }
 
 // =========================================================================
-// 2. GERBANG LOGIN & SAPAAN SUARA NATURAL DENGAN HARI & TANGGAL AKURAT
+// 2. GERBANG LOGIN 2 TAHAP (GOOGLE -> NAMA PANGGILAN) & SAPAAN SUARA NATURAL
 // =========================================================================
 function checkAndShowLoginGate() {
   const gate = document.getElementById("userLoginGate");
   if (!gate) return;
+
+  if (typeof currentUser !== "undefined" && currentUser) {
+    if (typeof hasSavedNicknameForUser === "function" && hasSavedNicknameForUser(currentUser)) {
+      const resolvedNick =
+        typeof getEffectiveDisplayName === "function"
+          ? getEffectiveDisplayName(currentUser)
+          : state.userName || "Trader";
+      applyUserIdentityToUI(resolvedNick);
+      gate.style.display = "none";
+    }
+    return;
+  }
+
+  if (window.__firebaseAuthResolved) {
+    if (typeof showGoogleLoginStep === "function") showGoogleLoginStep(false);
+    else gate.style.display = "flex";
+    return;
+  }
+
+  // Selama Firebase Auth memeriksa sesi, tampilkan nama cache hanya di header atas agar tidak berkedip
   if (state.userName && state.userName.trim()) {
-    gate.style.display = "none";
-    applyUserIdentityToUI(state.userName);
-  } else {
-    gate.style.display = "flex";
+    const topName = document.getElementById("topGreetingUserName");
+    if (topName) topName.textContent = `Halo, ${state.userName.trim().slice(0, 24)}`;
   }
 }
 
 function applyUserIdentityToUI(name) {
-  const cleanName = String(name || "Trader").trim().slice(0, 24);
+  const cleanName = String(name || "Trader").trim().slice(0, 24) || "Trader";
   state.userName = cleanName;
   localStorage.setItem(USER_NAME_KEY, cleanName);
 
@@ -419,18 +438,12 @@ function applyUserIdentityToUI(name) {
 }
 
 window.submitQuickNameLogin = function (e) {
-  e.preventDefault();
-  const inp = document.getElementById("gateNameInput");
-  const val = String(inp?.value || "").trim();
-  if (!val) return;
-  applyUserIdentityToUI(val);
-  const gate = document.getElementById("userLoginGate");
-  if (gate) gate.style.display = "none";
-
-  if ("Notification" in window && Notification.permission === "default") {
-    Notification.requestPermission().catch(() => {});
+  if (e && typeof e.preventDefault === "function") e.preventDefault();
+  if (typeof submitNicknameAfterGoogle === "function") {
+    submitNicknameAfterGoogle(e);
+    return;
   }
-  loadDailyGreetingPulse(true);
+  if (typeof showGoogleLoginStep === "function") showGoogleLoginStep(false);
 };
 
 window.loginWithGoogleFromGate = async function () {
@@ -438,9 +451,20 @@ window.loginWithGoogleFromGate = async function () {
 };
 
 window.promptChangeUserName = function () {
+  if (typeof currentUser !== "undefined" && currentUser) {
+    const currentNick =
+      (state.userName && state.userName.trim()) ||
+      (typeof getEffectiveDisplayName === "function" ? getEffectiveDisplayName(currentUser) : "");
+    if (typeof showNicknameStep === "function") {
+      showNicknameStep(currentNick);
+      return;
+    }
+  }
+  if (typeof showGoogleLoginStep === "function") {
+    showGoogleLoginStep(false);
+    return;
+  }
   const gate = document.getElementById("userLoginGate");
-  const inp = document.getElementById("gateNameInput");
-  if (inp) inp.value = state.userName || "";
   if (gate) gate.style.display = "flex";
 };
 
@@ -876,9 +900,9 @@ function renderMarketIntelContent() {
         </div>
         <div style="font-size:12px;color:#facc15;font-weight:700;margin-bottom:6px;">Kondisi: ${escapeHtml(cachedSentiment.label)}</div>
         <div style="font-size:11.5px;color:#cbd5e1;line-height:1.5;">
-          • <strong>Skor 0–30 (Takut):</strong> Banyak orang panik jual — pemula bisa mulai mencari peluang beli bertahap di harga murah.<br/>
-          • <strong>Skor 45–60 (Netral):</strong> Pembeli dan penjual seimbang — ikuti garis entry di grafik.<br/>
-          • <strong>Skor 75–100 (Rakus / FOMO):</strong> Hati-hati, banyak yang ikut-ikutan beli di harga pucuk sehingga rawan berbalik turun.
+- <strong>Skor 0–30 (Takut):</strong> Banyak orang panik jual — pemula bisa mulai mencari peluang beli bertahap di harga murah.<br/>
+- <strong>Skor 45–60 (Netral):</strong> Pembeli dan penjual seimbang — ikuti garis entry di grafik.<br/>
+- <strong>Skor 75–100 (Rakus / FOMO):</strong> Hati-hati, banyak yang ikut-ikutan beli di harga pucuk sehingga rawan berbalik turun.
         </div>
       </div>
     `;
@@ -1843,9 +1867,9 @@ function buildBeginnerClearVerdictHtml(a, userName) {
   if (a.action === "BUY") {
     return `
       Halo <strong>${safeUser}</strong>! Per <strong>${wib.fullBadge}</strong>, ${jenisLabel} <strong>${safeAsset}</strong> menunjukkan peluang <strong>BELI TERUKUR</strong> karena dorongan beli sedang aktif.<br/>
-      • <strong>Harga Beli Sekarang:</strong> ${a.entryFormatted}<br/>
-      • <strong>Target Untung:</strong> ${a.tpFormatted} (+${a.tpPercent}%)<br/>
-      • <strong>Batas Aman Rugi:</strong> ${a.slFormatted} (-${a.slPercent}%)<br/>
+- <strong>Harga Beli Sekarang:</strong> ${a.entryFormatted}<br/>
+- <strong>Target Untung:</strong> ${a.tpFormatted} (+${a.tpPercent}%)<br/>
+- <strong>Batas Aman Rugi:</strong> ${a.slFormatted} (-${a.slPercent}%)<br/>
       <span style="font-size:11px;color:#94a3b8;">Catatan jujur: Ini pembacaan data pasar real-time, bukan jaminan pasti untung. Tetap pakai batas rugi.</span>
     `;
   }
@@ -1864,8 +1888,8 @@ function buildBeginnerClearVerdictHtml(a, userName) {
 
   return `
     Halo <strong>${safeUser}</strong>, untuk ${jenisLabel} <strong>${safeAsset}</strong> pada <strong>${wib.fullBadge}</strong> sebaiknya <strong>TUNGGU DULU (Jangan Beli Dulu)</strong> karena ${escapeHtml(simpleReason)}.<br/>
-    • <strong>Boleh Pantau Beli Jika Naik Tembus:</strong> ${a.resistanceFormatted}<br/>
-    • <strong>Batas Aman Bawah:</strong> ${a.supportFormatted}<br/>
+- <strong>Boleh Pantau Beli Jika Naik Tembus:</strong> ${a.resistanceFormatted}<br/>
+- <strong>Batas Aman Bawah:</strong> ${a.supportFormatted}<br/>
     <span style="font-size:11px;color:#94a3b8;">Sabar menunggu momen yang aman membantu menjaga modalmu agar tidak nyangkut.</span>
   `;
 }
@@ -1994,6 +2018,7 @@ async function analyzeScreenshotWithHonestAI(imageBase64, questionText) {
       body: JSON.stringify({
         question: questionText,
         userName: user,
+        userId: typeof currentUser !== "undefined" && currentUser ? currentUser.uid : null,
         assetName: state.assetName,
         symbol: state.symbol,
         livePrice: formatAssetPrice(state.lastCandles[state.lastCandles.length - 1]?.close, state.currency),
@@ -2727,29 +2752,13 @@ window.addEventListener("DOMContentLoaded", async () => {
     navigator.serviceWorker.register("./sw.js").then((reg) => reg.update()).catch(() => {});
   }
 
-  if (window.firebase?.auth) {
-    try {
-      firebase.auth().onAuthStateChanged((user) => {
-        if (user) {
-          const first = (user.displayName || "Trader").split(" ")[0];
-          applyUserIdentityToUI(first);
-          const gate = document.getElementById("userLoginGate");
-          if (gate && gate.style.display !== "none") {
-            gate.style.display = "none";
-            loadDailyGreetingPulse(true);
-          }
-        }
-      });
-    } catch {}
-  }
-
   await syncOfficialServerClock();
   setInterval(syncOfficialServerClock, 5 * 60 * 1000);
 
   startMasterPerSecondEngine();
+  if (typeof initFirebaseService === "function") initFirebaseService();
   checkAndShowLoginGate();
   initChart();
-  if (typeof initFirebaseService === "function") initFirebaseService();
   initPartnerFirebaseSync();
   loadMarketData();
   loadBrokerQuotesBoard();
