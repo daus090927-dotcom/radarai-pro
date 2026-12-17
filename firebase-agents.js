@@ -1,6 +1,6 @@
 // =========================================================
-// FIREBASE-AGENTS.JS — Cloud Sync, Google Login, Jurnal Win Rate,
-// Leaderboard Komunitas, Watchlist & Gemini AI Analyst
+// FIREBASE-AGENTS.JS — Cloud Sync Hemat Kuota, Google Login,
+// Jurnal Win Rate, Leaderboard Cache & Gemini AI Analyst
 // =========================================================
 
 const firebaseConfig = {
@@ -14,9 +14,20 @@ const firebaseConfig = {
   measurementId: "G-HNBH5B0742"
 };
 
+const USER_DATA_LOCAL_KEY = "radarai_user_data";
+const USER_NAME_STORAGE_KEY = "radarai_user_display_name_v2";
+const USER_CLOUD_TS_PREFIX = "radarai_user_cloud_ts_v1_";
+const LEADERBOARD_CACHE_KEY = "radarai_leaderboard_cache_v1";
+const LEADERBOARD_SIG_KEY = "radarai_leaderboard_sig_v1";
+
+const USER_CLOUD_TTL_MS = 5 * 60 * 1000;       // Cache data user 5 menit per UID
+const LEADERBOARD_TTL_MS = 15 * 60 * 1000;     // Cache papan peringkat 15 menit
+const MAX_TRADE_HISTORY = 100;                 // Batasi ukuran riwayat di cloud
+
 let fbAuth = null;
 let fbDb = null;
 let currentUser = null;
+let activeSyncedUid = null;
 let communityLeaderboard = [];
 
 let userCloudData = {
@@ -27,8 +38,28 @@ let userCloudData = {
   realPortfolio: []
 };
 
+function safeEscapeHtml(str) {
+  if (typeof escapeHtml === "function") return escapeHtml(str);
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function getDefaultUserCloudData() {
+  return {
+    favorites: ["GC=F", "EURUSD=X", "BTCUSDT", "BBCA.JK"],
+    paperBalance: 10000000,
+    positions: {},
+    tradeHistory: [],
+    realPortfolio: []
+  };
+}
+
 try {
-  const localSaved = localStorage.getItem("radarai_user_data");
+  const localSaved = localStorage.getItem(USER_DATA_LOCAL_KEY);
   if (localSaved) {
     userCloudData = { ...userCloudData, ...JSON.parse(localSaved) };
   }
@@ -36,7 +67,10 @@ try {
 
 function saveLocalBackup() {
   try {
-    localStorage.setItem("radarai_user_data", JSON.stringify(userCloudData));
+    if (Array.isArray(userCloudData.tradeHistory) && userCloudData.tradeHistory.length > MAX_TRADE_HISTORY) {
+      userCloudData.tradeHistory = userCloudData.tradeHistory.slice(-MAX_TRADE_HISTORY);
+    }
+    localStorage.setItem(USER_DATA_LOCAL_KEY, JSON.stringify(userCloudData));
   } catch (e) {}
 }
 
@@ -66,11 +100,18 @@ function initFirebaseService() {
           state.userName = firstName;
           if (typeof renderAnalysisUI === "function") renderAnalysisUI();
         }
-        syncFromFirebaseCloud(user.uid);
+        // Cegah pembacaan cloud berulang untuk UID yang sama dalam satu sesi
+        if (activeSyncedUid !== user.uid) {
+          activeSyncedUid = user.uid;
+          syncFromFirebaseCloud(user.uid, false);
+        }
+      } else {
+        activeSyncedUid = null;
       }
     });
 
-    listenToLeaderboard();
+    // Hanya baca leaderboard jika elemen UI leaderboard memang ada di halaman ini
+    listenToLeaderboard(false);
   } catch (err) {
     console.warn("Inisialisasi Firebase:", err.message);
   }
@@ -97,12 +138,17 @@ function updateAuthUI(user) {
       logoutBtn.onclick = logoutUser;
     }
   } else {
-    if (nameEl) nameEl.textContent = "Mode Bebas";
+    // Pertahankan nama panggilan dari login cepat app.js bila ada
+    const savedName =
+      (typeof state !== "undefined" && state.userName && state.userName.trim()) ||
+      (localStorage.getItem(USER_NAME_STORAGE_KEY) || "").trim();
+
+    if (nameEl) nameEl.textContent = savedName || "Mode Bebas";
     if (statusEl) {
-      statusEl.textContent = "Tanpa Login";
-      statusEl.style.color = "#34d399";
+      statusEl.textContent = savedName ? "Lokal (Belum Sync)" : "Tanpa Login";
+      statusEl.style.color = savedName ? "#facc15" : "#34d399";
     }
-    if (avatarEl) avatarEl.textContent = "✓";
+    if (avatarEl) avatarEl.textContent = savedName ? savedName.charAt(0).toUpperCase() : "✓";
     if (loginBtn) {
       loginBtn.style.display = "block";
       loginBtn.textContent = "☁️ Backup Cloud";
@@ -131,40 +177,82 @@ async function loginWithGoogle() {
 }
 
 async function logoutUser() {
+  if (fbDb && activeSyncedUid) {
+    try { fbDb.ref(`users/${activeSyncedUid}`).off(); } catch (e) {}
+  }
+  activeSyncedUid = null;
   if (!fbAuth) return;
   await fbAuth.signOut();
+
+  // Pulihkan nama panggilan lokal (bukan paksa menimpa menjadi "Trader")
+  const fallbackName = (localStorage.getItem(USER_NAME_STORAGE_KEY) || "Trader").trim();
   if (typeof state !== "undefined") {
-    state.userName = "Trader";
+    state.userName = fallbackName;
     if (typeof renderAnalysisUI === "function") renderAnalysisUI();
   }
+  updateAuthUI(null);
 }
 const logoutGoogle = logoutUser;
 
-function syncFromFirebaseCloud(uid) {
-  if (!fbDb) return;
-  fbDb.ref(`users/${uid}`).on("value", (snapshot) => {
-    const val = snapshot.val();
-    if (val) {
-      userCloudData.favorites = Array.isArray(val.favorites) ? val.favorites : userCloudData.favorites;
-      userCloudData.paperBalance = typeof val.paperBalance === "number" ? val.paperBalance : 10000000;
-      userCloudData.positions = val.positions || {};
-      userCloudData.tradeHistory = Array.isArray(val.tradeHistory) ? val.tradeHistory : [];
-      userCloudData.realPortfolio = Array.isArray(val.realPortfolio) ? val.realPortfolio : [];
-      saveLocalBackup();
-    } else {
-      pushToFirebaseCloud();
-    }
+// Hemat koneksi & unduhan: pakai .once("value") + cache TTL 5 menit per UID
+function syncFromFirebaseCloud(uid, force = false) {
+  if (!fbDb || !uid) return;
+
+  const tsKey = `${USER_CLOUD_TS_PREFIX}${uid}`;
+  const lastSync = Number(localStorage.getItem(tsKey) || "0");
+  const lastOwner = localStorage.getItem("radarai_user_data_owner_uid") || "";
+
+  if (!force && lastOwner === uid && Date.now() - lastSync < USER_CLOUD_TTL_MS) {
     updateFavoriteButtonUI();
     renderFavoritesList();
     updatePaperPortfolioUI();
-  });
+    return;
+  }
+
+  fbDb
+    .ref(`users/${uid}`)
+    .once("value")
+    .then((snapshot) => {
+      const val = snapshot.val();
+      if (val && typeof val === "object") {
+        userCloudData.favorites = Array.isArray(val.favorites) ? val.favorites : getDefaultUserCloudData().favorites;
+        userCloudData.paperBalance = typeof val.paperBalance === "number" ? val.paperBalance : 10000000;
+        userCloudData.positions = val.positions || {};
+        userCloudData.tradeHistory = Array.isArray(val.tradeHistory)
+          ? val.tradeHistory.slice(-MAX_TRADE_HISTORY)
+          : [];
+        userCloudData.realPortfolio = Array.isArray(val.realPortfolio) ? val.realPortfolio : [];
+        saveLocalBackup();
+      } else {
+        // Jika ganti ke akun baru yang belum punya data cloud, jangan bawa data akun lama
+        if (lastOwner && lastOwner !== uid) {
+          userCloudData = getDefaultUserCloudData();
+        }
+        saveLocalBackup();
+        pushToFirebaseCloud();
+      }
+      localStorage.setItem("radarai_user_data_owner_uid", uid);
+      localStorage.setItem(tsKey, String(Date.now()));
+      updateFavoriteButtonUI();
+      renderFavoritesList();
+      updatePaperPortfolioUI();
+    })
+    .catch(() => {});
 }
 
-function pushToFirebaseCloud() {
+// Kirim hanya field yang berubah (patch) via .update() agar hemat kuota tulis
+function pushToFirebaseCloud(patch = null) {
   saveLocalBackup();
-  if (fbDb && currentUser) {
-    fbDb.ref(`users/${currentUser.uid}`).set(userCloudData).catch(() => {});
+  if (!fbDb || !currentUser) return;
+
+  const userRef = fbDb.ref(`users/${currentUser.uid}`);
+  if (patch && typeof patch === "object") {
+    userRef.update(patch).catch(() => {});
+  } else {
+    userRef.set(userCloudData).catch(() => {});
   }
+  localStorage.setItem("radarai_user_data_owner_uid", currentUser.uid);
+  localStorage.setItem(`${USER_CLOUD_TS_PREFIX}${currentUser.uid}`, String(Date.now()));
 }
 
 function publishStatsToLeaderboard() {
@@ -175,37 +263,66 @@ function publishStatsToLeaderboard() {
   const wins = history.filter((t) => t.profitIDR > 0).length;
   const winRate = Math.round((wins / history.length) * 100);
   const netProfitIDR = history.reduce((acc, item) => acc + (item.profitIDR || 0), 0);
+  const signature = `${currentUser.uid}|${winRate}|${history.length}|${Math.round(netProfitIDR)}`;
+
+  // Hindari penulisan ulang identik ke Firebase
+  if (localStorage.getItem(LEADERBOARD_SIG_KEY) === signature) return;
 
   fbDb
     .ref(`leaderboard/${currentUser.uid}`)
     .set({
-      name: (currentUser.displayName || "Trader RadarAI").split(" ").slice(0, 2).join(" "),
+      name: (currentUser.displayName || "Trader RadarAI").split(" ").slice(0, 2).join(" ").slice(0, 28),
       winRate,
       totalTrades: history.length,
-      netProfitIDR,
+      netProfitIDR: Math.round(netProfitIDR),
       updatedAt: Date.now()
+    })
+    .then(() => {
+      localStorage.setItem(LEADERBOARD_SIG_KEY, signature);
     })
     .catch(() => {});
 }
 
-function listenToLeaderboard() {
+// Ganti .on("value") menjadi .once("value") + cache 15 menit + cek elemen DOM
+function listenToLeaderboard(force = false) {
   if (!fbDb) return;
+
+  const hasAnchor =
+    document.getElementById("paperPositionText") ||
+    document.getElementById("virtualPositionsList");
+  if (!hasAnchor) return;
+
+  if (!force) {
+    try {
+      const cached = JSON.parse(localStorage.getItem(LEADERBOARD_CACHE_KEY) || "null");
+      if (cached && Array.isArray(cached.rows) && Date.now() - Number(cached.ts || 0) < LEADERBOARD_TTL_MS) {
+        communityLeaderboard = cached.rows;
+        updatePaperPortfolioUI();
+        return;
+      }
+    } catch (e) {}
+  }
+
   fbDb
     .ref("leaderboard")
     .limitToLast(20)
-    .on(
-      "value",
-      (snap) => {
-        const raw = snap.val();
-        if (!raw) return;
-        communityLeaderboard = Object.values(raw)
-          .filter((u) => u && u.totalTrades > 0)
-          .sort((a, b) => b.winRate - a.winRate || b.netProfitIDR - a.netProfitIDR)
-          .slice(0, 5);
-        updatePaperPortfolioUI();
-      },
-      () => {}
-    );
+    .once("value")
+    .then((snap) => {
+      const raw = snap.val();
+      if (!raw) return;
+      communityLeaderboard = Object.values(raw)
+        .filter((u) => u && u.totalTrades > 0)
+        .sort((a, b) => b.winRate - a.winRate || b.netProfitIDR - a.netProfitIDR)
+        .slice(0, 5);
+      try {
+        localStorage.setItem(
+          LEADERBOARD_CACHE_KEY,
+          JSON.stringify({ ts: Date.now(), rows: communityLeaderboard })
+        );
+      } catch (e) {}
+      updatePaperPortfolioUI();
+    })
+    .catch(() => {});
 }
 
 // =========================================================
@@ -222,7 +339,8 @@ function toggleFavoriteAsset() {
     userCloudData.favorites.push(sym);
   }
 
-  pushToFirebaseCloud();
+  // Kirim array favorites saja (tidak menimpa seluruh node user)
+  pushToFirebaseCloud({ favorites: userCloudData.favorites });
   updateFavoriteButtonUI();
   renderFavoritesList();
 }
@@ -251,7 +369,7 @@ function renderFavoritesList() {
     chip.className = "asset-pill";
     chip.style.fontSize = "11px";
     chip.style.padding = "4px 10px";
-    const cleanLabel = sym.replace("USDT", "").replace(".JK", "").replace("=F", "").replace("=X", "");
+    const cleanLabel = String(sym).replace("USDT", "").replace(".JK", "").replace("=F", "").replace("=X", "");
     chip.textContent = `★ ${cleanLabel}`;
     chip.onclick = () => {
       const existingPill = document.querySelector(`.asset-pill[data-symbol="${sym}"]`);
@@ -310,11 +428,14 @@ function renderLeaderboardCard(anchorEl) {
       .map((r, i) => {
         const medal = i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : `#${i + 1}`;
         const isPos = (r.netProfitIDR || 0) >= 0;
+        const safeName = safeEscapeHtml(r.name || "Trader");
+        const safeTrades = Number(r.totalTrades) || 0;
+        const safeWr = Number(r.winRate) || 0;
         return `
           <div style="display:flex;justify-content:space-between;align-items:center;padding:5px 7px;margin-bottom:4px;border-radius:7px;background:rgba(255,255,255,0.03);">
-            <span>${medal} <strong>${r.name}</strong> <small style="opacity:0.65;">(${r.totalTrades}x)</small></span>
+            <span>${medal} <strong>${safeName}</strong> <small style="opacity:0.65;">(${safeTrades}x)</small></span>
             <span>
-              <strong style="color:#00d2ff;">${r.winRate}%</strong> •
+              <strong style="color:#00d2ff;">${safeWr}%</strong> •
               <span style="color:${isPos ? "#00e676" : "#ff3d57"};">${isPos ? "+" : ""}Rp ${Math.round(r.netProfitIDR || 0).toLocaleString("id-ID")}</span>
             </span>
           </div>
@@ -334,14 +455,16 @@ function updateAIWorkforce(assetInfo, analysis, candles = []) {
 
   if (!box || !analysis) return;
 
+  const safeAssetName = safeEscapeHtml(assetInfo?.name || "Aset");
+
   let volumeNote = "Volume transaksi berjalan normal.";
   if (candles.length >= 10) {
     const vols = candles.map((c) => c.volume || 0);
     const avgVol = vols.slice(-10, -1).reduce((a, b) => a + b, 0) / 9;
     const lastVol = vols[vols.length - 1];
-    if (lastVol > avgVol * 1.25) {
+    if (avgVol > 0 && lastVol > avgVol * 1.25) {
       volumeNote = "Lonjakan transaksi besar terdeteksi! Pembeli/bandar besar mulai masuk.";
-    } else if (lastVol < avgVol * 0.6) {
+    } else if (avgVol > 0 && lastVol < avgVol * 0.6) {
       volumeNote = "Transaksi sedang sepi, pasar menunggu pemicu berita baru.";
     }
   }
@@ -353,8 +476,8 @@ function updateAIWorkforce(assetInfo, analysis, candles = []) {
       color: analysis.ema9 > analysis.ema21 ? "#00e676" : "#ff3d57",
       msg:
         analysis.ema9 > analysis.ema21
-          ? `Garis tren cepat di atas tren lambat. Dorongan naik aktif menuju ${analysis.riseLevel}.`
-          : `Harga masih di bawah rata-rata tren. Tunggu pantulan aman sekitar ${analysis.riseLevel}.`
+          ? `Garis tren cepat di atas tren lambat. Dorongan naik aktif menuju ${safeEscapeHtml(analysis.riseLevel)}.`
+          : `Harga masih di bawah rata-rata tren. Tunggu pantulan aman sekitar ${safeEscapeHtml(analysis.riseLevel)}.`
     },
     {
       role: "🐋 Detektif Volume (Arus Uang)",
@@ -364,22 +487,22 @@ function updateAIWorkforce(assetInfo, analysis, candles = []) {
     },
     {
       role: "🛡️ Penjaga Risiko (Keamanan)",
-      badge: `RSI ${analysis.rsi}`,
+      badge: `RSI ${safeEscapeHtml(analysis.rsi)}`,
       color: parseFloat(analysis.rsi) > 70 ? "#ffd54f" : "#00e676",
       msg:
         parseFloat(analysis.rsi) > 70
-          ? `Harga sudah terlalu panas (jenuh beli). Rawan turun koreksi bila harga turun ke ${analysis.dropLevel}.`
+          ? `Harga sudah terlalu panas (jenuh beli). Rawan turun koreksi bila harga turun ke ${safeEscapeHtml(analysis.dropLevel)}.`
           : parseFloat(analysis.rsi) < 35
           ? `Harga sudah diskon dalam (jenuh jual). Area pantulan dekat lantai aman.`
-          : `Tenaga pasar seimbang. Batas rugi aman di -${analysis.slPercent}%.`
+          : `Tenaga pasar seimbang. Batas rugi aman di -${safeEscapeHtml(analysis.slPercent)}%.`
     },
     {
       role: "🎯 Manajer Keputusan (Kesimpulan)",
-      badge: `SKOR ${analysis.score}%`,
+      badge: `SKOR ${safeEscapeHtml(analysis.score)}%`,
       color: analysis.score >= 65 ? "#00e676" : analysis.score <= 40 ? "#ff3d57" : "#ffd54f",
       msg:
         analysis.score >= 65
-          ? `Rekomendasi: LAYAK PANTAU BELI bertahap dengan target untung +${analysis.tpPercent}%.`
+          ? `Rekomendasi: LAYAK PANTAU BELI bertahap dengan target untung +${safeEscapeHtml(analysis.tpPercent)}%.`
           : analysis.score <= 40
           ? `Rekomendasi: TAHAN DULU (Wait & See), jangan buru-buru masuk saat tekanan jual kuat.`
           : `Rekomendasi: PANTAU NETRAL, tunggu harga menembus atap target sebelum masuk penuh.`
@@ -402,7 +525,7 @@ function updateAIWorkforce(assetInfo, analysis, candles = []) {
     `
     <div style="margin-top:10px;padding:10px;border-radius:12px;background:rgba(0,210,255,0.07);border:1px solid rgba(0,210,255,0.25);">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-        <span style="font-size:12px;font-weight:700;color:#00d2ff;">🧠 Gemini AI Analyst (${assetInfo.name})</span>
+        <span style="font-size:12px;font-weight:700;color:#00d2ff;">🧠 Gemini AI Analyst (${safeAssetName})</span>
         <span id="aiQuotaBadge" style="font-size:10px;padding:2px 6px;border-radius:6px;background:rgba(0,230,118,0.15);color:#00e676;">Kuota 15/hari</span>
       </div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
@@ -411,7 +534,7 @@ function updateAIWorkforce(assetInfo, analysis, candles = []) {
         <button type="button" onclick="askCompanionAI('aman')" style="font-size:11px;padding:4px 8px;border-radius:8px;border:1px solid rgba(255,255,255,0.15);background:rgba(15,23,42,0.8);color:#fff;cursor:pointer;">Aman atau bahaya?</button>
       </div>
       <form onsubmit="askCustomCompanionAI(event)" style="display:flex;gap:6px;margin-bottom:8px;">
-        <input type="text" id="customAiQuestionInput" placeholder="Tanya bebas ke Gemini AI soal ${assetInfo.name}..." style="flex:1;padding:6px 9px;border-radius:8px;border:1px solid rgba(255,255,255,0.18);background:rgba(15,23,42,0.9);color:#fff;font-size:11.5px;" />
+        <input type="text" id="customAiQuestionInput" placeholder="Tanya bebas ke Gemini AI soal ${safeAssetName}..." style="flex:1;padding:6px 9px;border-radius:8px;border:1px solid rgba(255,255,255,0.18);background:rgba(15,23,42,0.9);color:#fff;font-size:11.5px;" />
         <button type="submit" style="padding:6px 11px;border-radius:8px;border:none;background:#00d2ff;color:#06121e;font-weight:700;font-size:11.5px;cursor:pointer;">Tanya</button>
       </form>
       <div id="assistantReplyBox" style="font-size:12px;line-height:1.45;color:#e2e8f0;">
@@ -443,15 +566,30 @@ function askCustomCompanionAI(e) {
   queryGeminiAnalyst(question, "custom");
 }
 
+function buildCompactAnalysisSummary(a) {
+  if (!a || typeof a !== "object") return null;
+  const compact = {};
+  for (const [k, v] of Object.entries(a)) {
+    if (v === null || typeof v === "string" || typeof v === "number" || typeof v === "boolean") {
+      compact[k] = v;
+    }
+  }
+  return compact;
+}
+
 async function queryGeminiAnalyst(questionText, fallbackTopic = "custom") {
   const replyBox = document.getElementById("assistantReplyBox");
   if (!replyBox || typeof state === "undefined" || !state.analysis) return;
 
-  const curPrice = state.lastCandles?.length
-    ? formatAssetPrice(state.lastCandles[state.lastCandles.length - 1].close, state.currency)
-    : "-";
+  const rawClose = state.lastCandles?.length ? state.lastCandles[state.lastCandles.length - 1].close : 0;
+  const curPrice =
+    rawClose > 0
+      ? typeof formatAssetPrice === "function"
+        ? formatAssetPrice(rawClose, state.currency)
+        : String(rawClose)
+      : "-";
 
-  replyBox.innerHTML = `<span style="color:#00d2ff;">⏳ Gemini AI sedang membaca grafik & indikator ${state.assetName}...</span>`;
+  replyBox.innerHTML = `<span style="color:#00d2ff;">⏳ Gemini AI sedang membaca grafik & indikator ${safeEscapeHtml(state.assetName)}...</span>`;
 
   try {
     const res = await fetch("/api/ai-analyst", {
@@ -464,7 +602,7 @@ async function queryGeminiAnalyst(questionText, fallbackTopic = "custom") {
         assetName: state.assetName,
         symbol: state.symbol,
         livePrice: curPrice,
-        analysis: state.analysis
+        analysis: buildCompactAnalysisSummary(state.analysis)
       })
     });
 
@@ -511,9 +649,11 @@ function deliverAssistantReply(answer, isGeminiLive = false) {
     const badge = isGeminiLive
       ? `<strong style="color:#00e676;">🧠 Gemini AI:</strong>`
       : `<strong style="color:#00d2ff;">🤖 Asisten AI:</strong>`;
-    replyBox.innerHTML = `${badge} ${answer}`;
+    replyBox.innerHTML = `${badge} <span style="white-space:pre-line;">${safeEscapeHtml(answer)}</span>`;
   }
-  if (typeof autoVoiceEnabled !== "undefined" && autoVoiceEnabled && "speechSynthesis" in window) {
+  if (typeof window.speakFullVoiceBriefing === "function" && typeof window.isAutoVoiceBriefEnabled === "function") {
+    if (window.isAutoVoiceBriefEnabled()) window.speakFullVoiceBriefing(answer, true);
+  } else if (typeof autoVoiceEnabled !== "undefined" && autoVoiceEnabled && "speechSynthesis" in window) {
     window.speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(answer);
     u.lang = "id-ID";
