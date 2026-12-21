@@ -111,7 +111,7 @@ async function callGemini(prompt, imageBase64 = null, timeoutMs = 9500) {
     return null;
   }
 
-  const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+  const model = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
   const parts = [{ text: prompt }];
   if (imageBase64 && typeof imageBase64 === "string" && imageBase64.includes("base64,")) {
     const [meta, data] = imageBase64.split("base64,");
@@ -211,7 +211,7 @@ async function callClaude(prompt) {
 async function callMetaLlama(prompt) {
   try {
     if (process.env.GROQ_API_KEY) {
-      const model = process.env.GROQ_MODEL || "llama-3.3-70b-versatile";
+      const model = process.env.GROQ_MODEL || "llama-3.1-8b-instant";
       const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
         method: "POST",
         headers: {
