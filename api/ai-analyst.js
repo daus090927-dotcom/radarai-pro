@@ -358,22 +358,24 @@ module.exports = async function handler(req, res) {
 `.trim();
 
     if (imageBase64) {
-      const visionRaw = await callGemini(visionPrompt, imageBase64, 9500);
-      let visionUsed = Boolean(visionRaw);
-      let visionModels = visionUsed ? ["Gemini Vision"] : ["Local Quant Fallback"];
-      let visionAgents = { gemini: visionUsed, claude: false, meta: false };
-      let visionReply = visionRaw;
+      const visionPrompt = `Kamu adalah analis teknikal objektif dan jujur. Pindai gambar grafik ini dan jawab dalam bahasa Indonesia padat (maksimal 4 poin):\n1. Struktur Tren\n2. Area Support & Resistance\n3. Skenario Entry/SL/TP\n4. Risiko Utama\nKonteks: ${name} (${price}), pertanyaan user: ${question || "analisa chart"}`;
 
-      if (!visionReply && process.env.GROQ_API_KEY) {
-        const groqFallback = await callMetaLlama(
-          `${visionPrompt}\nCatatan: gambar tidak dapat dipindai Vision, jawab jujur berdasarkan konteks kuantitatif di atas.`
-        );
-        if (groqFallback) {
-          visionReply = `⚠️ Gambar gagal dipindai Vision (fallback teks Groq):\n${groqFallback}`;
-          visionModels = ["Meta Llama"];
-          visionAgents = { gemini: false, claude: false, meta: true };
-        }
-      }
+   const visionRaw = await callGemini(visionPrompt, imageBase64, 9500);
+   let visionUsed = Boolean(visionRaw);
+   let visionModels = visionUsed ? ["Gemini Vision"] : ["Local Quant Fallback"];
+   let visionAgents = { gemini: visionUsed, claude: false, meta: false };
+   let visionReply = visionRaw;
+
+   if (!visionReply && process.env.GROQ_API_KEY) {
+     const groqFallback = await callMetaLlama(
+       `${dataContext}\nPertanyaan: ${question || "analisa chart"}\nCatatan: gambar tidak dapat dipindai Vision, jawab jujur berdasarkan konteks kuantitatif di atas.`
+     );
+     if (groqFallback) {
+       visionReply = `⚠️ Gambar gagal dipindai Vision (fallback teks Groq):\n${groqFallback}`;
+       visionModels = ["Meta Llama"];
+       visionAgents = { gemini: false, claude: false, meta: true };
+     }
+   }
 
       if (!visionReply) {
         visionReply = `[Fallback Lokal — Gemini Vision sedang tidak aktif atau tidak terhubung]\nData kuantitatif ${name} (${price}) mencatat status ${a.status || "NETRAL"}, Support ${a.supportFormatted || a.support || "-"}, Resistance ${a.resistanceFormatted || a.resistance || "-"}, RSI ${a.rsi || "-"}. Gambar screenshot belum dipindai AI karena API Gemini tidak merespons.`;
