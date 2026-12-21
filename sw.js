@@ -1,4 +1,4 @@
-const CACHE_NAME = "radarai-v55-anti-hoax-audit";
+const CACHE_NAME = "radarai-v56-ai-fix";
 const ASSETS = [
   "/",
   "/index.html",
