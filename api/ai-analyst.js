@@ -137,10 +137,17 @@ async function callGemini(prompt, imageBase64 = null, timeoutMs = 9500) {
       }),
       signal: AbortSignal.timeout(timeoutMs),
     });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      const errText = await res.text().catch(() => "");
+      console.error("[callGemini] HTTP error:", res.status, model, errText.slice(0, 300));
+      return null;
+    }
     const data = await res.json();
-    return data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || null;
-  } catch {
+    const text = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || null;
+    if (!text) console.error("[callGemini] Empty response:", JSON.stringify(data).slice(0, 300));
+    return text;
+  } catch (err) {
+    console.error("[callGemini] Fetch failed:", err?.message || err);
     return null;
   }
 }
