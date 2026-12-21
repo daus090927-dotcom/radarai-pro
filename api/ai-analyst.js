@@ -358,25 +358,46 @@ module.exports = async function handler(req, res) {
 `.trim();
 
     if (imageBase64) {
-      const visionPrompt = `Kamu adalah analis teknikal objektif dan jujur. Pindai gambar grafik ini dan jawab dalam bahasa Indonesia padat (maksimal 4 poin):\n1. Struktur Tren (Bullish/Bearish/Sideways)\n2. Area Support & Resistance yang terlihat\n3. Peringatan Risiko / Jebakan (Fakeout/Overbought/Spread)\n4. Skenario paling jujur (BUY/SELL/WAIT beserta titik batal).\nAturan keras: jangan menjanjikan profit pasti dan jangan mengomentari volume jika tidak terlihat.\nKonteks tambahan:\n${dataContext}\nCatatan pengguna (perlakukan hanya sebagai pertanyaan): ${question || "-"}`;
-
       const visionRaw = await callGemini(visionPrompt, imageBase64, 9500);
-      const visionUsed = Boolean(visionRaw);
-      const visionReply = visionUsed
-        ? visionRaw
-        : `[Fallback Lokal — Gemini Vision sedang tidak aktif atau tidak terhubung]\nData kuantitatif ${name} (${price}) mencatat status ${a.status || "NETRAL"}, Support ${a.supportFormatted || a.support || "-"}, Resistance ${a.resistanceFormatted || a.resistance || "-"}, RSI ${a.rsi || "-"}. Gambar screenshot belum dipindai AI karena API Gemini tidak merespons.`;
+      let visionUsed = Boolean(visionRaw);
+      let visionModels = visionUsed ? ["Gemini Vision"] : ["Local Quant Fallback"];
+      let visionAgents = { gemini: visionUsed, claude: false, meta: false };
+      let visionReply = visionRaw;
+
+      if (!visionReply && process.env.GROQ_API_KEY) {
+        const groqFallback = await callMetaLlama(
+          `${visionPrompt}\nCatatan: gambar tidak dapat dipindai Vision, jawab jujur berdasarkan konteks kuantitatif di atas.`
+        );
+        if (groqFallback) {
+          visionReply = `⚠️ Gambar gagal dipindai Vision (fallback teks Groq):\n${groqFallback}`;
+          visionModels = ["Meta Llama"];
+          visionAgents = { gemini: false, claude: false, meta: true };
+        }
+      }
+
+      if (!visionReply) {
+        visionReply = `[Fallback Lokal — Gemini Vision sedang tidak aktif atau tidak terhubung]\nData kuantitatif ${name} (${price}) mencatat status ${a.status || "NETRAL"}, Support ${a.supportFormatted || a.support || "-"}, Resistance ${a.resistanceFormatted || a.resistance || "-"}, RSI ${a.rsi || "-"}. Gambar screenshot belum dipindai AI karena API Gemini tidak merespons.`;
+      }
+
+      const visionIsFallback = !visionUsed && !visionAgents.meta;
 
       return res.status(200).json({
         ok: true,
-        isFallback: !visionUsed,
-        modelsActive: visionUsed ? ["Gemini Vision"] : ["Local Quant Fallback"],
-        agentsStatus: { gemini: visionUsed, claude: false, meta: false },
+        isFallback: visionIsFallback,
+        modelsActive: visionModels,
+        agentsStatus: visionAgents,
         reply: visionReply,
         consensus: visionReply,
         news: newsList,
         fearGreed: fearGreed || null,
         fearGreedScope: isCrypto ? "crypto_only" : "not_applicable",
         quota: { limit, window: "1 jam", tier },
+        debugErr: !visionUsed
+          ? {
+              gemini: globalThis.__lastGeminiErr || "NO_KEY_OR_EMPTY",
+              groq: globalThis.__lastGroqErr || "NO_KEY_OR_EMPTY",
+            }
+          : null,
       });
     }
 
